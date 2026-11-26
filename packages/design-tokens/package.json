@@ -1,0 +1,13 @@
+{
+  "name": "@buildcraft/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BuildCraft brand & design tokens shared by web and mobile",
+  "main": "index.ts",
+  "types": "index.ts",
+  "scripts": {
+    "lint": "echo \"(no lint configured yet)\"",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"(no tests yet)\""
+  }
+}

@@ -1,0 +1,50 @@
+name: CI
+
+# Lean pipeline to respect free Actions allowances (spec §5 quota register).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    name: API typecheck & tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @buildcraft/api typecheck
+      - run: pnpm --filter @buildcraft/api test
+
+  db-isolation:
+    name: DB migrations + tenant isolation (RLS)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: supabase/postgres:15.8.1.060
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations + seed + run isolation test
+        run: |
+          ADMIN="psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres"
+          export PGPASSWORD=postgres
+          for f in 0001_core 0002_platform 0003_rls; do
+            echo "--- $f ---"; $ADMIN -f "supabase/migrations/$f.sql" >/dev/null
+          done
+          $ADMIN -f supabase/seed.sql >/dev/null
+          $ADMIN -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
+          # Run the isolation test CONNECTED AS the restricted runtime role (RLS in force).
+          PGPASSWORD=testpw psql -v ON_ERROR_STOP=1 -h localhost -U buildcraft_runtime \
+            -d postgres -f tests/db/tenant_isolation.sql

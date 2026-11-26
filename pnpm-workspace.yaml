@@ -1,0 +1,6 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+# apps/mobile (Flutter) and services/ai-processing (Python) are managed by
+# their own toolchains (pub / uv) and are intentionally excluded from the
+# pnpm workspace.

@@ -1,0 +1,95 @@
+-- ============================================================================
+-- BuildCraft seed — SYNTHETIC data for local dev & isolation tests only.
+-- Two fully isolated organizations (Acme, Globex). Neither must ever be able to
+-- read the other's rows through the restricted runtime role (see tests/).
+-- Runs as the postgres superuser via `supabase db reset` (bypasses RLS to load).
+-- DO NOT enable this data in production.
+-- ============================================================================
+
+-- --- Permission registry (resource:action) -------------------------------
+insert into permissions (key, description) values
+  ('org:administer','Manage organization settings'),
+  ('membership:administer','Manage members & roles'),
+  ('project:create','Create projects'),
+  ('project:read','Read projects'),
+  ('project:update','Update projects'),
+  ('task:create','Create tasks'),
+  ('task:read','Read tasks'),
+  ('task:update','Update tasks'),
+  ('task:assign','Assign tasks'),
+  ('attendance:create','Record own attendance'),
+  ('attendance:administer','Manage attendance'),
+  ('media:create','Upload site media'),
+  ('safety:create','Report safety incidents'),
+  ('invoice:read','Read invoices'),
+  ('payment:approve','Approve payments'),
+  ('audit:read','Read audit log'),
+  ('ai:use','Use AI features')
+on conflict (key) do nothing;
+
+-- --- System roles (org_id NULL) ------------------------------------------
+insert into roles (id, org_id, key, name, is_system) values
+  ('00000000-0000-0000-0000-0000000000a1', null, 'OrganizationOwner','Organization Owner', true),
+  ('00000000-0000-0000-0000-0000000000a2', null, 'SiteEngineer','Site Engineer', true),
+  ('00000000-0000-0000-0000-0000000000a3', null, 'Worker','Worker', true),
+  ('00000000-0000-0000-0000-0000000000a4', null, 'Client','Client', true)
+on conflict (org_id, key) do nothing;
+
+-- Owner gets everything; Site Engineer gets site ops; Worker minimal; Client read.
+insert into role_permissions (role_id, permission_id)
+  select '00000000-0000-0000-0000-0000000000a1', id from permissions;
+insert into role_permissions (role_id, permission_id)
+  select '00000000-0000-0000-0000-0000000000a2', id from permissions
+  where key in ('project:read','task:read','task:update','attendance:create',
+                'media:create','safety:create');
+insert into role_permissions (role_id, permission_id)
+  select '00000000-0000-0000-0000-0000000000a3', id from permissions
+  where key in ('task:read','attendance:create','media:create','safety:create');
+insert into role_permissions (role_id, permission_id)
+  select '00000000-0000-0000-0000-0000000000a4', id from permissions
+  where key in ('project:read');
+
+-- --- Organizations -------------------------------------------------------
+insert into organizations (id, name, slug) values
+  ('11111111-1111-1111-1111-111111111111','Acme Constructions','acme'),
+  ('22222222-2222-2222-2222-222222222222','Globex Builders','globex')
+on conflict do nothing;
+
+-- --- Users (synthetic; mirror what Supabase Auth would create) -----------
+insert into app_users (id, display_name, email) values
+  ('aaaaaaa1-0000-0000-0000-000000000001','Asha (Acme Owner)','owner@acme.test'),
+  ('aaaaaaa1-0000-0000-0000-000000000002','Ravi (Acme Site Eng)','engineer@acme.test'),
+  ('aaaaaaa1-0000-0000-0000-000000000003','Client A','client@acme.test'),
+  ('bbbbbbb2-0000-0000-0000-000000000001','Bela (Globex Owner)','owner@globex.test')
+on conflict do nothing;
+
+-- --- Memberships ---------------------------------------------------------
+insert into memberships (id, org_id, user_id, primary_role) values
+  ('aaaa0001-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','aaaaaaa1-0000-0000-0000-000000000001','OrganizationOwner'),
+  ('aaaa0001-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111','aaaaaaa1-0000-0000-0000-000000000002','SiteEngineer'),
+  ('aaaa0001-0000-0000-0000-000000000003','11111111-1111-1111-1111-111111111111','aaaaaaa1-0000-0000-0000-000000000003','Client'),
+  ('bbbb0002-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','bbbbbbb2-0000-0000-0000-000000000001','OrganizationOwner')
+on conflict do nothing;
+
+insert into membership_roles (membership_id, role_id) values
+  ('aaaa0001-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a1'),
+  ('aaaa0001-0000-0000-0000-000000000002','00000000-0000-0000-0000-0000000000a2'),
+  ('aaaa0001-0000-0000-0000-000000000003','00000000-0000-0000-0000-0000000000a4'),
+  ('bbbb0002-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a1')
+on conflict do nothing;
+
+-- --- Projects (one per org) ----------------------------------------------
+insert into projects (id, org_id, name, type, created_by) values
+  ('aaaa0003-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','Acme Tower A','commercial','aaaaaaa1-0000-0000-0000-000000000001'),
+  ('bbbb0003-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','Globex Villa 1','residential','bbbbbbb2-0000-0000-0000-000000000001')
+on conflict do nothing;
+
+insert into project_members (org_id, project_id, user_id, project_role) values
+  ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','aaaaaaa1-0000-0000-0000-000000000002','SiteEngineer'),
+  ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','aaaaaaa1-0000-0000-0000-000000000003','Client'),
+  ('22222222-2222-2222-2222-222222222222','bbbb0003-0000-0000-0000-000000000001','bbbbbbb2-0000-0000-0000-000000000001','OrganizationOwner')
+on conflict do nothing;
+
+insert into tasks (org_id, project_id, title, assignee_id, created_by) values
+  ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','Pour foundation — Block A','aaaaaaa1-0000-0000-0000-000000000002','aaaaaaa1-0000-0000-0000-000000000001'),
+  ('22222222-2222-2222-2222-222222222222','bbbb0003-0000-0000-0000-000000000001','Site survey — Villa 1',null,'bbbbbbb2-0000-0000-0000-000000000001');

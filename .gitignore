@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Env & secrets — NEVER commit real secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*-service-account*.json
+google-services.json
+GoogleService-Info.plist
+
+# Build output
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Supabase local
+supabase/.branches/
+supabase/.temp/
+supabase/.env
+
+# Flutter
+apps/mobile/.dart_tool/
+apps/mobile/.flutter-plugins*
+apps/mobile/build/
+apps/mobile/ios/Pods/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+*.g.dart
+*.freezed.dart
+
+# Python
+services/ai-processing/.venv/
+__pycache__/
+*.pyc
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs & coverage
+*.log
+coverage/

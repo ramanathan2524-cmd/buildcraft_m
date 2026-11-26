@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "pnpm build",
+  "framework": null,
+  "comment": "NestJS on Vercel Functions. Verify repo root, build command, dependency tracing and route handling with a REAL preview deployment per ADR-0001. Large binaries must NOT be proxied through functions."
+}
