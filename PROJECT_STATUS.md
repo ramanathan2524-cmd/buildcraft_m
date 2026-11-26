@@ -57,10 +57,15 @@ _Last updated: 2026-11-27_
 | RLS policies + restricted runtime role | ✅ | `supabase/migrations/0003_rls.sql` |
 | Seed data (2 isolated orgs) | ✅ | `supabase/seed.sql` |
 | NestJS API skeleton | ✅ | `apps/api` — health, token verification guard, tenant-context interceptor |
-| Organizations + memberships modules | 🟡 | DTOs + service contracts drafted; handlers partial |
+| Organizations module (list my orgs / active org) | ✅ | tenant-scoped via RLS |
+| Permission registry + effective-permissions service | ✅ | `modules/auth/permissions.service.ts` |
+| Guard chain: auth → tenant → permission | ✅ | `@RequirePermission` enforced backend-side |
+| Projects module (list/create, permissioned, audited) | ✅ | `modules/projects/*` |
 | Design tokens package | ✅ | `packages/design-tokens` |
-| CI workflow | ✅ | `.github/workflows/ci.yml` (API typecheck/test + DB isolation) |
+| CI workflow | ✅ | `.github/workflows/ci.yml` (API typecheck/test + DB isolation & permissions) |
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
+| DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
+| API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Flutter app foundation | ⬜ | Not started — folder reserved |
 | Admin web (Next.js) | ⬜ | Not started — folder reserved |
@@ -75,15 +80,22 @@ _Last updated: 2026-11-27_
 - Tenant-isolation test **passes** connected as the restricted `buildcraft_runtime`
   role: cross-org reads return 0 rows, IDOR-by-id returns 0, cross-tenant insert
   is rejected, and missing org context denies all rows.
+- Effective-permissions test **passes**: owner has `project:create`/`payment:approve`;
+  site engineer has `project:read`/`safety:create` but NOT `project:create` or
+  `payment:approve` (§15.5/§15.8).
+- API **unit tests pass** (13): tenant guard (deny without membership, allow with),
+  permission guard (deny-by-default), permissions service, error filter (no leak).
 - `@buildcraft/api` passes `tsc --noEmit`.
 
 ### Not yet verified (honest gaps)
 
-- API runtime not exercised end-to-end (no live Supabase Auth issuer configured
-  here) — guard/interceptor are typechecked but not integration-tested yet.
+- Full HTTP e2e against a live Supabase Auth issuer (real JWT → booted Nest app)
+  not yet run; guards are unit-tested with mocks and the SQL layer is tested on a
+  real DB, but the wired HTTP path end-to-end is pending.
 - No deployment to Vercel/Supabase cloud has been performed.
 - Flutter and Next.js apps are reserved directories only.
-- API-layer permission/auth e2e tests not yet written.
+- Feature handlers beyond org list + project list/create (invites, onboarding,
+  role builder, uploads, notifications, sync) not yet implemented.
 
 ---
 

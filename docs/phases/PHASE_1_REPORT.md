@@ -29,8 +29,15 @@ security-critical core verified; feature handlers and client apps remain._
   - `DbService` — restricted-role pool; `withTenant()` sets `app.current_org`/
     `app.current_user` via `SET LOCAL` **inside the query transaction** (pooling-safe);
     `withUser()` for auth bootstrap; `query()` for context-free health only.
-  - Organizations module (list my orgs / active org), health (liveness/readiness),
-    problem+json exception filter, strict validation pipe, CORS allowlist.
+  - Guard chain (auth → tenant → permission), replacing the earlier interceptor
+    design (NestJS runs guards before interceptors, so authz lives in guards).
+  - `PermissionsService` resolves EFFECTIVE permissions (membership → roles →
+    role_permissions → permissions, plus non-expired access_grants); deny-by-default.
+  - `@RequirePermission('resource:action')` + `PermissionsGuard` enforce backend-side.
+  - Organizations module (list my orgs / active org); Projects module (list/create,
+    permissioned, org_id forced to `current_org_id()`, creation written to audit_log
+    in the same transaction); health (liveness/readiness); problem+json exception
+    filter; strict validation pipe; CORS allowlist.
 - **Design tokens** package (brand colors, type scale, spacing, radius).
 - **CI** workflow: API typecheck + tests, and a DB job that applies migrations +
   seed and runs the isolation test against `supabase/postgres`.
@@ -41,10 +48,14 @@ security-critical core verified; feature handlers and client apps remain._
 |------|---------|--------|
 | DB migrations + seed apply | `bash scripts/validate-db.sh` | ✅ clean apply |
 | Tenant isolation / IDOR / cross-write / missing-context | `tests/db/tenant_isolation.sql` (as `buildcraft_runtime`) | ✅ **PASS** |
+| Effective permissions per role (§15.5/§15.8) | `tests/db/permissions.sql` (as `buildcraft_runtime`) | ✅ **PASS** |
+| API unit tests (guards, permissions, filter) | `pnpm --filter @buildcraft/api test` | ✅ **13 PASS** |
 | API TypeScript compile | `pnpm --filter @buildcraft/api typecheck` | ✅ **PASS** |
 
 Observed isolation results: Acme context → 1 project, 1 task, 0 Globex rows by
-id; cross-tenant insert rejected by RLS; empty org context → 0 rows.
+id; cross-tenant insert rejected by RLS; empty org context → 0 rows. Permissions:
+owner has project:create/payment:approve; site engineer has project:read/
+safety:create but not project:create/payment:approve.
 
 ## Files changed
 

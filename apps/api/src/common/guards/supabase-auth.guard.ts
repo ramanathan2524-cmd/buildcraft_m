@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { createRemoteJWKSet, jwtVerify, JWTPayload } from 'jose';
-import type { Request } from 'express';
 import { PUBLIC_ROUTE } from '../decorators/public.decorator';
+import type { AuthedRequest } from '../tenant/tenant-context';
 
 /**
  * Verifies the Supabase access token: signature, issuer, audience, expiry.
@@ -36,7 +36,7 @@ export class SupabaseAuthGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
-    const req = context.switchToHttp().getRequest<Request>();
+    const req = context.switchToHttp().getRequest<AuthedRequest>();
     const header = req.headers['authorization'];
     if (!header?.startsWith('Bearer ')) {
       throw new UnauthorizedException('Missing bearer token');
@@ -55,8 +55,8 @@ export class SupabaseAuthGuard implements CanActivate {
 
     if (!payload.sub) throw new UnauthorizedException('Token missing subject');
 
-    // Attach minimal auth info; tenant resolution happens downstream.
-    (req as Request & { auth?: unknown }).auth = { userId: payload.sub, token };
+    // Attach minimal auth info; tenant resolution happens downstream (TenantGuard).
+    req.auth = { userId: payload.sub, token };
     return true;
   }
 }

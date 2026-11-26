@@ -22,11 +22,14 @@
 |--------|------|------|-------|
 | GET | `/api/v1/health` | none | Liveness; no secrets, no DB writes |
 | GET | `/api/v1/health/ready` | none | Readiness (DB reachable) |
-| GET | `/api/v1/me` | bearer | Current user + memberships (planned) |
-| GET | `/api/v1/organizations` | bearer | Orgs the caller is an active member of (planned) |
+| GET | `/api/v1/organizations` | bearer | Orgs the caller is an active member of |
+| GET | `/api/v1/organizations/active` | bearer + `X-Org-Id` | The active organization |
+| GET | `/api/v1/projects` | bearer + `X-Org-Id` + `project:read` | Projects in the active org |
+| POST | `/api/v1/projects` | bearer + `X-Org-Id` + `project:create` | Create a project (audited) |
 
-> Endpoints marked "planned" have DTOs/contracts drafted; handlers are partial.
-> See [PROJECT_STATUS.md](../../PROJECT_STATUS.md).
+Authorization is enforced by the guard chain (auth → tenant membership →
+`@RequirePermission`) and by RLS at the database. See
+[PROJECT_STATUS.md](../../PROJECT_STATUS.md).
 
 ## Security notes
 

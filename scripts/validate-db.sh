@@ -33,9 +33,15 @@ psqlc < "$REPO/supabase/seed.sql" >/dev/null
 echo "== enable runtime-role login for the test =="
 psqlc -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
 
+runtime_psql() {
+  docker exec -i -e PGPASSWORD=testpw "$CN" \
+    psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U buildcraft_runtime -d postgres "$@"
+}
+
 echo "== tenant isolation test (connected AS buildcraft_runtime) =="
-docker exec -i -e PGPASSWORD=testpw "$CN" \
-  psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U buildcraft_runtime -d postgres \
-  < "$REPO/tests/db/tenant_isolation.sql"
+runtime_psql < "$REPO/tests/db/tenant_isolation.sql"
+
+echo "== effective-permissions test (connected AS buildcraft_runtime) =="
+runtime_psql < "$REPO/tests/db/permissions.sql"
 
 echo "== DONE: database + RLS validated =="

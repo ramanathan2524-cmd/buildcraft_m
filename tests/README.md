@@ -7,9 +7,9 @@ actually been run and its output recorded** (spec §23).
 
 | Dir | Scope | Status |
 |-----|-------|--------|
-| `db/` | SQL-level tenant isolation / RLS regression | `tenant_isolation.sql` — **run & passing** against `supabase/postgres` (see Phase 1 report) |
-| `api/` | NestJS unit + e2e (auth guard, tenant interceptor, permissions) | ⬜ to be written |
-| `permissions/` | Full permission-matrix tests | ⬜ to be written |
+| `db/` | SQL-level tenant isolation + effective-permissions (RLS) | `tenant_isolation.sql`, `permissions.sql` — **run & passing** on `supabase/postgres` |
+| `apps/api/src/**/*.spec.ts` | NestJS unit tests (auth/tenant/permission guards, permissions service, error filter) | **run & passing** (13), `pnpm --filter @buildcraft/api test` |
+| HTTP e2e (booted app + real JWT) | Full permission-matrix + auth path | ⬜ to be written (Phase 1 completion gate) |
 | `offline/` | Flutter sync/conflict tests | ⬜ to be written |
 
 ## Mapping to the §15 known-vulnerability regression set

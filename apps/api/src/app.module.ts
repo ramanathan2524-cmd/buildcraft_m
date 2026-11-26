@@ -1,18 +1,22 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_GUARD } from '@nestjs/core';
 import { DbModule } from './db/db.module';
 import { SupabaseAuthGuard } from './common/guards/supabase-auth.guard';
-import { TenantContextInterceptor } from './common/tenant/tenant-context.interceptor';
+import { TenantGuard } from './common/guards/tenant.guard';
+import { PermissionsGuard } from './common/guards/permissions.guard';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { ProjectsModule } from './modules/projects/projects.module';
 
 @Module({
-  imports: [DbModule, HealthModule, OrganizationsModule],
+  imports: [DbModule, AuthModule, HealthModule, OrganizationsModule, ProjectsModule],
   providers: [
-    // Global auth: every route requires a verified token unless @Public().
+    // Guard chain runs in this order:
+    // 1) verify token  2) resolve+verify tenant membership  3) enforce permission
     { provide: APP_GUARD, useClass: SupabaseAuthGuard },
-    // Global tenant resolution + context (runs after the guard).
-    { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
+    { provide: APP_GUARD, useClass: TenantGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule {}

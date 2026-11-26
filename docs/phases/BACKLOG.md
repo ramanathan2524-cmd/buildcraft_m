@@ -16,16 +16,21 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 - [x] Seed: 2 isolated orgs with distinct users/projects
 - [x] API skeleton: health, Supabase auth guard, tenant-context interceptor
 - [x] Design tokens package
-- [ ] Organizations + memberships modules (full handlers)
-- [ ] Auth flows (invite, onboarding, org/project switching)
-- [ ] Role management + permission registry service + custom-role builder
-- [ ] Profile & settings; basic project creation; dashboard framework
+- [x] Organizations module (list my orgs / active org)
+- [x] Permission registry + effective-permissions service + `@RequirePermission` guard
+- [x] Basic project creation + listing (permissioned, audited)
+- [x] CI within allowances (typecheck, unit tests, DB isolation + permissions)
+- [x] Audit logging on writes (same-transaction insert into `audit_log`)
+- [x] **DB tests:** tenant-isolation + effective-permissions (run & passing)
+- [x] **API unit tests:** guards, permissions service, error filter (13 passing)
+- [ ] Auth flows (invite, onboarding, org/project switching) — handlers
+- [ ] Custom-role builder UI/endpoints
+- [ ] Profile & settings; dashboard framework
 - [ ] Secure direct-to-storage upload (reserve→finalize)
-- [ ] Audit logging middleware; notification infrastructure
+- [ ] Notification infrastructure (persist in txn + bounded push)
 - [ ] Offline storage foundation + sync infrastructure (Flutter)
 - [ ] Flutter app foundation; Next.js admin shell
-- [ ] CI/CD within allowances
-- [ ] **Tests:** tenant-isolation, permission-matrix, auth (completion gate)
+- [ ] **HTTP e2e:** full permission-matrix + auth against a booted app (completion gate)
 
 ## Phase 2 — Core construction site operations
 

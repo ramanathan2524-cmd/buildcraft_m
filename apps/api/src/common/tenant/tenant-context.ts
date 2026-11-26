@@ -1,9 +1,10 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Request } from 'express';
 
 /**
- * The authenticated, tenant-resolved context for a single request.
- * Resolved by TenantContextInterceptor AFTER SupabaseAuthGuard has verified
- * the token AND an active membership has been confirmed in the database.
+ * The authenticated, tenant-resolved context for a single request, attached to
+ * the Express request object by the guard chain (auth → tenant → permissions).
+ * We attach to the request rather than use AsyncLocalStorage because NestJS
+ * guards run before interceptors, and authorization lives in guards.
  */
 export interface RequestContext {
   userId: string;
@@ -11,19 +12,16 @@ export interface RequestContext {
   token: string;
 }
 
-const storage = new AsyncLocalStorage<RequestContext>();
+export interface AuthInfo {
+  userId: string;
+  token: string;
+}
 
-export const TenantContext = {
-  run<T>(ctx: RequestContext, fn: () => T): T {
-    return storage.run(ctx, fn);
-  },
-  get(): RequestContext | undefined {
-    return storage.getStore();
-  },
-  /** Returns the context or throws — use where a tenant is mandatory. */
-  require(): RequestContext {
-    const ctx = storage.getStore();
-    if (!ctx) throw new Error('No request context');
-    return ctx;
-  },
-};
+export interface AuthedRequest extends Request {
+  auth?: AuthInfo;
+  ctx?: RequestContext;
+}
+
+export function getRequestContext(req: AuthedRequest): RequestContext | undefined {
+  return req.ctx;
+}
