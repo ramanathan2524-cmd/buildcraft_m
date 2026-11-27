@@ -80,7 +80,8 @@ transaction. No `SECURITY DEFINER` — token/email-scoped RLS policies gate read
 - `issues` ✅ (`0008`): severity, status state machine, `media_asset_id` photo
   link, geo, corrective_action, resolved/verified audit, version. `inspections`,
   `inspection_items` (later)
-- `safety_incidents`, `toolbox_talks`, `hazards`, `corrective_actions`
+- `safety_incidents` ✅ + `emergency_contacts` ✅ (`0009`); `toolbox_talks`,
+  `hazards` (later)
 - `chat_channels`, `messages`, `channel_members`
 
 ## Platform / cross-cutting

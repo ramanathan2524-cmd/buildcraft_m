@@ -39,6 +39,7 @@ function Header() {
     { href: '/dashboard/projects', label: 'Projects' },
     { href: '/dashboard/tasks', label: 'Tasks' },
     { href: '/dashboard/issues', label: 'Issues' },
+    { href: '/dashboard/safety', label: 'Safety' },
     { href: '/dashboard/media', label: 'Media' },
     { href: '/dashboard/attendance', label: 'Attendance' },
     { href: '/dashboard/team', label: 'Team' },

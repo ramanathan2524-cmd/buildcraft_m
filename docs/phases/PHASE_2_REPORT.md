@@ -70,12 +70,28 @@ and verified; remaining Phase 2 modules not started._
   membership. Optimistic concurrency via `If-Match`; offline-idempotent create.
 - **Admin web** — `/dashboard/issues` board (raise with severity, lifecycle moves).
 
+## Delivered: Safety
+
+- **Migration `0009_safety`** — `safety_incidents` (type incident/near_miss/hazard,
+  severity, status lifecycle, photo link, geo, corrective_action, closed audit) and
+  `emergency_contacts`; tenant-scoped forced RLS. Seed adds safety permissions, a
+  **Worker** user (Acme), and a seeded emergency contact.
+- **§15.8 — anyone on site can report** — reporting needs only `safety:create` +
+  project membership; the seeded Worker (minimal perms) reports incidents and
+  near-misses. Investigation/closing needs `safety:manage` (the Worker is refused).
+- **Lifecycle** — `reported → investigating → actioned → closed` (+ reopen);
+  closing requires a corrective action; invalid transitions → 400; `If-Match`
+  concurrency.
+- **Emergency contacts** — readable by **any active member** (no permission gate),
+  so safety info is always reachable; adding them needs `safety:manage`.
+- **Admin web** — `/dashboard/safety` (emergency-contact banner, report, manage).
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 44 PASS |
+| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 52 PASS |
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

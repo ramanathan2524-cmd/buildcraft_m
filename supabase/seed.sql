@@ -26,6 +26,8 @@ insert into permissions (key, description) values
   ('issue:update','Update/assign/resolve issues'),
   ('issue:verify','Verify issue resolution'),
   ('safety:create','Report safety incidents'),
+  ('safety:read','View safety incidents'),
+  ('safety:manage','Investigate/close safety incidents; manage emergency contacts'),
   ('invoice:read','Read invoices'),
   ('payment:approve','Approve payments'),
   ('audit:read','Read audit log'),
@@ -46,12 +48,12 @@ insert into role_permissions (role_id, permission_id)
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a2', id from permissions
   where key in ('project:read','task:read','task:update','attendance:create',
-                'media:create','media:read','safety:create',
+                'media:create','media:read','safety:create','safety:read',
                 'issue:create','issue:read','issue:update');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
-  where key in ('task:read','attendance:create','media:create','media:read','safety:create',
-                'issue:create','issue:read');
+  where key in ('task:read','attendance:create','media:create','media:read',
+                'safety:create','safety:read','issue:create','issue:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
   where key in ('project:read');
@@ -67,6 +69,7 @@ insert into app_users (id, display_name, email) values
   ('aaaaaaa1-0000-0000-0000-000000000001','Asha (Acme Owner)','owner@acme.test'),
   ('aaaaaaa1-0000-0000-0000-000000000002','Ravi (Acme Site Eng)','engineer@acme.test'),
   ('aaaaaaa1-0000-0000-0000-000000000003','Client A','client@acme.test'),
+  ('aaaaaaa1-0000-0000-0000-000000000005','Devi (Acme Worker)','worker@acme.test'),
   ('bbbbbbb2-0000-0000-0000-000000000001','Bela (Globex Owner)','owner@globex.test')
 on conflict do nothing;
 
@@ -75,6 +78,7 @@ insert into memberships (id, org_id, user_id, primary_role) values
   ('aaaa0001-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','aaaaaaa1-0000-0000-0000-000000000001','OrganizationOwner'),
   ('aaaa0001-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111','aaaaaaa1-0000-0000-0000-000000000002','SiteEngineer'),
   ('aaaa0001-0000-0000-0000-000000000003','11111111-1111-1111-1111-111111111111','aaaaaaa1-0000-0000-0000-000000000003','Client'),
+  ('aaaa0001-0000-0000-0000-000000000005','11111111-1111-1111-1111-111111111111','aaaaaaa1-0000-0000-0000-000000000005','Worker'),
   ('bbbb0002-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','bbbbbbb2-0000-0000-0000-000000000001','OrganizationOwner')
 on conflict do nothing;
 
@@ -82,6 +86,7 @@ insert into membership_roles (membership_id, role_id) values
   ('aaaa0001-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a1'),
   ('aaaa0001-0000-0000-0000-000000000002','00000000-0000-0000-0000-0000000000a2'),
   ('aaaa0001-0000-0000-0000-000000000003','00000000-0000-0000-0000-0000000000a4'),
+  ('aaaa0001-0000-0000-0000-000000000005','00000000-0000-0000-0000-0000000000a3'),
   ('bbbb0002-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a1')
 on conflict do nothing;
 
@@ -94,6 +99,7 @@ on conflict do nothing;
 insert into project_members (org_id, project_id, user_id, project_role) values
   ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','aaaaaaa1-0000-0000-0000-000000000002','SiteEngineer'),
   ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','aaaaaaa1-0000-0000-0000-000000000003','Client'),
+  ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','aaaaaaa1-0000-0000-0000-000000000005','Worker'),
   ('22222222-2222-2222-2222-222222222222','bbbb0003-0000-0000-0000-000000000001','bbbbbbb2-0000-0000-0000-000000000001','OrganizationOwner')
 on conflict do nothing;
 
@@ -105,6 +111,11 @@ insert into sites (id, org_id, project_id, name, geo, geofence) values
    ST_SetSRID(
      ST_GeomFromText('POLYGON((78.485 17.384,78.488 17.384,78.488 17.386,78.485 17.386,78.485 17.384))'),
      4326)::geography)
+on conflict do nothing;
+
+insert into emergency_contacts (org_id, project_id, name, role, phone) values
+  ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001',
+   'Site Safety Officer','Safety Officer','+91-90000-00000')
 on conflict do nothing;
 
 insert into tasks (org_id, project_id, title, assignee_id, created_by) values

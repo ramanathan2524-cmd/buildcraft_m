@@ -54,7 +54,10 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
       → verify (issue:verify) → close; state machine, optimistic concurrency,
       idempotent create — API + e2e + admin board
 - [ ] Inspections (checklists, pass/fail/NA, signatures, reinspection)
-- [ ] Safety (incidents, near-miss, toolbox, hazards)
+- [x] Safety: incident/near-miss/hazard reporting (any site member — §15.8),
+      investigation lifecycle (safety:manage), always-available emergency contacts
+      — API + e2e + admin board
+- [ ] Safety: toolbox talks, hazard registers, PPE/compliance tracking
 - [ ] Communication (chat, voice notes, mentions) · notifications
 - [ ] Unified approvals inbox
 

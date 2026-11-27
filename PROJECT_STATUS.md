@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **44 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) + tasks + media (§15.11) + issues (lifecycle/verify) |
-| Admin web: Team, Onboarding, Attendance, Tasks, Media, Issues pages | ✅ | `next build` passes (11 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **52 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) + tasks + media (§15.11) + issues + safety (§15.8) |
+| Admin web: Team, Onboarding, Attendance, Tasks, Media, Issues, Safety pages | ✅ | `next build` passes (12 routes) |
 
 ## Phase 2 — Progress 🟡
 
@@ -92,7 +92,10 @@ _Last updated: 2026-11-27_
 | Issues/snags: raise→assign→resolve→verify→close | ✅ | `0008`, `modules/issues/*` |
 | Issues: corrective-action + `issue:verify` gating, photo link | ✅ | state machine; optimistic concurrency |
 | Admin web issues board | ✅ | `/dashboard/issues` |
-| Daily reports, inspections, safety, chat | ⬜ | Not started |
+| Safety: incident/near-miss/hazard reporting (§15.8) | ✅ | `0009`, `modules/safety/*` — any site member can report |
+| Safety: investigation lifecycle + emergency contacts | ✅ | manage gated by `safety:manage`; contacts readable by all members |
+| Admin web safety board | ✅ | `/dashboard/safety` |
+| Daily reports, inspections, chat | ⬜ | Not started |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |

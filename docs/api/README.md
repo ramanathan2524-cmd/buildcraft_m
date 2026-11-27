@@ -52,6 +52,11 @@
 | POST | `/api/v1/issues` | bearer + `X-Org-Id` + `issue:create` | Raise an issue (member; `Idempotency-Key` honored; photo + location) |
 | GET | `/api/v1/issues/:id` | bearer + `X-Org-Id` + `issue:read` | Issue detail |
 | PATCH | `/api/v1/issues/:id` | bearer + `X-Org-Id` + `issue:update` | Update/assign/resolve (`If-Match`; resolve needs corrective action; verify needs `issue:verify`) |
+| POST | `/api/v1/safety/incidents` | bearer + `X-Org-Id` + `safety:create` | Report incident/near-miss/hazard (any site member; `Idempotency-Key`) |
+| GET | `/api/v1/safety/incidents?projectId=` | bearer + `X-Org-Id` + `safety:read` | Project safety incidents |
+| PATCH | `/api/v1/safety/incidents/:id` | bearer + `X-Org-Id` + `safety:manage` | Investigate/close (`If-Match`; close needs corrective action) |
+| GET | `/api/v1/safety/emergency-contacts?projectId=` | bearer + `X-Org-Id` (any member) | Emergency contacts — always reachable |
+| POST | `/api/v1/safety/emergency-contacts` | bearer + `X-Org-Id` + `safety:manage` | Add an emergency contact |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

@@ -9,7 +9,7 @@ actually been run and its output recorded** (spec §23).
 |-----|-------|--------|
 | `db/` | SQL-level tenant isolation + effective-permissions (RLS) | `tenant_isolation.sql`, `permissions.sql` — **run & passing** on `supabase/postgres` |
 | `apps/api/src/**/*.spec.ts` | NestJS unit tests (auth/tenant/permission guards, permissions service, error filter) | **run & passing** (13), `pnpm --filter @buildcraft/api test` |
-| `apps/api/test/e2e/*.e2e.ts` | HTTP e2e: booted app + JWKS JWT + RLS (auth, tenancy, permissions, invitations/onboarding §15.1, attendance §15.4/15.5, tasks, media §15.11, issues lifecycle/verify) | **run & passing** (44), `bash scripts/validate-e2e.sh` |
+| `apps/api/test/e2e/*.e2e.ts` | HTTP e2e: booted app + JWKS JWT + RLS (auth, tenancy, permissions, invitations/onboarding §15.1, attendance §15.4/15.5, tasks, media §15.11, issues, safety §15.8) | **run & passing** (52), `bash scripts/validate-e2e.sh` |
 | `offline/` | Flutter sync/conflict tests | ⬜ to be written |
 
 ## Mapping to the §15 known-vulnerability regression set
@@ -21,6 +21,7 @@ actually been run and its output recorded** (spec §23).
 | 15.5/15.6 | Site-engineer privileges / UI↔backend parity | `db/permissions.sql` + `auth-flow.e2e.ts`/`onboarding.e2e.ts` (read yes, create 403) ✅ |
 | 15.17 | Cross-tenant access via APIs/downloads/search/AI | `db/tenant_isolation.sql` + `auth-flow.e2e.ts` (API layer) ✅; files/search/AI ⬜ |
 | 15.4 | Workers access their own attendance/assigned projects | `attendance.e2e.ts` (self check-in/out + /me; client without attendance:create blocked) ✅ |
+| 15.8 | Workers & contractors can report safety incidents | `safety.e2e.ts` (worker with minimal perms reports incident/near-miss; emergency contacts reachable by all members) ✅ |
 | 15.11 | Uploaded files never public by default | `media.e2e.ts` + design: private bucket, signed URLs only, verified-only download, gated/quarantined otherwise ✅ |
 | 15.13 | Actual files uploaded, not just metadata | `media.e2e.ts` (finalize fails when the object was never uploaded) ✅ |
 | 15.3, 15.7–15.16, 15.18 | client scoping, contractors, sync, etc. | ⬜ to be written as features land |

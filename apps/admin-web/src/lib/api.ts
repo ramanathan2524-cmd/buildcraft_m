@@ -229,3 +229,47 @@ export async function updateIssue(
     })
   ).data;
 }
+
+export interface SafetyIncident {
+  id: string;
+  project_id: string;
+  type: string;
+  title: string;
+  severity: string;
+  status: string;
+  version: number;
+  closed_by: string | null;
+}
+export interface EmergencyContact {
+  id: string;
+  name: string;
+  role: string | null;
+  phone: string;
+}
+
+export async function listSafetyIncidents(orgId: string, projectId: string): Promise<SafetyIncident[]> {
+  return (await apiFetch<{ data: SafetyIncident[] }>(`/safety/incidents?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function reportSafetyIncident(
+  orgId: string,
+  input: { projectId: string; title: string; type?: string; severity?: string },
+): Promise<SafetyIncident> {
+  return (await apiFetch<{ data: SafetyIncident }>('/safety/incidents', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function updateSafetyIncident(
+  orgId: string,
+  id: string,
+  patch: { status?: string; correctiveAction?: string },
+  version: number,
+): Promise<SafetyIncident> {
+  return (
+    await apiFetch<{ data: SafetyIncident }>(`/safety/incidents/${id}`, orgId, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+      headers: { 'if-match': String(version) },
+    })
+  ).data;
+}
+export async function listEmergencyContacts(orgId: string, projectId: string): Promise<EmergencyContact[]> {
+  return (await apiFetch<{ data: EmergencyContact[] }>(`/safety/emergency-contacts?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
