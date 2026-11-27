@@ -493,3 +493,33 @@ export async function answerRfi(orgId: string, id: string, answer: string, versi
 export async function updateRfi(orgId: string, id: string, patch: { status?: string }, version: number): Promise<Rfi> {
   return (await apiFetch<{ data: Rfi }>(`/rfis/${id}`, orgId, { method: 'PATCH', body: JSON.stringify(patch), headers: { 'if-match': String(version) } })).data;
 }
+
+export interface Vendor { id: string; name: string; contact_email: string | null; phone: string | null; status: string }
+export interface MaterialRequest { id: string; number: string; title: string; status: string; version: number; reject_reason: string | null }
+
+export async function listVendors(orgId: string): Promise<Vendor[]> {
+  return (await apiFetch<{ data: Vendor[] }>('/vendors', orgId)).data;
+}
+export async function createVendor(orgId: string, input: { name: string; contactEmail?: string; phone?: string }): Promise<Vendor> {
+  return (await apiFetch<{ data: Vendor }>('/vendors', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function listMaterialRequests(orgId: string, projectId: string): Promise<MaterialRequest[]> {
+  return (await apiFetch<{ data: MaterialRequest[] }>(`/material-requests?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createMaterialRequest(
+  orgId: string,
+  input: { projectId: string; title: string; items: { description: string; quantity: number; unit?: string }[] },
+): Promise<MaterialRequest> {
+  return (await apiFetch<{ data: MaterialRequest }>('/material-requests', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function mrAction(
+  orgId: string,
+  id: string,
+  action: 'submit' | 'approve' | 'reject',
+  version: number,
+  body?: object,
+): Promise<MaterialRequest> {
+  return (await apiFetch<{ data: MaterialRequest }>(`/material-requests/${id}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}

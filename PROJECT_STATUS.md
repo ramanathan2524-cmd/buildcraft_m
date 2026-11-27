@@ -23,7 +23,7 @@ _Last updated: 2026-11-27_
 | 1 | Core foundation | 🟡 In progress (scaffold + DB/RLS + API skeleton) |
 | 2 | Core construction site operations | 🟡 Core modules done (attendance, tasks, media, issues, safety, inspections, daily reports, approvals, notifications, chat); push delivery + richer sub-features remain |
 | 3 | Architecture, engineering & document management | 🟡 In progress (drawing register + revisions + approval/superseding) |
-| 4 | Procurement, inventory & equipment | ⬜ Not started |
+| 4 | Procurement, inventory & equipment | 🟡 In progress (vendors + material requests + approval) |
 | 5 | Planning, estimation, contracts & finance | ⬜ Not started |
 | 6 | BuildCraft Intelligence AI platform | 🔒 Gated (AI_ENABLED=false by default) |
 | 7 | Enterprise, client & advanced operations | ⬜ Not started |
@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **95 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawing register + RFIs; §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
-| Admin web pages (incl. Chat, Drawings) | ✅ | `next build` passes (19 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **101 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawings/RFIs + procurement (MR lifecycle); §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
+| Admin web pages (incl. Chat, Drawings) | ✅ | `next build` passes (20 routes) |
 
 ## Phase 3 — Progress 🟡
 
@@ -82,6 +82,15 @@ _Last updated: 2026-11-27_
 | RFIs: raise/answer/close lifecycle, ball-in-court | ✅ | `0015`, `modules/rfis/*` |
 | Admin web RFI console | ✅ | `/dashboard/rfis` |
 | Submittals, NCRs, transmittals, viewer | ⬜ | Not started |
+
+## Phase 4 — Progress 🟡
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Vendor directory | ✅ | `0016`, `modules/procurement/*` |
+| Material requests (items) + submit/approve/reject | ✅ | auto-numbered MR-NNN; If-Match concurrency |
+| Admin web procurement console | ✅ | `/dashboard/procurement` |
+| RFQ, PO, GRN, stock ledger, inventory | ⬜ | Not started |
 
 ## Phase 2 — Progress 🟡
 

@@ -22,6 +22,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ChatModule } from './modules/chat/chat.module';
 import { DrawingsModule } from './modules/drawings/drawings.module';
 import { RfisModule } from './modules/rfis/rfis.module';
+import { ProcurementModule } from './modules/procurement/procurement.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { RfisModule } from './modules/rfis/rfis.module';
     ChatModule,
     DrawingsModule,
     RfisModule,
+    ProcurementModule,
   ],
   providers: [
     // Guard chain runs in this order:

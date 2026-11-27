@@ -100,6 +100,14 @@
 | GET | `/api/v1/rfis/:id` | bearer + `X-Org-Id` + `rfi:read` | RFI detail |
 | POST | `/api/v1/rfis/:id/answer` | bearer + `X-Org-Id` + `rfi:answer` | Answer an open RFI (`If-Match`) |
 | PATCH | `/api/v1/rfis/:id` | bearer + `X-Org-Id` + `rfi:update` | Close/reopen/reassign (`If-Match`) |
+| GET | `/api/v1/vendors` | bearer + `X-Org-Id` + `vendor:read` | Vendor directory |
+| POST | `/api/v1/vendors` | bearer + `X-Org-Id` + `vendor:manage` | Create a vendor (unique name) |
+| GET | `/api/v1/material-requests?projectId=` | bearer + `X-Org-Id` + `mr:read` | Material requests |
+| POST | `/api/v1/material-requests` | bearer + `X-Org-Id` + `mr:create` | Create an MR with items (auto-numbered) |
+| GET | `/api/v1/material-requests/:id` | bearer + `X-Org-Id` + `mr:read` | MR detail + items |
+| POST | `/api/v1/material-requests/:id/submit` | bearer + `X-Org-Id` + `mr:create` | Submit (`If-Match`) |
+| POST | `/api/v1/material-requests/:id/approve` | bearer + `X-Org-Id` + `mr:approve` | Approve (`If-Match`) |
+| POST | `/api/v1/material-requests/:id/reject` | bearer + `X-Org-Id` + `mr:approve` | Reject with reason (`If-Match`) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See
