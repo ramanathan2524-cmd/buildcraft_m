@@ -53,7 +53,9 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 - [x] Issues/snags: raise (photo + location) → assign → resolve (corrective action)
       → verify (issue:verify) → close; state machine, optimistic concurrency,
       idempotent create — API + e2e + admin board
-- [ ] Inspections (checklists, pass/fail/NA, signatures, reinspection)
+- [x] Inspections: configurable checklist templates, instances, pass/fail/NA +
+      comments/evidence, submit (all-answered gate), signed approval (pass/fail),
+      reinspection (linked follow-up) — API + e2e + admin console
 - [x] Safety: incident/near-miss/hazard reporting (any site member — §15.8),
       investigation lifecycle (safety:manage), always-available emergency contacts
       — API + e2e + admin board

@@ -86,12 +86,28 @@ and verified; remaining Phase 2 modules not started._
   so safety info is always reachable; adding them needs `safety:manage`.
 - **Admin web** — `/dashboard/safety` (emergency-contact banner, report, manage).
 
+## Delivered: Inspections
+
+- **Migration `0010_inspections`** — `inspection_templates` + `_template_items`
+  (configurable checklists), `inspections` (status lifecycle, inspector,
+  signature/sign-off, `parent_inspection_id` for reinspection, version) and
+  `inspection_items` (pass/fail/na/pending, comment, evidence); tenant-scoped
+  forced RLS. Seed adds inspection permissions.
+- **Flow** — create a template (`inspection:approve`); instantiate an inspection
+  from it (`inspection:create` + membership) which copies the items; respond
+  pass/fail/NA with comments/evidence (`inspection:update`); **submit** only when
+  all items are answered; **signed approval** to passed/failed (`inspection:approve`,
+  signature required); **reinspect** a failed inspection → a linked follow-up draft.
+- Optimistic concurrency (`If-Match`) on submit/approve; audited.
+- **Admin web** — `/dashboard/inspections` (template builder, run, respond, submit,
+  sign-off).
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 52 PASS |
+| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 59 PASS |
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

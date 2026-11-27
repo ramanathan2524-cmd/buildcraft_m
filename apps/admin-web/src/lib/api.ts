@@ -273,3 +273,69 @@ export async function updateSafetyIncident(
 export async function listEmergencyContacts(orgId: string, projectId: string): Promise<EmergencyContact[]> {
   return (await apiFetch<{ data: EmergencyContact[] }>(`/safety/emergency-contacts?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
+
+export interface InspectionTemplate {
+  id: string;
+  name: string;
+  description: string | null;
+  item_count: number;
+}
+export interface InspectionItem {
+  id: string;
+  text: string;
+  response: string;
+  comment: string | null;
+}
+export interface Inspection {
+  id: string;
+  title: string;
+  status: string;
+  version: number;
+  signed_by: string | null;
+  parent_inspection_id: string | null;
+}
+export interface InspectionDetail {
+  inspection: Inspection;
+  items: InspectionItem[];
+}
+
+export async function listInspectionTemplates(orgId: string): Promise<InspectionTemplate[]> {
+  return (await apiFetch<{ data: InspectionTemplate[] }>('/inspections/templates', orgId)).data;
+}
+export async function createInspectionTemplate(
+  orgId: string,
+  input: { name: string; description?: string; items: string[] },
+): Promise<{ id: string }> {
+  return (await apiFetch<{ data: { id: string } }>('/inspections/templates', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function listInspections(orgId: string, projectId: string): Promise<Inspection[]> {
+  return (await apiFetch<{ data: Inspection[] }>(`/inspections?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createInspection(
+  orgId: string,
+  input: { projectId: string; templateId: string; title?: string },
+): Promise<InspectionDetail> {
+  return (await apiFetch<{ data: InspectionDetail }>('/inspections', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getInspection(orgId: string, id: string): Promise<InspectionDetail> {
+  return (await apiFetch<{ data: InspectionDetail }>(`/inspections/${id}`, orgId)).data;
+}
+export async function respondInspectionItem(
+  orgId: string,
+  inspectionId: string,
+  itemId: string,
+  input: { response: string; comment?: string },
+): Promise<InspectionItem> {
+  return (await apiFetch<{ data: InspectionItem }>(`/inspections/${inspectionId}/items/${itemId}`, orgId, { method: 'PATCH', body: JSON.stringify(input) })).data;
+}
+export async function submitInspection(orgId: string, id: string, version: number): Promise<Inspection> {
+  return (await apiFetch<{ data: Inspection }>(`/inspections/${id}/submit`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+export async function approveInspection(
+  orgId: string,
+  id: string,
+  input: { result: 'passed' | 'failed'; signature: string },
+  version: number,
+): Promise<Inspection> {
+  return (await apiFetch<{ data: Inspection }>(`/inspections/${id}/approve`, orgId, { method: 'POST', body: JSON.stringify(input), headers: { 'if-match': String(version) } })).data;
+}

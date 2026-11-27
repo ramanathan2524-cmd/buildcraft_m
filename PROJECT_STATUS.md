@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **52 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) + tasks + media (§15.11) + issues + safety (§15.8) |
-| Admin web: Team, Onboarding, Attendance, Tasks, Media, Issues, Safety pages | ✅ | `next build` passes (12 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **59 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) + tasks + media (§15.11) + issues + safety (§15.8) + inspections |
+| Admin web pages (Team…Inspections) | ✅ | `next build` passes (13 routes) |
 
 ## Phase 2 — Progress 🟡
 
@@ -95,7 +95,10 @@ _Last updated: 2026-11-27_
 | Safety: incident/near-miss/hazard reporting (§15.8) | ✅ | `0009`, `modules/safety/*` — any site member can report |
 | Safety: investigation lifecycle + emergency contacts | ✅ | manage gated by `safety:manage`; contacts readable by all members |
 | Admin web safety board | ✅ | `/dashboard/safety` |
-| Daily reports, inspections, chat | ⬜ | Not started |
+| Inspections: configurable templates + instances | ✅ | `0010`, `modules/inspections/*` |
+| Inspections: pass/fail/NA, submit, signed approval, reinspect | ✅ | state machine; all-answered gate; signature |
+| Admin web inspections console | ✅ | `/dashboard/inspections` |
+| Daily reports, chat, approvals inbox | ⬜ | Not started |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |

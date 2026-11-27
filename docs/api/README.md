@@ -57,6 +57,15 @@
 | PATCH | `/api/v1/safety/incidents/:id` | bearer + `X-Org-Id` + `safety:manage` | Investigate/close (`If-Match`; close needs corrective action) |
 | GET | `/api/v1/safety/emergency-contacts?projectId=` | bearer + `X-Org-Id` (any member) | Emergency contacts — always reachable |
 | POST | `/api/v1/safety/emergency-contacts` | bearer + `X-Org-Id` + `safety:manage` | Add an emergency contact |
+| GET | `/api/v1/inspections/templates` | bearer + `X-Org-Id` + `inspection:read` | Checklist templates |
+| POST | `/api/v1/inspections/templates` | bearer + `X-Org-Id` + `inspection:approve` | Create a checklist template |
+| GET | `/api/v1/inspections?projectId=` | bearer + `X-Org-Id` + `inspection:read` | Project inspections |
+| POST | `/api/v1/inspections` | bearer + `X-Org-Id` + `inspection:create` | Create an inspection from a template |
+| GET | `/api/v1/inspections/:id` | bearer + `X-Org-Id` + `inspection:read` | Inspection detail + items |
+| PATCH | `/api/v1/inspections/:id/items/:itemId` | bearer + `X-Org-Id` + `inspection:update` | Respond pass/fail/NA + comment/evidence |
+| POST | `/api/v1/inspections/:id/submit` | bearer + `X-Org-Id` + `inspection:update` | Submit (`If-Match`; all items answered) |
+| POST | `/api/v1/inspections/:id/approve` | bearer + `X-Org-Id` + `inspection:approve` | Sign off passed/failed (`If-Match`; signature required) |
+| POST | `/api/v1/inspections/:id/reinspect` | bearer + `X-Org-Id` + `inspection:create` | Spawn a follow-up from a failed inspection |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See
