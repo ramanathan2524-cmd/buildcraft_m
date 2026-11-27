@@ -133,7 +133,7 @@ _Last updated: 2026-11-27_
 | Chat (admin web) | ✅ | `/dashboard/chat` |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
-| Flutter app foundation | ⬜ | Not started — folder reserved |
+| Flutter app foundation | ✅ | `apps/mobile` — Riverpod/GoRouter/Dio/Supabase; login, onboarding, role-home, attendance, tasks, safety. **`flutter analyze` 0 issues + `flutter test` pass**; device run pending |
 | Auth flows / role mgmt / uploads / sync | 🟡 | DB + API foundation ready; feature handlers pending |
 | API permission + auth e2e tests | ⬜ | **Required for Phase 1 completion** |
 
