@@ -108,6 +108,14 @@
 | POST | `/api/v1/material-requests/:id/submit` | bearer + `X-Org-Id` + `mr:create` | Submit (`If-Match`) |
 | POST | `/api/v1/material-requests/:id/approve` | bearer + `X-Org-Id` + `mr:approve` | Approve (`If-Match`) |
 | POST | `/api/v1/material-requests/:id/reject` | bearer + `X-Org-Id` + `mr:approve` | Reject with reason (`If-Match`) |
+| GET | `/api/v1/purchase-orders?projectId=` | bearer + `X-Org-Id` + `po:read` | Purchase orders |
+| POST | `/api/v1/purchase-orders` | bearer + `X-Org-Id` + `po:create` | Create a PO with items (auto-numbered, total computed) |
+| GET | `/api/v1/purchase-orders/:id` | bearer + `X-Org-Id` + `po:read` | PO + items (ordered/received qty) |
+| POST | `/api/v1/purchase-orders/:id/issue` | bearer + `X-Org-Id` + `po:create` | Issue a draft PO (`If-Match`) |
+| POST | `/api/v1/purchase-orders/:id/receipts` | bearer + `X-Org-Id` + `grn:create` | Record a goods receipt → stock-ledger `in` (over-receipt guarded) |
+| GET | `/api/v1/inventory?projectId=` | bearer + `X-Org-Id` + `inventory:read` | Stock balances (ledger-derived) |
+| GET | `/api/v1/inventory/ledger?projectId=&item=` | bearer + `X-Org-Id` + `inventory:read` | Stock movements |
+| POST | `/api/v1/inventory/consume` | bearer + `X-Org-Id` + `inventory:consume` | Consume stock → ledger `out` (no negative) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

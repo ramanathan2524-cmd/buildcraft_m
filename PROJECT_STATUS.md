@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **101 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawings/RFIs + procurement (MR lifecycle); §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
-| Admin web pages (incl. Chat, Drawings) | ✅ | `next build` passes (20 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **105 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawings/RFIs + procurement (MR + PO/GRN/stock ledger); §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
+| Admin web pages (incl. Chat, Drawings) | ✅ | `next build` passes (21 routes) |
 
 ## Phase 3 — Progress 🟡
 
@@ -90,7 +90,11 @@ _Last updated: 2026-11-27_
 | Vendor directory | ✅ | `0016`, `modules/procurement/*` |
 | Material requests (items) + submit/approve/reject | ✅ | auto-numbered MR-NNN; If-Match concurrency |
 | Admin web procurement console | ✅ | `/dashboard/procurement` |
-| RFQ, PO, GRN, stock ledger, inventory | ⬜ | Not started |
+| Purchase orders (create/issue) | ✅ | `0017`, `modules/procurement/inventory.*` |
+| Goods receipt → transaction-based stock ledger | ✅ | append-only; partial/over-receipt guards |
+| Inventory balances + consumption (no negative) | ✅ | ledger-derived balances |
+| Admin web inventory/PO console | ✅ | `/dashboard/inventory` |
+| RFQ, vendor comparison, equipment, invoice reconciliation | ⬜ | Not started |
 
 ## Phase 2 — Progress 🟡
 

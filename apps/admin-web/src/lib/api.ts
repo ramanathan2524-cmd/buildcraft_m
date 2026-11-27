@@ -523,3 +523,33 @@ export async function mrAction(
     method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
   })).data;
 }
+
+export interface PurchaseOrder { id: string; number: string; status: string; total: string; version: number }
+export interface PoItem { id: string; description: string; quantity: string; unit: string; unit_price: string; received_qty: string }
+export interface StockBalance { item_key: string; unit: string; balance: string }
+export interface LedgerRow { item_key: string; direction: string; quantity: string; balance_after: string; ref_type: string | null; created_at: string }
+
+export async function listPurchaseOrders(orgId: string, projectId: string): Promise<PurchaseOrder[]> {
+  return (await apiFetch<{ data: PurchaseOrder[] }>(`/purchase-orders?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createPurchaseOrder(
+  orgId: string,
+  input: { projectId: string; vendorId: string; items: { description: string; quantity: number; unit?: string; unitPrice: number }[] },
+): Promise<PurchaseOrder> {
+  return (await apiFetch<{ data: PurchaseOrder }>('/purchase-orders', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getPurchaseOrder(orgId: string, id: string): Promise<{ po: PurchaseOrder; items: PoItem[] }> {
+  return (await apiFetch<{ data: { po: PurchaseOrder; items: PoItem[] } }>(`/purchase-orders/${id}`, orgId)).data;
+}
+export async function issuePurchaseOrder(orgId: string, id: string, version: number): Promise<PurchaseOrder> {
+  return (await apiFetch<{ data: PurchaseOrder }>(`/purchase-orders/${id}/issue`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+export async function receivePurchaseOrder(orgId: string, id: string, lines: { poItemId: string; quantityReceived: number }[]): Promise<void> {
+  await apiFetch(`/purchase-orders/${id}/receipts`, orgId, { method: 'POST', body: JSON.stringify({ lines }) });
+}
+export async function listInventory(orgId: string, projectId: string): Promise<StockBalance[]> {
+  return (await apiFetch<{ data: StockBalance[] }>(`/inventory?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function consumeStock(orgId: string, input: { projectId: string; itemKey: string; quantity: number; unit?: string }): Promise<void> {
+  await apiFetch('/inventory/consume', orgId, { method: 'POST', body: JSON.stringify(input) });
+}

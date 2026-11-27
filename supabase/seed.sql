@@ -53,6 +53,11 @@ insert into permissions (key, description) values
   ('mr:create','Create material requests'),
   ('mr:read','View material requests'),
   ('mr:approve','Approve/reject material requests'),
+  ('po:create','Create/issue purchase orders'),
+  ('po:read','View purchase orders and goods receipts'),
+  ('grn:create','Record goods receipts'),
+  ('inventory:read','View inventory and stock ledger'),
+  ('inventory:consume','Record material consumption'),
   ('invoice:read','Read invoices'),
   ('payment:approve','Approve payments'),
   ('audit:read','Read audit log'),
@@ -80,7 +85,8 @@ insert into role_permissions (role_id, permission_id)
                 'chat:read','chat:send','chat:manage',
                 'drawing:create','drawing:read',
                 'rfi:create','rfi:read','rfi:update',
-                'vendor:read','mr:create','mr:read');
+                'vendor:read','mr:create','mr:read',
+                'po:read','grn:create','inventory:read','inventory:consume');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',
