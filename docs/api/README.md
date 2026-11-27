@@ -35,6 +35,13 @@
 | POST | `/api/v1/attendance/check-out` | bearer + `X-Org-Id` + `attendance:create` | Self check-out of the open record |
 | GET | `/api/v1/attendance/me` | bearer + `X-Org-Id` + `attendance:create` | The caller's own attendance |
 | GET | `/api/v1/attendance` | bearer + `X-Org-Id` + `attendance:administer` | Org/crew attendance |
+| GET | `/api/v1/tasks/me` | bearer + `X-Org-Id` + `task:read` | Tasks assigned to the caller |
+| GET | `/api/v1/tasks?projectId=` | bearer + `X-Org-Id` + `task:read` | Project tasks (member or `task:assign`) |
+| POST | `/api/v1/tasks` | bearer + `X-Org-Id` + `task:create` | Create a task (`Idempotency-Key` honored) |
+| GET | `/api/v1/tasks/:id` | bearer + `X-Org-Id` + `task:read` | Task detail + checklist |
+| PATCH | `/api/v1/tasks/:id` | bearer + `X-Org-Id` + `task:update` | Update (requires `If-Match: <version>`; reassign needs `task:assign`) |
+| POST | `/api/v1/tasks/:id/checklist` | bearer + `X-Org-Id` + `task:update` | Add a checklist item |
+| PATCH | `/api/v1/tasks/:id/checklist/:itemId` | bearer + `X-Org-Id` + `task:update` | Toggle a checklist item |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

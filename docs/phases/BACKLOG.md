@@ -40,7 +40,10 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 - [x] Attendance: GPS check-in/out, geofence evidence (PostGIS), no-GPS exception
       workflow, own-vs-crew access — API + e2e (§15.4/15.5) + admin view
 - [ ] Attendance: shifts, breaks, overtime, timesheets, leave, manual corrections
-- [ ] Tasks (checklists, deps, recurring, reminders, verification evidence)
+- [x] Tasks: create/list/detail/update, checklist, optimistic concurrency
+      (If-Match), offline-idempotent create (Idempotency-Key), server-validated
+      status transitions, assignment — API + e2e + admin UI
+- [ ] Tasks: dependencies, recurring, reminders, comments, verification evidence
 - [ ] Site photos/videos (real uploads, before/after, offline capture)
 - [ ] Daily progress reports (auto-consolidated)
 - [ ] Progress tracking (planned vs actual, weighted)

@@ -71,7 +71,7 @@ transaction. No `SECURITY DEFINER` — token/email-scoped RLS policies gate read
 - `attendance` ✅ (check-in/out, `geography` points, `check_in_within_geofence`,
   `gps_exception`+reason, source/corrected_by, version; partial unique index =
   one open check-in per user per project) — `0005_attendance`
-- `task_checklists`, `task_dependencies`, `task_comments`
+- `task_checklist_items` ✅ (`0006`); `task_dependencies`, `task_comments` (later)
 - `media_assets` (project/activity/user, captured_at, received_at, geo,
   storage_object, checksum, scan_status, quarantined)
 - `daily_reports`, `progress_entries`

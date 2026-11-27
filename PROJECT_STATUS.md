@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **19 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) |
-| Admin web: Team, Onboarding, Attendance pages | ✅ | `next build` passes (8 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **29 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) + tasks |
+| Admin web: Team, Onboarding, Attendance, Tasks pages | ✅ | `next build` passes (9 routes) |
 
 ## Phase 2 — Progress 🟡
 
@@ -80,7 +80,12 @@ _Last updated: 2026-11-27_
 | No-GPS exception workflow | ✅ | requires a reason; records within=null |
 | Own vs crew access (§15.4/15.5) | ✅ | workers see own; `attendance:administer` sees org |
 | Admin web attendance view | ✅ | `/dashboard/attendance` |
-| Tasks, photos, daily reports, issues, inspections, safety, chat | ⬜ | Not started |
+| Tasks: create/list/detail/update, checklist | ✅ | `0006`, `modules/tasks/*` |
+| Tasks: optimistic concurrency (If-Match/version) | ✅ | 409 on stale write |
+| Tasks: offline-idempotent create (Idempotency-Key) | ✅ | via `sync_operations` |
+| Tasks: server-validated status transitions + assignment | ✅ | state machine; `task:assign` for reassign |
+| Admin web tasks view | ✅ | `/dashboard/tasks` |
+| Photos, daily reports, issues, inspections, safety, chat | ⬜ | Not started |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |

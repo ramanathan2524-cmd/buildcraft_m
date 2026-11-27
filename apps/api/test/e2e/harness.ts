@@ -14,6 +14,7 @@ export interface CallOpts {
   org?: string;
   method?: string;
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 export interface E2EHarness {
@@ -72,7 +73,7 @@ export async function createHarness(): Promise<E2EHarness> {
   }
 
   function call(path: string, opts: CallOpts = {}): Promise<Response> {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...(opts.headers ?? {}) };
     if (opts.tok) headers['authorization'] = `Bearer ${opts.tok}`;
     if (opts.org) headers['x-org-id'] = opts.org;
     if (opts.body) headers['content-type'] = 'application/json';

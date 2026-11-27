@@ -20,12 +20,29 @@ and verified; remaining Phase 2 modules not started._
   Location is captured only at events — no continuous tracking.
 - **Admin web** — `/dashboard/attendance` crew view (in/outside-geofence badges).
 
+## Delivered: Tasks
+
+- **Migration `0006_task_details`** — `task_checklist_items` (tasks table is in
+  `0001`), tenant-scoped forced RLS.
+- **CRUD + detail** — create/list(project)/assigned-to-me/detail(+checklist)/update.
+- **Offline-idempotent create** — an `Idempotency-Key` header is recorded in
+  `sync_operations` (unique per user); a retried create returns the same task
+  instead of duplicating it.
+- **Optimistic concurrency** — `PATCH` requires `If-Match: <version>`; a stale
+  version returns **409** (no silent overwrite).
+- **Server-validated status transitions** — explicit state machine; invalid moves
+  (e.g. `open → verified`) return **400**.
+- **Assignment** — assignee must be a project member; reassigning requires
+  `task:assign` (a plain `task:update` holder cannot reassign).
+- **Admin web** — `/dashboard/tasks` (project picker, create, status changes
+  carrying the version).
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e `attendance.e2e.ts` (7 cases) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 19 PASS |
+| HTTP e2e `attendance.e2e.ts` (7) + `tasks.e2e.ts` (10) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 29 PASS |
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

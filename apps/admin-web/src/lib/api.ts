@@ -129,3 +129,44 @@ export async function listAttendance(orgId: string, projectId?: string): Promise
   const q = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
   return (await apiFetch<{ data: AttendanceRecord[] }>(`/attendance${q}`, orgId)).data;
 }
+
+export interface Task {
+  id: string;
+  project_id: string;
+  title: string;
+  status: string;
+  priority: string;
+  assignee_id: string | null;
+  version: number;
+  due_at: string | null;
+}
+
+export async function listTasks(orgId: string, projectId: string): Promise<Task[]> {
+  return (
+    await apiFetch<{ data: Task[] }>(`/tasks?projectId=${encodeURIComponent(projectId)}`, orgId)
+  ).data;
+}
+
+export async function createTask(
+  orgId: string,
+  input: { projectId: string; title: string; priority?: string },
+): Promise<Task> {
+  return (
+    await apiFetch<{ data: Task }>('/tasks', orgId, { method: 'POST', body: JSON.stringify(input) })
+  ).data;
+}
+
+export async function updateTaskStatus(
+  orgId: string,
+  id: string,
+  status: string,
+  version: number,
+): Promise<Task> {
+  return (
+    await apiFetch<{ data: Task }>(`/tasks/${id}`, orgId, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+      headers: { 'if-match': String(version) },
+    })
+  ).data;
+}
