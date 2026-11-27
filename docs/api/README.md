@@ -42,6 +42,11 @@
 | PATCH | `/api/v1/tasks/:id` | bearer + `X-Org-Id` + `task:update` | Update (requires `If-Match: <version>`; reassign needs `task:assign`) |
 | POST | `/api/v1/tasks/:id/checklist` | bearer + `X-Org-Id` + `task:update` | Add a checklist item |
 | PATCH | `/api/v1/tasks/:id/checklist/:itemId` | bearer + `X-Org-Id` + `task:update` | Toggle a checklist item |
+| POST | `/api/v1/media/reserve` | bearer + `X-Org-Id` + `media:create` | Reserve an object; returns a signed upload URL |
+| POST | `/api/v1/media/:id/finalize` | bearer + `X-Org-Id` + `media:create` | Verify upload (size/type/checksum/scan); gate until clean |
+| GET | `/api/v1/media?projectId=` | bearer + `X-Org-Id` + `media:read` | Verified media for a project |
+| GET | `/api/v1/media/mine` | bearer + `X-Org-Id` + `media:read` | Caller's own uploads (incl. gated) |
+| GET | `/api/v1/media/:id/download` | bearer + `X-Org-Id` + `media:read` | Short-lived signed download (verified only) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

@@ -20,6 +20,7 @@ insert into permissions (key, description) values
   ('attendance:create','Record own attendance'),
   ('attendance:administer','Manage attendance'),
   ('media:create','Upload site media'),
+  ('media:read','View site media'),
   ('safety:create','Report safety incidents'),
   ('invoice:read','Read invoices'),
   ('payment:approve','Approve payments'),
@@ -41,10 +42,10 @@ insert into role_permissions (role_id, permission_id)
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a2', id from permissions
   where key in ('project:read','task:read','task:update','attendance:create',
-                'media:create','safety:create');
+                'media:create','media:read','safety:create');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
-  where key in ('task:read','attendance:create','media:create','safety:create');
+  where key in ('task:read','attendance:create','media:create','media:read','safety:create');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
   where key in ('project:read');

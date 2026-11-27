@@ -31,7 +31,7 @@ echo "postgres ready"
 psqlc() { docker exec -i "$CN" psql -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 
 echo "== migrations + seed =="
-for f in 0001_core 0002_platform 0003_rls 0004_invitations 0005_attendance 0006_task_details; do psqlc < "$REPO/supabase/migrations/$f.sql" >/dev/null; done
+for f in 0001_core 0002_platform 0003_rls 0004_invitations 0005_attendance 0006_task_details 0007_media; do psqlc < "$REPO/supabase/migrations/$f.sql" >/dev/null; done
 psqlc < "$REPO/supabase/seed.sql" >/dev/null
 psqlc -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
 

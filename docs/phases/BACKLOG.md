@@ -44,7 +44,10 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
       (If-Match), offline-idempotent create (Idempotency-Key), server-validated
       status transitions, assignment — API + e2e + admin UI
 - [ ] Tasks: dependencies, recurring, reminders, comments, verification evidence
-- [ ] Site photos/videos (real uploads, before/after, offline capture)
+- [x] Site photos/videos: two-stage reserve→finalize to private storage (storage
+      port), validation + scan gating + quarantine, short-lived signed downloads
+      (verified only) — API + e2e (§15.11) + admin gallery
+- [ ] Media: before/after comparison, albums, tags, markup, offline capture queue
 - [ ] Daily progress reports (auto-consolidated)
 - [ ] Progress tracking (planned vs actual, weighted)
 - [ ] Issues/snags · inspections (checklists, signatures)

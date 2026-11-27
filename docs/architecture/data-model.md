@@ -72,8 +72,10 @@ transaction. No `SECURITY DEFINER` — token/email-scoped RLS policies gate read
   `gps_exception`+reason, source/corrected_by, version; partial unique index =
   one open check-in per user per project) — `0005_attendance`
 - `task_checklist_items` ✅ (`0006`); `task_dependencies`, `task_comments` (later)
-- `media_assets` (project/activity/user, captured_at, received_at, geo,
-  storage_object, checksum, scan_status, quarantined)
+- `media_assets` ✅ (`0007`): project/uploader, kind, private bucket+path,
+  content_type, reserved/observed size, checksum, captured/received_at, geo,
+  status (reserved→uploaded/verified/rejected/quarantined), scan_status. Two-stage
+  reserve→finalize; downloads only when verified, via short-lived signed URLs.
 - `daily_reports`, `progress_entries`
 - `issues`, `inspections`, `inspection_items`
 - `safety_incidents`, `toolbox_talks`, `hazards`, `corrective_actions`

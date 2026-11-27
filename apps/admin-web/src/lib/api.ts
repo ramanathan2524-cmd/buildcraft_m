@@ -170,3 +170,25 @@ export async function updateTaskStatus(
     })
   ).data;
 }
+
+export interface MediaAsset {
+  id: string;
+  project_id: string;
+  kind: string;
+  content_type: string;
+  filename: string | null;
+  size_bytes: number | null;
+  status: string;
+  scan_status: string;
+  created_at: string;
+}
+
+export async function listMedia(orgId: string, projectId: string): Promise<MediaAsset[]> {
+  return (
+    await apiFetch<{ data: MediaAsset[] }>(`/media?projectId=${encodeURIComponent(projectId)}`, orgId)
+  ).data;
+}
+
+export async function getMediaDownloadUrl(orgId: string, id: string): Promise<string> {
+  return (await apiFetch<{ data: { url: string } }>(`/media/${id}/download`, orgId)).data.url;
+}

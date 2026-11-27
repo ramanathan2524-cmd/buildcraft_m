@@ -37,12 +37,32 @@ and verified; remaining Phase 2 modules not started._
 - **Admin web** — `/dashboard/tasks` (project picker, create, status changes
   carrying the version).
 
+## Delivered: Site media (photos/videos/documents)
+
+- **Migration `0007_media`** — `media_assets` (private bucket+path, kind,
+  content-type, reserved/observed size, checksum, geo, status, scan_status),
+  tenant-scoped forced RLS.
+- **Two-stage upload** — `POST /media/reserve` validates kind/content-type/size,
+  creates a private object record and returns a **short-lived signed upload URL**
+  (bytes go client→storage directly, never through the API). `POST /media/:id/
+  finalize` checks existence, size, content-type and checksum, then applies scan
+  gating.
+- **Scan gating / quarantine** — with no scanner configured the asset stays
+  `uploaded` (gated, invisible to others) rather than claiming a clean scan;
+  rejected uploads (size/type/checksum mismatch) are quarantined; only `verified`
+  assets are listable and downloadable.
+- **Downloads** — short-lived signed URLs, verified-only; **never public** (§15.11).
+- **Storage port** — `StoragePort` interface with a production Supabase adapter;
+  the e2e drives an in-memory double so the full flow is verified without a live
+  storage backend (that one boundary is the only unexercised integration).
+- **Admin web** — `/dashboard/media` gallery (verified media, signed open).
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e `attendance.e2e.ts` (7) + `tasks.e2e.ts` (10) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 29 PASS |
+| HTTP e2e `attendance.e2e.ts` (7) + `tasks.e2e.ts` (10) + `media.e2e.ts` (8) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 37 PASS |
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

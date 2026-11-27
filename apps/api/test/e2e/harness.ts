@@ -5,7 +5,7 @@
  */
 import * as http from 'node:http';
 import { AddressInfo } from 'node:net';
-import { NestFactory } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 
@@ -24,7 +24,12 @@ export interface E2EHarness {
   close: () => Promise<void>;
 }
 
-export async function createHarness(): Promise<E2EHarness> {
+export interface ProviderOverride {
+  token: unknown;
+  value: unknown;
+}
+
+export async function createHarness(opts?: { overrides?: ProviderOverride[] }): Promise<E2EHarness> {
   const alg = 'ES256';
   const kid = 'test-key-1';
   const kp = await generateKeyPair(alg, { extractable: true });
@@ -49,7 +54,12 @@ export async function createHarness(): Promise<E2EHarness> {
   process.env.AUTH_JWT_AUDIENCE = 'authenticated';
 
   const { AppModule } = await import('../../src/app.module');
-  const app: INestApplication = await NestFactory.create(AppModule, {
+  let builder = Test.createTestingModule({ imports: [AppModule] });
+  for (const o of opts?.overrides ?? []) {
+    builder = builder.overrideProvider(o.token as never).useValue(o.value);
+  }
+  const moduleRef = await builder.compile();
+  const app: INestApplication = moduleRef.createNestApplication({
     logger: process.env.E2E_LOG ? ['error', 'warn'] : false,
   });
   app.setGlobalPrefix('api/v1');
