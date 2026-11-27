@@ -75,12 +75,14 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 
 ## Phase 3 — Architecture, engineering & document management
 
-Drawing registers (arch/structural/MEP) · revisions · PDF/image viewer
-(zoom/pan/annotate/measure with calibrated scale) · side-by-side compare ·
-transmittals · superseded warnings · design decisions · RFIs · submittals · NCRs ·
-change requests · material/finish selections · room data sheets · version
-history · e-sign · client design approvals · offline drawing downloads ·
-BIM-ready (IFC later; licensed SDKs for DWG/RVT — no fake rendering).
+- [x] Drawing register (number unique per project) + revisions with verified files
+      (reuses media pipeline) + approval with automatic superseding + superseded
+      warnings — API + e2e + admin register
+- [ ] RFIs · submittals · NCRs · change requests · transmittals
+- [ ] PDF/image viewer (zoom/pan/annotate/measure with calibrated scale) · side-by-side compare
+- [ ] design decisions · material/finish selections · room data sheets · e-sign ·
+      client design approvals · offline drawing downloads
+- [ ] BIM-ready (IFC later; licensed SDKs for DWG/RVT — no fake rendering)
 
 ## Phase 4 — Procurement, inventory & equipment
 

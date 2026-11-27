@@ -20,6 +20,7 @@ import { DailyReportsModule } from './modules/daily-reports/daily-reports.module
 import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ChatModule } from './modules/chat/chat.module';
+import { DrawingsModule } from './modules/drawings/drawings.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { ChatModule } from './modules/chat/chat.module';
     ApprovalsModule,
     NotificationsModule,
     ChatModule,
+    DrawingsModule,
   ],
   providers: [
     // Guard chain runs in this order:

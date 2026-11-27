@@ -41,6 +41,9 @@ insert into permissions (key, description) values
   ('chat:read','Read chat channels and messages'),
   ('chat:send','Post chat messages'),
   ('chat:manage','Create chat channels and add members'),
+  ('drawing:create','Register drawings and add revisions'),
+  ('drawing:read','View drawings and revisions'),
+  ('drawing:approve','Approve drawing revisions'),
   ('invoice:read','Read invoices'),
   ('payment:approve','Approve payments'),
   ('audit:read','Read audit log'),
@@ -65,12 +68,14 @@ insert into role_permissions (role_id, permission_id)
                 'issue:create','issue:read','issue:update',
                 'inspection:create','inspection:read','inspection:update',
                 'report:read','report:create','approval:create','approval:read',
-                'chat:read','chat:send','chat:manage');
+                'chat:read','chat:send','chat:manage',
+                'drawing:create','drawing:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',
                 'safety:create','safety:read','issue:create','issue:read',
-                'approval:create','approval:read','chat:read','chat:send');
+                'approval:create','approval:read','chat:read','chat:send',
+                'drawing:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
   where key in ('project:read');

@@ -90,6 +90,11 @@
 | GET | `/api/v1/chat/channels/:id/messages` | bearer + `X-Org-Id` + `chat:read` | Messages (member-only via RLS; `?before=`) |
 | POST | `/api/v1/chat/channels/:id/messages` | bearer + `X-Org-Id` + `chat:send` | Post a message (mentions → notifications) |
 | POST | `/api/v1/chat/channels/:id/read` | bearer + `X-Org-Id` + `chat:read` | Mark channel read (read receipt) |
+| GET | `/api/v1/drawings?projectId=` | bearer + `X-Org-Id` + `drawing:read` | Drawing register for a project |
+| POST | `/api/v1/drawings` | bearer + `X-Org-Id` + `drawing:create` | Register a drawing (unique number) |
+| GET | `/api/v1/drawings/:id` | bearer + `X-Org-Id` + `drawing:read` | Drawing + revision history |
+| POST | `/api/v1/drawings/:id/revisions` | bearer + `X-Org-Id` + `drawing:create` | Add a revision (optional verified file) |
+| POST | `/api/v1/drawings/:id/revisions/:revId/approve` | bearer + `X-Org-Id` + `drawing:approve` | Approve a revision (supersedes the prior) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

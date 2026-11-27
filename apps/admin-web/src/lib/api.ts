@@ -431,3 +431,38 @@ export async function postChatMessage(orgId: string, channelId: string, body: st
 export async function markChatRead(orgId: string, channelId: string): Promise<void> {
   await apiFetch(`/chat/channels/${channelId}/read`, orgId, { method: 'POST' });
 }
+
+export interface Drawing {
+  id: string;
+  number: string;
+  title: string;
+  discipline: string;
+  status: string;
+  current_revision_id: string | null;
+}
+export interface DrawingRevision {
+  id: string;
+  revision: string;
+  status: string;
+  superseded?: boolean;
+  notes: string | null;
+}
+
+export async function listDrawings(orgId: string, projectId: string): Promise<Drawing[]> {
+  return (await apiFetch<{ data: Drawing[] }>(`/drawings?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createDrawing(
+  orgId: string,
+  input: { projectId: string; number: string; title: string; discipline?: string },
+): Promise<Drawing> {
+  return (await apiFetch<{ data: Drawing }>('/drawings', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getDrawing(orgId: string, id: string): Promise<{ drawing: Drawing; revisions: DrawingRevision[] }> {
+  return (await apiFetch<{ data: { drawing: Drawing; revisions: DrawingRevision[] } }>(`/drawings/${id}`, orgId)).data;
+}
+export async function addDrawingRevision(orgId: string, drawingId: string, input: { revision: string; notes?: string }): Promise<DrawingRevision> {
+  return (await apiFetch<{ data: DrawingRevision }>(`/drawings/${drawingId}/revisions`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function approveDrawingRevision(orgId: string, drawingId: string, revId: string): Promise<DrawingRevision> {
+  return (await apiFetch<{ data: DrawingRevision }>(`/drawings/${drawingId}/revisions/${revId}/approve`, orgId, { method: 'POST' })).data;
+}

@@ -76,6 +76,8 @@ transaction. No `SECURITY DEFINER` — token/email-scoped RLS policies gate read
   content_type, reserved/observed size, checksum, captured/received_at, geo,
   status (reserved→uploaded/verified/rejected/quarantined), scan_status. Two-stage
   reserve→finalize; downloads only when verified, via short-lived signed URLs.
+- `drawings` + `drawing_revisions` ✅ (`0014`): register (unique number/project),
+  revisions with verified `media_asset_id`, approval + superseding, current revision.
 - `inspection_templates` + `inspection_template_items` + `inspections` +
   `inspection_items` ✅ (`0010`): configurable checklists, pass/fail/NA responses,
   signed approval, reinspection links.

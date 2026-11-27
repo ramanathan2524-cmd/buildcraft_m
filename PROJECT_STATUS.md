@@ -22,7 +22,7 @@ _Last updated: 2026-11-27_
 | 0 | Discovery, architecture & security audit | ✅ Done |
 | 1 | Core foundation | 🟡 In progress (scaffold + DB/RLS + API skeleton) |
 | 2 | Core construction site operations | 🟡 Core modules done (attendance, tasks, media, issues, safety, inspections, daily reports, approvals, notifications, chat); push delivery + richer sub-features remain |
-| 3 | Architecture, engineering & document management | ⬜ Not started |
+| 3 | Architecture, engineering & document management | 🟡 In progress (drawing register + revisions + approval/superseding) |
 | 4 | Procurement, inventory & equipment | ⬜ Not started |
 | 5 | Planning, estimation, contracts & finance | ⬜ Not started |
 | 6 | BuildCraft Intelligence AI platform | 🔒 Gated (AI_ENABLED=false by default) |
@@ -68,8 +68,18 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **84 tests passing** (`scripts/validate-e2e.sh`) — all Phase 2 modules incl. chat (membership-gated §15.17); §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
-| Admin web pages (incl. Chat) | ✅ | `next build` passes (17 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **90 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawing register (revisions/approval/superseding); §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
+| Admin web pages (incl. Chat, Drawings) | ✅ | `next build` passes (18 routes) |
+
+## Phase 3 — Progress 🟡
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Drawing register (number unique per project) | ✅ | `0014`, `modules/drawings/*` |
+| Revisions with verified file (reuses media pipeline) | ✅ | attach verified media_asset |
+| Approval + automatic superseding of prior revision | ✅ | `drawing:approve`; current_revision tracked |
+| Admin web drawing register | ✅ | `/dashboard/drawings` |
+| RFIs, submittals, NCRs, transmittals, viewer | ⬜ | Not started |
 
 ## Phase 2 — Progress 🟡
 
