@@ -78,7 +78,9 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 - [x] Drawing register (number unique per project) + revisions with verified files
       (reuses media pipeline) + approval with automatic superseding + superseded
       warnings — API + e2e + admin register
-- [ ] RFIs · submittals · NCRs · change requests · transmittals
+- [x] RFIs: raise (auto-numbered, optional drawing link) → answer (rfi:answer) →
+      close/reopen; If-Match concurrency — API + e2e + admin console
+- [ ] Submittals · NCRs · change requests · transmittals
 - [ ] PDF/image viewer (zoom/pan/annotate/measure with calibrated scale) · side-by-side compare
 - [ ] design decisions · material/finish selections · room data sheets · e-sign ·
       client design approvals · offline drawing downloads

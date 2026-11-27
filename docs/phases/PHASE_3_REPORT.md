@@ -1,6 +1,6 @@
 # Phase 3 Report — Architecture, Engineering & Document Management (in progress)
 
-_Date: 2026-11-27 · Status: **In progress** — drawing register delivered & verified._
+_Date: 2026-11-27 · Status: **In progress** — drawing register + RFIs delivered & verified._
 
 ## Delivered: Drawing register
 
@@ -24,7 +24,8 @@ _Date: 2026-11-27 · Status: **In progress** — drawing register delivered & ve
 | Test | Result |
 |------|--------|
 | HTTP e2e `drawings.e2e.ts` (6) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 90 PASS |
+| HTTP e2e `rfis.e2e.ts` (5) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 95 PASS |
 | DB `tenant_isolation` + `permissions` (with `0014`) | ✅ PASS |
 | API unit (vitest) + admin-web `next build` (18 routes) | ✅ PASS |
 
@@ -35,7 +36,16 @@ current revision; re-approving an approved revision → 409; cross-tenant isolat
 (§15.17). It also exercises the media reserve→finalize pipeline end-to-end to
 attach verified files.
 
+## Delivered: RFIs
+
+- **Migration `0015_rfis`** — `rfis` (auto-numbered per project, optional
+  `drawing_id`, assignee/ball-in-court, status open/answered/closed, answer audit,
+  version). Tenant-scoped forced RLS. Seed adds rfi:create/read/answer/update.
+- **Lifecycle** — raise (`rfi:create` + membership) → answer (`rfi:answer`, only
+  while open) → close/reopen (`rfi:update`); optimistic concurrency (`If-Match`).
+- **Admin web** — `/dashboard/rfis` (raise, answer, close/reopen).
+
 ## Not yet (tracked in backlog)
 
-RFIs, submittals, NCRs, change requests, transmittals, the calibrated drawing
+Submittals, NCRs, change requests, transmittals, the calibrated drawing
 viewer, design decisions/selections, e-sign, offline downloads, and BIM.

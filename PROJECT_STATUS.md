@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **90 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawing register (revisions/approval/superseding); §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
-| Admin web pages (incl. Chat, Drawings) | ✅ | `next build` passes (18 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **95 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawing register + RFIs; §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
+| Admin web pages (incl. Chat, Drawings) | ✅ | `next build` passes (19 routes) |
 
 ## Phase 3 — Progress 🟡
 
@@ -79,7 +79,9 @@ _Last updated: 2026-11-27_
 | Revisions with verified file (reuses media pipeline) | ✅ | attach verified media_asset |
 | Approval + automatic superseding of prior revision | ✅ | `drawing:approve`; current_revision tracked |
 | Admin web drawing register | ✅ | `/dashboard/drawings` |
-| RFIs, submittals, NCRs, transmittals, viewer | ⬜ | Not started |
+| RFIs: raise/answer/close lifecycle, ball-in-court | ✅ | `0015`, `modules/rfis/*` |
+| Admin web RFI console | ✅ | `/dashboard/rfis` |
+| Submittals, NCRs, transmittals, viewer | ⬜ | Not started |
 
 ## Phase 2 — Progress 🟡
 

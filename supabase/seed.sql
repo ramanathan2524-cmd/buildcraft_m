@@ -44,6 +44,10 @@ insert into permissions (key, description) values
   ('drawing:create','Register drawings and add revisions'),
   ('drawing:read','View drawings and revisions'),
   ('drawing:approve','Approve drawing revisions'),
+  ('rfi:create','Raise RFIs'),
+  ('rfi:read','View RFIs'),
+  ('rfi:answer','Answer RFIs'),
+  ('rfi:update','Close/reopen/assign RFIs'),
   ('invoice:read','Read invoices'),
   ('payment:approve','Approve payments'),
   ('audit:read','Read audit log'),
@@ -69,13 +73,14 @@ insert into role_permissions (role_id, permission_id)
                 'inspection:create','inspection:read','inspection:update',
                 'report:read','report:create','approval:create','approval:read',
                 'chat:read','chat:send','chat:manage',
-                'drawing:create','drawing:read');
+                'drawing:create','drawing:read',
+                'rfi:create','rfi:read','rfi:update');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',
                 'safety:create','safety:read','issue:create','issue:read',
                 'approval:create','approval:read','chat:read','chat:send',
-                'drawing:read');
+                'drawing:read','rfi:create','rfi:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
   where key in ('project:read');

@@ -466,3 +466,30 @@ export async function addDrawingRevision(orgId: string, drawingId: string, input
 export async function approveDrawingRevision(orgId: string, drawingId: string, revId: string): Promise<DrawingRevision> {
   return (await apiFetch<{ data: DrawingRevision }>(`/drawings/${drawingId}/revisions/${revId}/approve`, orgId, { method: 'POST' })).data;
 }
+
+export interface Rfi {
+  id: string;
+  number: string;
+  subject: string;
+  question: string;
+  status: string;
+  priority: string;
+  answer: string | null;
+  version: number;
+}
+
+export async function listRfis(orgId: string, projectId: string): Promise<Rfi[]> {
+  return (await apiFetch<{ data: Rfi[] }>(`/rfis?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createRfi(
+  orgId: string,
+  input: { projectId: string; subject: string; question: string; priority?: string },
+): Promise<Rfi> {
+  return (await apiFetch<{ data: Rfi }>('/rfis', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function answerRfi(orgId: string, id: string, answer: string, version: number): Promise<Rfi> {
+  return (await apiFetch<{ data: Rfi }>(`/rfis/${id}/answer`, orgId, { method: 'POST', body: JSON.stringify({ answer }), headers: { 'if-match': String(version) } })).data;
+}
+export async function updateRfi(orgId: string, id: string, patch: { status?: string }, version: number): Promise<Rfi> {
+  return (await apiFetch<{ data: Rfi }>(`/rfis/${id}`, orgId, { method: 'PATCH', body: JSON.stringify(patch), headers: { 'if-match': String(version) } })).data;
+}

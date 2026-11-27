@@ -95,6 +95,11 @@
 | GET | `/api/v1/drawings/:id` | bearer + `X-Org-Id` + `drawing:read` | Drawing + revision history |
 | POST | `/api/v1/drawings/:id/revisions` | bearer + `X-Org-Id` + `drawing:create` | Add a revision (optional verified file) |
 | POST | `/api/v1/drawings/:id/revisions/:revId/approve` | bearer + `X-Org-Id` + `drawing:approve` | Approve a revision (supersedes the prior) |
+| GET | `/api/v1/rfis?projectId=` | bearer + `X-Org-Id` + `rfi:read` | RFIs for a project |
+| POST | `/api/v1/rfis` | bearer + `X-Org-Id` + `rfi:create` | Raise an RFI (auto-numbered) |
+| GET | `/api/v1/rfis/:id` | bearer + `X-Org-Id` + `rfi:read` | RFI detail |
+| POST | `/api/v1/rfis/:id/answer` | bearer + `X-Org-Id` + `rfi:answer` | Answer an open RFI (`If-Match`) |
+| PATCH | `/api/v1/rfis/:id` | bearer + `X-Org-Id` + `rfi:update` | Close/reopen/reassign (`If-Match`) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See
