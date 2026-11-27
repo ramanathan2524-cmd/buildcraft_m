@@ -364,3 +364,27 @@ export async function updateDailyReport(orgId: string, id: string, patch: { summ
 export async function submitDailyReport(orgId: string, id: string, version: number): Promise<DailyReport> {
   return (await apiFetch<{ data: DailyReport }>(`/daily-reports/${id}/submit`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
 }
+
+export interface ApprovalInboxItem {
+  request: {
+    id: string;
+    workflow_key: string;
+    resource_type: string;
+    resource_id: string;
+    state: string;
+    amount: string | null;
+  };
+  currentStep: { step_index: number; approver_ref: string };
+}
+
+export async function getApprovalInbox(orgId: string): Promise<ApprovalInboxItem[]> {
+  return (await apiFetch<{ data: ApprovalInboxItem[] }>('/approvals/inbox', orgId)).data;
+}
+export async function actOnApproval(
+  orgId: string,
+  id: string,
+  action: 'approve' | 'reject' | 'revise',
+  comment?: string,
+): Promise<void> {
+  await apiFetch(`/approvals/requests/${id}/act`, orgId, { method: 'POST', body: JSON.stringify({ action, comment }) });
+}

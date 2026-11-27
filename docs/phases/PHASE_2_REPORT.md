@@ -116,12 +116,31 @@ and verified; remaining Phase 2 modules not started._
   supervisor submits (`report:submit`); submitted reports are locked.
 - **Admin web** — `/dashboard/reports` (generate, metrics tiles, edit, submit).
 
+## Delivered: Unified approval engine (spec §17)
+
+- **No new migration** — activates the `0002` tables (`workflows`,
+  `approval_requests`, `approval_steps`, `approval_events`) already under RLS.
+  Seed adds workflow:manage / approval:create / approval:read.
+- **Configurable workflows** — a workflow definition is a list of steps, each with
+  a role- or user-based approver and an optional amount threshold. Opening a
+  request instantiates only the steps whose threshold the amount meets (sequential).
+- **Maker-checker / no self-approval** — the requester can never act on their own
+  request, even if they hold the approver role (regression-tested).
+- **Act** — approve advances to the next step or finalizes `approved`; reject →
+  `rejected`; revise → `revision`; every transition writes an `approval_events` row.
+- **Inbox** — requests whose current pending step the caller approves (excluding
+  their own).
+- **Admin web** — `/dashboard/approvals` inbox with approve/reject/revise.
+
+This engine is the reuse point for procurement, finance, change-orders and leave
+in Phases 4–5.
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) + daily reports (5) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 64 PASS |
+| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) + daily reports (5) + approvals (6) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 70 PASS |
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

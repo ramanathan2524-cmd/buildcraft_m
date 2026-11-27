@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **64 tests passing** (`scripts/validate-e2e.sh`) — + inspections + daily reports; §15.1/15.4/15.5/15.8/15.11/15.13/15.17 |
-| Admin web pages (Team…Daily reports) | ✅ | `next build` passes (14 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **70 tests passing** (`scripts/validate-e2e.sh`) — + daily reports + approval engine (§17 maker-checker); §15.1/15.4/15.5/15.8/15.11/15.13/15.17 |
+| Admin web pages (Team…Approvals) | ✅ | `next build` passes (15 routes) |
 
 ## Phase 2 — Progress 🟡
 
@@ -100,7 +100,9 @@ _Last updated: 2026-11-27_
 | Admin web inspections console | ✅ | `/dashboard/inspections` |
 | Daily reports: auto-consolidated metrics + supervisor submit | ✅ | `0011`, `modules/daily-reports/*` |
 | Admin web daily-report console | ✅ | `/dashboard/reports` |
-| Chat, notifications, approvals inbox | ⬜ | Not started |
+| Unified approval engine (workflows, steps, maker-checker) | ✅ | `modules/approvals/*` on `0002` tables |
+| Approvals inbox (admin web) | ✅ | `/dashboard/approvals` |
+| Chat, notifications | ⬜ | Not started |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |

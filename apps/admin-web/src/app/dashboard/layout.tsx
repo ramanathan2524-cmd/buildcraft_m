@@ -36,6 +36,7 @@ function Header() {
   }
   const nav = [
     { href: '/dashboard', label: 'Overview' },
+    { href: '/dashboard/approvals', label: 'Approvals' },
     { href: '/dashboard/projects', label: 'Projects' },
     { href: '/dashboard/tasks', label: 'Tasks' },
     { href: '/dashboard/issues', label: 'Issues' },

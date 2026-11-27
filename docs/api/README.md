@@ -71,6 +71,12 @@
 | GET | `/api/v1/daily-reports/:id` | bearer + `X-Org-Id` + `report:read` | Report detail |
 | PATCH | `/api/v1/daily-reports/:id` | bearer + `X-Org-Id` + `report:create` | Edit draft summary/weather (`If-Match`) |
 | POST | `/api/v1/daily-reports/:id/submit` | bearer + `X-Org-Id` + `report:submit` | Supervisor submit (`If-Match`) |
+| GET | `/api/v1/approvals/workflows` | bearer + `X-Org-Id` + `approval:read` | Approval workflow definitions |
+| POST | `/api/v1/approvals/workflows` | bearer + `X-Org-Id` + `workflow:manage` | Define a workflow (steps, approvers, thresholds) |
+| GET | `/api/v1/approvals/inbox` | bearer + `X-Org-Id` + `approval:read` | Requests awaiting the caller (not their own) |
+| POST | `/api/v1/approvals/requests` | bearer + `X-Org-Id` + `approval:create` | Open an approval request against a workflow |
+| GET | `/api/v1/approvals/requests/:id` | bearer + `X-Org-Id` + `approval:read` | Request detail (steps) |
+| POST | `/api/v1/approvals/requests/:id/act` | bearer + `X-Org-Id` + `approval:read` | approve/reject/revise the current step (approver-only, no self-approval) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

@@ -63,7 +63,9 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
       — API + e2e + admin board
 - [ ] Safety: toolbox talks, hazard registers, PPE/compliance tracking
 - [ ] Communication (chat, voice notes, mentions) · notifications
-- [ ] Unified approvals inbox
+- [x] Unified approval engine + inbox: configurable workflows (single/multi-step
+      sequential, role/user approvers, amount thresholds), maker-checker / no
+      self-approval, approve/reject/revise, audited events — API + e2e + admin inbox
 
 ## Phase 3 — Architecture, engineering & document management
 
