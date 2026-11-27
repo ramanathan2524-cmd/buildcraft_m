@@ -1,9 +1,10 @@
 # apps/mobile — BuildCraft Flutter app
 
-**Status: scaffolded and static-verified.** `flutter pub get`, `flutter analyze`
-(**0 issues**) and `flutter test` (passing) were run against Flutter 3.47.5.
-**Not yet run on a device/simulator** (needs generated native platform folders +
-a Supabase/API endpoint) — that's the remaining verification step.
+**Status: scaffolded and verified (static + build).** Against Flutter 3.47.5:
+`flutter pub get`, `flutter analyze` (**0 issues**), `flutter test` (passing), and a
+**`flutter build web --release` that compiles successfully**. Native platform
+folders (`android/`, `ios/`, `web/`) are generated. **Not yet run on a device/
+simulator with a live Supabase/API** — that's the remaining verification step.
 
 ## What's here
 
@@ -31,7 +32,7 @@ cd apps/mobile
 flutter pub get
 flutter analyze        # ✅ 0 issues
 flutter test           # ✅ passing
-flutter create .       # one-time: generate android/ ios/ web/ platform folders
+flutter build web --release   # ✅ compiles (platform folders already generated)
 flutter run \
   --dart-define=SUPABASE_URL=http://localhost:54321 \
   --dart-define=SUPABASE_ANON_KEY=<publishable key> \
