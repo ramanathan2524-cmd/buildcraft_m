@@ -56,6 +56,16 @@ External parties (contractor/consultant/vendor/client) are modeled as
 `memberships` + `project_members` with restricted roles and explicit
 `access_grants`; they see only granted project info.
 
+```
+invitations (id, org_id, email, role_key, project_id, token UNIQUE, status
+             [pending|accepted|revoked|expired], invited_by, accepted_by,
+             accepted_at, created_at, expires_at)
+```
+Admins (membership:administer) create/revoke invitations. A verified user with no
+membership accepts by token (bound to their verified email); acceptance creates
+the membership + role (+ optional project membership) in one RLS-passing
+transaction. No `SECURITY DEFINER` — token/email-scoped RLS policies gate reads.
+
 ## Operations (Phase 2 scope — tables defined incrementally)
 
 - `attendance` (check-in/out, geo, selfie_ref, shift, corrections…)

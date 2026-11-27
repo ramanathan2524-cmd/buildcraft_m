@@ -56,7 +56,8 @@ export class SupabaseAuthGuard implements CanActivate {
     if (!payload.sub) throw new UnauthorizedException('Token missing subject');
 
     // Attach minimal auth info; tenant resolution happens downstream (TenantGuard).
-    req.auth = { userId: payload.sub, token };
+    const email = typeof payload.email === 'string' ? payload.email : undefined;
+    req.auth = { userId: payload.sub, token, email };
     return true;
   }
 }

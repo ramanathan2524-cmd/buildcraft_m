@@ -14,16 +14,24 @@ cleanup
 
 echo "== starting $IMG =="
 docker run -d --name "$CN" -e POSTGRES_PASSWORD=postgres -p "${PORT}:5432" "$IMG" >/dev/null
-for _ in $(seq 1 90); do
-  docker exec "$CN" pg_isready -U postgres >/dev/null 2>&1 && break
+# The supabase/postgres image restarts once during init; wait for the DB to log
+# "ready to accept connections" TWICE, then require a stable query, so migrations
+# do not run against the backend that is about to be terminated.
+for _ in $(seq 1 120); do
+  [ "$(docker logs "$CN" 2>&1 | grep -c 'database system is ready to accept connections')" -ge 2 ] && break
   sleep 1
 done
+for _ in $(seq 1 30); do
+  docker exec "$CN" psql -U postgres -d postgres -c 'select 1' >/dev/null 2>&1 && break
+  sleep 1
+done
+sleep 2
 echo "postgres ready"
 
 psqlc() { docker exec -i "$CN" psql -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 
 echo "== migrations + seed =="
-for f in 0001_core 0002_platform 0003_rls; do psqlc < "$REPO/supabase/migrations/$f.sql" >/dev/null; done
+for f in 0001_core 0002_platform 0003_rls 0004_invitations; do psqlc < "$REPO/supabase/migrations/$f.sql" >/dev/null; done
 psqlc < "$REPO/supabase/seed.sql" >/dev/null
 psqlc -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
 

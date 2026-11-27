@@ -50,7 +50,7 @@ security-critical core verified; feature handlers and client apps remain._
 | Tenant isolation / IDOR / cross-write / missing-context | `tests/db/tenant_isolation.sql` (as `buildcraft_runtime`) | ✅ **PASS** |
 | Effective permissions per role (§15.5/§15.8) | `tests/db/permissions.sql` (as `buildcraft_runtime`) | ✅ **PASS** |
 | API unit tests (guards, permissions, filter) | `pnpm --filter @buildcraft/api test` | ✅ **13 PASS** |
-| HTTP e2e (booted app + JWKS-verified JWT + RLS) | `bash scripts/validate-e2e.sh` | ✅ **8 PASS** |
+| HTTP e2e (booted app + JWKS-verified JWT + RLS) | `bash scripts/validate-e2e.sh` | ✅ **12 PASS** (incl. invitations + onboarding §15.1) |
 | API TypeScript compile | `pnpm --filter @buildcraft/api typecheck` | ✅ **PASS** |
 
 The e2e drives the real app over HTTP with genuinely-signed tokens verified via a

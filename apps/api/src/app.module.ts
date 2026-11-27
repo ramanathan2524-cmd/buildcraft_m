@@ -8,9 +8,19 @@ import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { ProjectsModule } from './modules/projects/projects.module';
+import { InvitationsModule } from './modules/invitations/invitations.module';
+import { OnboardingModule } from './modules/onboarding/onboarding.module';
 
 @Module({
-  imports: [DbModule, AuthModule, HealthModule, OrganizationsModule, ProjectsModule],
+  imports: [
+    DbModule,
+    AuthModule,
+    HealthModule,
+    OrganizationsModule,
+    ProjectsModule,
+    InvitationsModule,
+    OnboardingModule,
+  ],
   providers: [
     // Guard chain runs in this order:
     // 1) verify token  2) resolve+verify tenant membership  3) enforce permission

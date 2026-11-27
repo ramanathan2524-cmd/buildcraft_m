@@ -40,7 +40,7 @@ export class TenantGuard implements CanActivate {
       orgId = requestedOrg;
     }
 
-    req.ctx = { userId: auth.userId, orgId, token: auth.token };
+    req.ctx = { userId: auth.userId, orgId, token: auth.token, email: auth.email };
     return true;
   }
 }

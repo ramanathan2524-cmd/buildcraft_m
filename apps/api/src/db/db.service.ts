@@ -58,6 +58,34 @@ export class DbService implements OnModuleDestroy {
   }
 
   /**
+   * Run `fn` inside a transaction with arbitrary `app.*` settings applied via
+   * SET LOCAL (pooling-safe). Used by onboarding/invitation flows that set
+   * app.invite_token / app.invite_email / app.current_user, and may set
+   * app.current_org mid-transaction once an org is known. Values are set with
+   * parameterized set_config — never string-concatenated into SQL.
+   */
+  async withSettings<T>(
+    settings: Record<string, string>,
+    fn: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('begin');
+      for (const [key, value] of Object.entries(settings)) {
+        await client.query('select set_config($1, $2, true)', [key, value]);
+      }
+      const result = await fn(client);
+      await client.query('commit');
+      return result;
+    } catch (err) {
+      await client.query('rollback').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
    * Non-tenant query with NO tenant context set. Use ONLY for context-free
    * operations (health `select 1`). RLS still applies to the runtime role, so
    * this cannot read tenant rows — a safe default.

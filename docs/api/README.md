@@ -26,6 +26,11 @@
 | GET | `/api/v1/organizations/active` | bearer + `X-Org-Id` | The active organization |
 | GET | `/api/v1/projects` | bearer + `X-Org-Id` + `project:read` | Projects in the active org |
 | POST | `/api/v1/projects` | bearer + `X-Org-Id` + `project:create` | Create a project (audited) |
+| GET | `/api/v1/invitations` | bearer + `X-Org-Id` + `membership:administer` | Invitations in the active org |
+| POST | `/api/v1/invitations` | bearer + `X-Org-Id` + `membership:administer` | Invite by email + role (returns token) |
+| DELETE | `/api/v1/invitations/:id` | bearer + `X-Org-Id` + `membership:administer` | Revoke a pending invitation |
+| GET | `/api/v1/onboarding` | bearer (no org) | Memberships + pending invites for the caller's email |
+| POST | `/api/v1/onboarding/accept` | bearer (no org) | Accept an invitation by token (bound to verified email) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

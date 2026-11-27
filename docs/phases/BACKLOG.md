@@ -23,7 +23,8 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 - [x] Audit logging on writes (same-transaction insert into `audit_log`)
 - [x] **DB tests:** tenant-isolation + effective-permissions (run & passing)
 - [x] **API unit tests:** guards, permissions service, error filter (13 passing)
-- [ ] Auth flows (invite, onboarding, org/project switching) — handlers
+- [x] Invitations (create/list/revoke) + onboarding (accept by token, §15.1) — API + e2e + admin UI
+- [ ] Org/project switching in mobile; project-member management endpoints
 - [ ] Custom-role builder UI/endpoints
 - [ ] Profile & settings; dashboard framework
 - [ ] Secure direct-to-storage upload (reserve→finalize)

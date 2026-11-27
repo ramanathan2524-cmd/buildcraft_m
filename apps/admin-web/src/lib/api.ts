@@ -60,3 +60,55 @@ export async function createProject(
     })
   ).data;
 }
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role_key: string;
+  project_id: string | null;
+  status: string;
+  created_at: string;
+  expires_at: string;
+  token?: string;
+}
+
+export async function listInvitations(orgId: string): Promise<Invitation[]> {
+  return (await apiFetch<{ data: Invitation[] }>('/invitations', orgId)).data;
+}
+
+export async function createInvitation(
+  orgId: string,
+  input: { email: string; roleKey: string; projectId?: string },
+): Promise<Invitation> {
+  return (
+    await apiFetch<{ data: Invitation }>('/invitations', orgId, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  ).data;
+}
+
+export async function revokeInvitation(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/invitations/${id}`, orgId, { method: 'DELETE' });
+}
+
+export interface OnboardingStatus {
+  userId: string;
+  email: string | null;
+  needsOnboarding: boolean;
+  memberships: { org_id: string; primary_role: string }[];
+  invitations: { id: string; org_id: string; role_key: string; expires_at: string }[];
+}
+
+export async function getOnboarding(): Promise<OnboardingStatus> {
+  return (await apiFetch<{ data: OnboardingStatus }>('/onboarding')).data;
+}
+
+export async function acceptInvitation(token: string): Promise<{ orgId: string }> {
+  return (
+    await apiFetch<{ data: { orgId: string } }>('/onboarding/accept', undefined, {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    })
+  ).data;
+}

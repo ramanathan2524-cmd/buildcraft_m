@@ -10,11 +10,13 @@ export interface RequestContext {
   userId: string;
   orgId: string | null; // null => no active org resolved (tenant ops must deny)
   token: string;
+  email?: string; // from the verified token's email claim, when present
 }
 
 export interface AuthInfo {
   userId: string;
   token: string;
+  email?: string;
 }
 
 export interface AuthedRequest extends Request {

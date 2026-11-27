@@ -61,12 +61,15 @@ _Last updated: 2026-11-27_
 | Permission registry + effective-permissions service | ✅ | `modules/auth/permissions.service.ts` |
 | Guard chain: auth → tenant → permission | ✅ | `@RequirePermission` enforced backend-side |
 | Projects module (list/create, permissioned, audited) | ✅ | `modules/projects/*` |
+| Invitations (create/list/revoke, admin-only) | ✅ | `modules/invitations/*` + `0004` |
+| Onboarding (restricted; accept invite, §15.1) | ✅ | `modules/onboarding/*` — token+email bound |
 | Design tokens package | ✅ | `packages/design-tokens` |
 | CI workflow | ✅ | `.github/workflows/ci.yml` (API typecheck/test + DB isolation & permissions) |
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **8 tests passing** (`scripts/validate-e2e.sh`) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **12 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding incl. §15.1 |
+| Admin web: Team (invitations) + Onboarding pages | ✅ | `next build` passes (7 routes) |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |
