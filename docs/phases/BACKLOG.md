@@ -50,7 +50,10 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 - [ ] Media: before/after comparison, albums, tags, markup, offline capture queue
 - [ ] Daily progress reports (auto-consolidated)
 - [ ] Progress tracking (planned vs actual, weighted)
-- [ ] Issues/snags · inspections (checklists, signatures)
+- [x] Issues/snags: raise (photo + location) → assign → resolve (corrective action)
+      → verify (issue:verify) → close; state machine, optimistic concurrency,
+      idempotent create — API + e2e + admin board
+- [ ] Inspections (checklists, pass/fail/NA, signatures, reinspection)
 - [ ] Safety (incidents, near-miss, toolbox, hazards)
 - [ ] Communication (chat, voice notes, mentions) · notifications
 - [ ] Unified approvals inbox

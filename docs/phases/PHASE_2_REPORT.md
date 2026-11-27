@@ -57,12 +57,25 @@ and verified; remaining Phase 2 modules not started._
   storage backend (that one boundary is the only unexercised integration).
 - **Admin web** — `/dashboard/media` gallery (verified media, signed open).
 
+## Delivered: Issues / snags
+
+- **Migration `0008_issues`** — `issues` (raised_by/assignee, severity, status,
+  optional `media_asset_id` photo link, geo, corrective_action, resolved/verified
+  audit fields, version), tenant-scoped forced RLS. Seed adds issue permissions.
+- **Lifecycle state machine** — `open → in_progress → resolved → verified →
+  closed`, with reopen paths; invalid transitions return **400**.
+- **Guards in the flow** — raising requires project membership + `issue:create`;
+  resolving requires a **corrective action**; verifying requires **`issue:verify`**
+  (a plain `issue:update` holder cannot verify); reassigning validates project
+  membership. Optimistic concurrency via `If-Match`; offline-idempotent create.
+- **Admin web** — `/dashboard/issues` board (raise with severity, lifecycle moves).
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e `attendance.e2e.ts` (7) + `tasks.e2e.ts` (10) + `media.e2e.ts` (8) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 37 PASS |
+| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 44 PASS |
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

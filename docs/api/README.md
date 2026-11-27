@@ -47,6 +47,11 @@
 | GET | `/api/v1/media?projectId=` | bearer + `X-Org-Id` + `media:read` | Verified media for a project |
 | GET | `/api/v1/media/mine` | bearer + `X-Org-Id` + `media:read` | Caller's own uploads (incl. gated) |
 | GET | `/api/v1/media/:id/download` | bearer + `X-Org-Id` + `media:read` | Short-lived signed download (verified only) |
+| GET | `/api/v1/issues/me` | bearer + `X-Org-Id` + `issue:read` | Issues assigned to the caller |
+| GET | `/api/v1/issues?projectId=` | bearer + `X-Org-Id` + `issue:read` | Project issues/snags |
+| POST | `/api/v1/issues` | bearer + `X-Org-Id` + `issue:create` | Raise an issue (member; `Idempotency-Key` honored; photo + location) |
+| GET | `/api/v1/issues/:id` | bearer + `X-Org-Id` + `issue:read` | Issue detail |
+| PATCH | `/api/v1/issues/:id` | bearer + `X-Org-Id` + `issue:update` | Update/assign/resolve (`If-Match`; resolve needs corrective action; verify needs `issue:verify`) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

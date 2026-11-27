@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **37 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) + tasks + media (reserve/finalize/gating, §15.11) |
-| Admin web: Team, Onboarding, Attendance, Tasks, Media pages | ✅ | `next build` passes (10 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **44 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) + tasks + media (§15.11) + issues (lifecycle/verify) |
+| Admin web: Team, Onboarding, Attendance, Tasks, Media, Issues pages | ✅ | `next build` passes (11 routes) |
 
 ## Phase 2 — Progress 🟡
 
@@ -89,7 +89,10 @@ _Last updated: 2026-11-27_
 | Media: validation + scan gating + quarantine | ✅ | size/content-type/checksum; gated until clean |
 | Media: short-lived signed download (verified only) | ✅ | never public URLs (§15.11) |
 | Admin web media gallery | ✅ | `/dashboard/media` |
-| Daily reports, issues, inspections, safety, chat | ⬜ | Not started |
+| Issues/snags: raise→assign→resolve→verify→close | ✅ | `0008`, `modules/issues/*` |
+| Issues: corrective-action + `issue:verify` gating, photo link | ✅ | state machine; optimistic concurrency |
+| Admin web issues board | ✅ | `/dashboard/issues` |
+| Daily reports, inspections, safety, chat | ⬜ | Not started |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |

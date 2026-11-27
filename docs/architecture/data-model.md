@@ -77,7 +77,9 @@ transaction. No `SECURITY DEFINER` — token/email-scoped RLS policies gate read
   status (reserved→uploaded/verified/rejected/quarantined), scan_status. Two-stage
   reserve→finalize; downloads only when verified, via short-lived signed URLs.
 - `daily_reports`, `progress_entries`
-- `issues`, `inspections`, `inspection_items`
+- `issues` ✅ (`0008`): severity, status state machine, `media_asset_id` photo
+  link, geo, corrective_action, resolved/verified audit, version. `inspections`,
+  `inspection_items` (later)
 - `safety_incidents`, `toolbox_talks`, `hazards`, `corrective_actions`
 - `chat_channels`, `messages`, `channel_members`
 

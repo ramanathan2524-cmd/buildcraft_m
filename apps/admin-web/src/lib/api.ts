@@ -192,3 +192,40 @@ export async function listMedia(orgId: string, projectId: string): Promise<Media
 export async function getMediaDownloadUrl(orgId: string, id: string): Promise<string> {
   return (await apiFetch<{ data: { url: string } }>(`/media/${id}/download`, orgId)).data.url;
 }
+
+export interface Issue {
+  id: string;
+  project_id: string;
+  title: string;
+  severity: string;
+  status: string;
+  version: number;
+  assignee_id: string | null;
+  corrective_action: string | null;
+}
+
+export async function listIssues(orgId: string, projectId: string): Promise<Issue[]> {
+  return (await apiFetch<{ data: Issue[] }>(`/issues?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+
+export async function createIssue(
+  orgId: string,
+  input: { projectId: string; title: string; severity?: string },
+): Promise<Issue> {
+  return (await apiFetch<{ data: Issue }>('/issues', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function updateIssue(
+  orgId: string,
+  id: string,
+  patch: { status?: string; correctiveAction?: string; severity?: string },
+  version: number,
+): Promise<Issue> {
+  return (
+    await apiFetch<{ data: Issue }>(`/issues/${id}`, orgId, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+      headers: { 'if-match': String(version) },
+    })
+  ).data;
+}

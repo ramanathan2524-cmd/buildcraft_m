@@ -13,6 +13,7 @@ import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { MediaModule } from './modules/media/media.module';
+import { IssuesModule } from './modules/issues/issues.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { MediaModule } from './modules/media/media.module';
     AttendanceModule,
     TasksModule,
     MediaModule,
+    IssuesModule,
   ],
   providers: [
     // Guard chain runs in this order:
