@@ -148,12 +148,33 @@ in Phases 4–5.
 - **Device tokens** (§15.9) — register (idempotent upsert, un-revokes) and revoke.
 - **Admin web** — `/dashboard/notifications` feed + header unread badge.
 
+## Delivered: Chat
+
+- **Migration `0013_chat`** — `chat_channels`, `channel_members` (with
+  `last_read_at` read receipts), `messages`; **membership-gated at the database**:
+  a `SECURITY DEFINER` helper (`app_is_channel_member`, owner has BYPASSRLS) lets
+  the policies check membership without recursion, so you can only read/post in a
+  channel you belong to.
+- **API** — create channel (+members), add member, list my channels with unread
+  counts, list/post messages, mark-read; **mentions emit notifications** in the
+  same transaction. Live fan-out is Supabase Realtime (hosted) — this layer is the
+  authoritative persistence + authorization.
+- **Admin web** — `/dashboard/chat` (channel list + unread, messages, compose).
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) + daily reports (5) + approvals (6) + notifications (7) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 77 PASS |
+| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) + daily reports (5) + approvals (6) + notifications (7) + chat (7) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 84 PASS |
+
+## Phase 2 status
+
+All core Phase 2 modules are implemented and e2e-verified: project management (via
+projects), attendance, tasks, site media, issues, inspections, daily reports,
+safety, communication (chat), notifications, and the unified approvals inbox.
+Remaining Phase 2 polish (shifts/overtime, before/after media, voice notes, push
+delivery via FCM/APNs) is tracked in the backlog.
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

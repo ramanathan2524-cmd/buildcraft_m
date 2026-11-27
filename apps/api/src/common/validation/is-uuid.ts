@@ -1,4 +1,4 @@
-import { Matches } from 'class-validator';
+import { Matches, type ValidationOptions } from 'class-validator';
 
 /**
  * UUID-shape validator: 8-4-4-4-12 hex, matching what PostgreSQL's `uuid` type
@@ -10,5 +10,5 @@ import { Matches } from 'class-validator';
 export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const IsUuid = (): PropertyDecorator =>
-  Matches(UUID_REGEX, { message: '$property must be a UUID' });
+export const IsUuid = (options?: ValidationOptions): PropertyDecorator =>
+  Matches(UUID_REGEX, { message: '$property must be a UUID', ...options });

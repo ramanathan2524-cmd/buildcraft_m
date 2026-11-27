@@ -66,7 +66,9 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
       into the approval engine), per-user feed (own-only RLS), unread count +
       read/mark-all, secure device-token register/revoke (§15.9) — API + e2e +
       admin feed + header badge
-- [ ] Communication (chat, voice notes, mentions) · push delivery (FCM/APNs)
+- [x] Chat: channels, membership-gated messages (RLS), read receipts, mentions →
+      notifications — API + e2e + admin console (live Realtime fan-out = hosted)
+- [ ] Chat: voice notes, reactions, pinned messages; push delivery (FCM/APNs)
 - [x] Unified approval engine + inbox: configurable workflows (single/multi-step
       sequential, role/user approvers, amount thresholds), maker-checker / no
       self-approval, approve/reject/revise, audited events — API + e2e + admin inbox

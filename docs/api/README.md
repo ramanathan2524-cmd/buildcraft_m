@@ -83,6 +83,13 @@
 | POST | `/api/v1/notifications/read-all` | bearer + `X-Org-Id` (own only) | Mark all read |
 | POST | `/api/v1/notifications/device-tokens` | bearer + `X-Org-Id` (own only) | Register a push device token |
 | DELETE | `/api/v1/notifications/device-tokens` | bearer + `X-Org-Id` (own only) | Revoke a device token |
+| GET | `/api/v1/chat/channels` | bearer + `X-Org-Id` + `chat:read` | Channels the caller belongs to (+ unread) |
+| POST | `/api/v1/chat/channels` | bearer + `X-Org-Id` + `chat:manage` | Create a channel (+ members) |
+| GET | `/api/v1/chat/channels/:id` | bearer + `X-Org-Id` + `chat:read` | Channel + members (read receipts) |
+| POST | `/api/v1/chat/channels/:id/members` | bearer + `X-Org-Id` + `chat:manage` | Add a member |
+| GET | `/api/v1/chat/channels/:id/messages` | bearer + `X-Org-Id` + `chat:read` | Messages (member-only via RLS; `?before=`) |
+| POST | `/api/v1/chat/channels/:id/messages` | bearer + `X-Org-Id` + `chat:send` | Post a message (mentions → notifications) |
+| POST | `/api/v1/chat/channels/:id/read` | bearer + `X-Org-Id` + `chat:read` | Mark channel read (read receipt) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

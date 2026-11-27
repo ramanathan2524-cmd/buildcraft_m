@@ -409,3 +409,25 @@ export async function markNotificationRead(orgId: string, id: string): Promise<v
 export async function markAllNotificationsRead(orgId: string): Promise<void> {
   await apiFetch('/notifications/read-all', orgId, { method: 'POST' });
 }
+
+export interface ChatChannel { id: string; name: string | null; type: string; unread?: number }
+export interface ChatMessage { id: string; body: string; sender_id: string | null; created_at: string }
+
+export async function listChatChannels(orgId: string): Promise<ChatChannel[]> {
+  return (await apiFetch<{ data: ChatChannel[] }>('/chat/channels', orgId)).data;
+}
+export async function createChatChannel(
+  orgId: string,
+  input: { name: string; type?: string; projectId?: string },
+): Promise<ChatChannel> {
+  return (await apiFetch<{ data: ChatChannel }>('/chat/channels', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function listChatMessages(orgId: string, channelId: string): Promise<ChatMessage[]> {
+  return (await apiFetch<{ data: ChatMessage[] }>(`/chat/channels/${channelId}/messages`, orgId)).data;
+}
+export async function postChatMessage(orgId: string, channelId: string, body: string): Promise<ChatMessage> {
+  return (await apiFetch<{ data: ChatMessage }>(`/chat/channels/${channelId}/messages`, orgId, { method: 'POST', body: JSON.stringify({ body }) })).data;
+}
+export async function markChatRead(orgId: string, channelId: string): Promise<void> {
+  await apiFetch(`/chat/channels/${channelId}/read`, orgId, { method: 'POST' });
+}

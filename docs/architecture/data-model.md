@@ -87,7 +87,10 @@ transaction. No `SECURITY DEFINER` — token/email-scoped RLS policies gate read
 - `safety_incidents` ✅ + `emergency_contacts` ✅ (`0009`); `toolbox_talks`,
   `hazards` (later)
 - `notifications` ✅ (owner-only RLS, `0012`) + `device_tokens` ✅ — emitted
-  in-transaction with business events; `chat_channels`, `messages`, `channel_members` (later)
+  in-transaction with business events.
+- `chat_channels` + `channel_members` (read receipts) + `messages` ✅ (`0013`):
+  membership-gated via RLS (SECURITY DEFINER `app_is_channel_member` avoids policy
+  recursion); mentions emit notifications.
 
 ## Platform / cross-cutting
 

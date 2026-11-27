@@ -54,7 +54,7 @@ jobs:
         run: |
           ADMIN="psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres"
           export PGPASSWORD=postgres
-          for f in 0001_core 0002_platform 0003_rls 0004_invitations 0005_attendance 0006_task_details 0007_media 0008_issues 0009_safety 0010_inspections 0011_daily_reports 0012_notifications; do
+          for f in 0001_core 0002_platform 0003_rls 0004_invitations 0005_attendance 0006_task_details 0007_media 0008_issues 0009_safety 0010_inspections 0011_daily_reports 0012_notifications 0013_chat; do
             echo "--- $f ---"; $ADMIN -f "supabase/migrations/$f.sql" >/dev/null
           done
           $ADMIN -f supabase/seed.sql >/dev/null
@@ -89,7 +89,7 @@ jobs:
         env: { PGPASSWORD: postgres }
         run: |
           ADMIN="psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres"
-          for f in 0001_core 0002_platform 0003_rls 0004_invitations 0005_attendance 0006_task_details 0007_media 0008_issues 0009_safety 0010_inspections 0011_daily_reports 0012_notifications; do $ADMIN -f "supabase/migrations/$f.sql" >/dev/null; done
+          for f in 0001_core 0002_platform 0003_rls 0004_invitations 0005_attendance 0006_task_details 0007_media 0008_issues 0009_safety 0010_inspections 0011_daily_reports 0012_notifications 0013_chat; do $ADMIN -f "supabase/migrations/$f.sql" >/dev/null; done
           $ADMIN -f supabase/seed.sql >/dev/null
           $ADMIN -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
           DATABASE_URL="postgresql://buildcraft_runtime:testpw@localhost:5432/postgres" \

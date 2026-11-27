@@ -9,7 +9,7 @@ actually been run and its output recorded** (spec §23).
 |-----|-------|--------|
 | `db/` | SQL-level tenant isolation + effective-permissions (RLS) | `tenant_isolation.sql`, `permissions.sql` — **run & passing** on `supabase/postgres` |
 | `apps/api/src/**/*.spec.ts` | NestJS unit tests (auth/tenant/permission guards, permissions service, error filter) | **run & passing** (13), `pnpm --filter @buildcraft/api test` |
-| `apps/api/test/e2e/*.e2e.ts` | HTTP e2e: booted app + JWKS JWT + RLS (auth, tenancy, permissions, invitations/onboarding §15.1, attendance §15.4/15.5, tasks, media §15.11, issues, safety §15.8, inspections, daily reports, approval engine §17, notifications §15.9) | **run & passing** (77), `bash scripts/validate-e2e.sh` |
+| `apps/api/test/e2e/*.e2e.ts` | HTTP e2e: booted app + JWKS JWT + RLS (auth, tenancy, permissions, §15.1 onboarding, §15.4/15.5 attendance, tasks, §15.11 media, issues, §15.8 safety, inspections, daily reports, §17 approvals, §15.9 notifications, chat membership) | **run & passing** (84), `bash scripts/validate-e2e.sh` |
 | `offline/` | Flutter sync/conflict tests | ⬜ to be written |
 
 ## Mapping to the §15 known-vulnerability regression set
