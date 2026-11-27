@@ -77,6 +77,12 @@
 | POST | `/api/v1/approvals/requests` | bearer + `X-Org-Id` + `approval:create` | Open an approval request against a workflow |
 | GET | `/api/v1/approvals/requests/:id` | bearer + `X-Org-Id` + `approval:read` | Request detail (steps) |
 | POST | `/api/v1/approvals/requests/:id/act` | bearer + `X-Org-Id` + `approval:read` | approve/reject/revise the current step (approver-only, no self-approval) |
+| GET | `/api/v1/notifications` | bearer + `X-Org-Id` (own only) | The caller's notification feed (`?unread=true`) |
+| GET | `/api/v1/notifications/unread-count` | bearer + `X-Org-Id` (own only) | Unread count |
+| POST | `/api/v1/notifications/:id/read` | bearer + `X-Org-Id` (own only) | Mark one read |
+| POST | `/api/v1/notifications/read-all` | bearer + `X-Org-Id` (own only) | Mark all read |
+| POST | `/api/v1/notifications/device-tokens` | bearer + `X-Org-Id` (own only) | Register a push device token |
+| DELETE | `/api/v1/notifications/device-tokens` | bearer + `X-Org-Id` (own only) | Revoke a device token |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

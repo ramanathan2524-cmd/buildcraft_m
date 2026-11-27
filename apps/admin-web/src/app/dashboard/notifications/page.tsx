@@ -1,0 +1,91 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useOrg } from '../OrgProvider';
+import {
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  type Notification,
+} from '@/lib/api';
+
+function describe(n: Notification): string {
+  const rt = (n.payload.resourceType as string) ?? 'item';
+  switch (n.type) {
+    case 'approval.requested': return `New approval needed for a ${rt}`;
+    case 'approval.pending': return `An approval for a ${rt} awaits your step`;
+    case 'approval.approved': return `Your ${rt} request was approved`;
+    case 'approval.rejected': return `Your ${rt} request was rejected`;
+    case 'approval.revision': return `Your ${rt} request needs revision`;
+    default: return n.type;
+  }
+}
+
+export default function NotificationsPage() {
+  const { activeOrg } = useOrg();
+  const [items, setItems] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!activeOrg) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setItems(await listNotifications(activeOrg.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load notifications');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeOrg]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function read(id: string) {
+    if (!activeOrg) return;
+    await markNotificationRead(activeOrg.id, id);
+    await load();
+  }
+  async function readAll() {
+    if (!activeOrg) return;
+    await markAllNotificationsRead(activeOrg.id);
+    await load();
+  }
+
+  if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
+
+  return (
+    <section>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1 style={{ marginTop: 0 }}>Notifications</h1>
+        <button className="bc-btn" onClick={readAll}>Mark all read</button>
+      </div>
+      {error && <p className="bc-error">{error}</p>}
+
+      <div style={{ display: 'grid', gap: 10 }}>
+        {loading ? (
+          <p className="bc-muted">Loading…</p>
+        ) : items.length === 0 ? (
+          <div className="bc-card"><p className="bc-muted" style={{ margin: 0 }}>No notifications.</p></div>
+        ) : (
+          items.map((n) => (
+            <div
+              key={n.id}
+              className="bc-card"
+              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderLeft: n.read_at ? '3px solid transparent' : '3px solid var(--bc-secondary)' }}
+            >
+              <div>
+                <div style={{ fontWeight: n.read_at ? 500 : 700 }}>{describe(n)}</div>
+                <div className="bc-muted" style={{ fontSize: 12 }}>{new Date(n.created_at).toLocaleString()}</div>
+              </div>
+              {!n.read_at && <button className="bc-btn" style={{ background: 'var(--bc-primary)' }} onClick={() => read(n.id)}>Mark read</button>}
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}

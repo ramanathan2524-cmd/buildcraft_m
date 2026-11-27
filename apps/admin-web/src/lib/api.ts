@@ -388,3 +388,24 @@ export async function actOnApproval(
 ): Promise<void> {
   await apiFetch(`/approvals/requests/${id}/act`, orgId, { method: 'POST', body: JSON.stringify({ action, comment }) });
 }
+
+export interface Notification {
+  id: string;
+  type: string;
+  payload: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+}
+
+export async function listNotifications(orgId: string): Promise<Notification[]> {
+  return (await apiFetch<{ data: Notification[] }>('/notifications', orgId)).data;
+}
+export async function getUnreadCount(orgId: string): Promise<number> {
+  return (await apiFetch<{ data: { count: number } }>('/notifications/unread-count', orgId)).data.count;
+}
+export async function markNotificationRead(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/notifications/${id}/read`, orgId, { method: 'POST' });
+}
+export async function markAllNotificationsRead(orgId: string): Promise<void> {
+  await apiFetch('/notifications/read-all', orgId, { method: 'POST' });
+}

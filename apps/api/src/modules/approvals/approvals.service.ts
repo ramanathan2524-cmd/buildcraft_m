@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ActDto, CreateApprovalRequestDto, CreateWorkflowDto } from './dto/approvals.dto';
 
 interface Ctx {
@@ -33,7 +34,10 @@ export interface Request {
 
 @Injectable()
 export class ApprovalsService {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   private requireOrg(ctx: Ctx): string {
     if (!ctx.orgId) throw new ForbiddenException('No active organization');
@@ -115,6 +119,16 @@ export class ApprovalsService {
            values ($1, null, $2, current_user_id())`,
         [req.id, req.state],
       );
+      // Notify the first step's approver(s) in the same transaction.
+      if (req.state === 'pending' && included.length) {
+        await this.notifications.emitToApprover(
+          client,
+          { approver_type: included[0].approverType, approver_ref: included[0].approverRef },
+          'approval.requested',
+          { requestId: req.id, resourceType: req.resource_type, amount: req.amount },
+          ctx.userId,
+        );
+      }
       return this.loadDetail(client, req.id);
     });
   }
@@ -237,6 +251,23 @@ export class ApprovalsService {
         `insert into approval_events (request_id, from_state, to_state, actor_id) values ($1, $2, $3, current_user_id())`,
         [id, fromState, toState],
       );
+
+      // Notify in the same transaction: next approver if advanced, else the requester.
+      if (toState === 'pending') {
+        const next = steps
+          .filter((s) => s.id !== current.id && s.state === 'pending')
+          .sort((a, b) => a.step_index - b.step_index)[0];
+        if (next) {
+          await this.notifications.emitToApprover(
+            client, next, 'approval.pending',
+            { requestId: id, resourceType: req.resource_type }, ctx.userId,
+          );
+        }
+      } else if (req.created_by && req.created_by !== ctx.userId) {
+        await this.notifications.emit(client, req.created_by, `approval.${toState}`, {
+          requestId: id, resourceType: req.resource_type,
+        });
+      }
       return this.loadDetail(client, id);
     });
   }

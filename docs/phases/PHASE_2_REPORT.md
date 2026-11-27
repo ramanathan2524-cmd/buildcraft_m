@@ -135,12 +135,25 @@ and verified; remaining Phase 2 modules not started._
 This engine is the reuse point for procurement, finance, change-orders and leave
 in Phases 4–5.
 
+## Delivered: Notifications
+
+- **Migration `0012_notifications`** — tightens notification RLS to **owner-only**
+  (the `0003` policies were org-wide); INSERT stays org-scoped so a service can
+  create a notification for another user in the same transaction.
+- **In-transaction emit** — `NotificationsService.emit`/`emitToApprover` take the
+  caller's open `PoolClient`, so notifications are written **atomically with the
+  business event** (spec §16). Wired into the approval engine: the next approver is
+  notified when a request is raised/advances; the requester is notified on decision.
+- **Feed** — per-user list, unread count, mark one / mark all; own-only via RLS.
+- **Device tokens** (§15.9) — register (idempotent upsert, un-revokes) and revoke.
+- **Admin web** — `/dashboard/notifications` feed + header unread badge.
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) + daily reports (5) + approvals (6) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 70 PASS |
+| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) + daily reports (5) + approvals (6) + notifications (7) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 77 PASS |
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **70 tests passing** (`scripts/validate-e2e.sh`) — + daily reports + approval engine (§17 maker-checker); §15.1/15.4/15.5/15.8/15.11/15.13/15.17 |
-| Admin web pages (Team…Approvals) | ✅ | `next build` passes (15 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **77 tests passing** (`scripts/validate-e2e.sh`) — + approval engine (§17) + notifications (own-only §15.9); §15.1/15.4/15.5/15.8/15.11/15.13/15.17 |
+| Admin web pages (incl. Approvals, Notifications) | ✅ | `next build` passes (16 routes) |
 
 ## Phase 2 — Progress 🟡
 
@@ -102,7 +102,9 @@ _Last updated: 2026-11-27_
 | Admin web daily-report console | ✅ | `/dashboard/reports` |
 | Unified approval engine (workflows, steps, maker-checker) | ✅ | `modules/approvals/*` on `0002` tables |
 | Approvals inbox (admin web) | ✅ | `/dashboard/approvals` |
-| Chat, notifications | ⬜ | Not started |
+| Notifications: in-txn emit, per-user feed, unread, device tokens | ✅ | `0012`, `modules/notifications/*`; wired into approvals |
+| Notifications (admin web) + header unread badge | ✅ | `/dashboard/notifications` |
+| Chat | ⬜ | Not started |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |

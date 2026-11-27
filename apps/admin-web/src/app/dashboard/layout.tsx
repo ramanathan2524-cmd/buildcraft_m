@@ -1,9 +1,28 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { OrgProvider, useOrg } from './OrgProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { getUnreadCount } from '@/lib/api';
+
+function NotifBadge() {
+  const { activeOrg } = useOrg();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!activeOrg) return;
+    let on = true;
+    getUnreadCount(activeOrg.id).then((c) => on && setCount(c)).catch(() => undefined);
+    return () => { on = false; };
+  }, [activeOrg]);
+  if (count <= 0) return null;
+  return (
+    <span style={{ marginLeft: 6, background: 'var(--bc-accent)', color: 'var(--bc-text)', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800 }}>
+      {count}
+    </span>
+  );
+}
 
 function OrgSwitcher() {
   const { orgs, activeOrg, setActiveOrgId, loading } = useOrg();
@@ -45,6 +64,7 @@ function Header() {
     { href: '/dashboard/safety', label: 'Safety' },
     { href: '/dashboard/media', label: 'Media' },
     { href: '/dashboard/attendance', label: 'Attendance' },
+    { href: '/dashboard/notifications', label: 'Notifications' },
     { href: '/dashboard/team', label: 'Team' },
   ];
   return (
@@ -70,6 +90,7 @@ function Header() {
             }}
           >
             {n.label}
+            {n.href === '/dashboard/notifications' && <NotifBadge />}
           </Link>
         ))}
       </nav>
