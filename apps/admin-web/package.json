@@ -1,0 +1,29 @@
+{
+  "name": "@buildcraft/admin-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BuildCraft admin & management web portal (Next.js)",
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@buildcraft/design-tokens": "workspace:*",
+    "@supabase/ssr": "0.5.2",
+    "@supabase/supabase-js": "2.47.10",
+    "next": "15.1.6",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.5",
+    "@types/react": "19.0.7",
+    "@types/react-dom": "19.0.3",
+    "eslint": "9.18.0",
+    "eslint-config-next": "15.1.6",
+    "typescript": "5.7.3"
+  }
+}

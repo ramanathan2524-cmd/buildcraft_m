@@ -22,6 +22,20 @@ jobs:
       - run: pnpm --filter @buildcraft/api typecheck
       - run: pnpm --filter @buildcraft/api test
 
+  web:
+    name: Admin web build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @buildcraft/admin-web build
+
   db-isolation:
     name: DB migrations + tenant isolation (RLS)
     runs-on: ubuntu-latest

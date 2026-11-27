@@ -1,0 +1,81 @@
+:root {
+  /* BuildCraft brand (packages/design-tokens) */
+  --bc-primary: #122d28;
+  --bc-secondary: #238674;
+  --bc-accent: #f4b65d;
+  --bc-bg: #f5f7f8;
+  --bc-text: #17212b;
+  --bc-danger: #c0392b;
+  --bc-card: #ffffff;
+  --bc-border: #e3e8ea;
+  --bc-radius: 12px;
+  --bc-shadow: 0 1px 2px rgba(17, 45, 40, 0.08), 0 2px 8px rgba(17, 45, 40, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bc-bg);
+  color: var(--bc-text);
+  font-family: Manrope, Inter, system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+a {
+  color: var(--bc-secondary);
+  text-decoration: none;
+}
+.bc-card {
+  background: var(--bc-card);
+  border: 1px solid var(--bc-border);
+  border-radius: var(--bc-radius);
+  box-shadow: var(--bc-shadow);
+  padding: 20px;
+}
+.bc-btn {
+  background: var(--bc-secondary);
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bc-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.bc-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--bc-border);
+  border-radius: 10px;
+  font-size: 15px;
+}
+.bc-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #4a5861;
+  margin-bottom: 6px;
+  display: block;
+}
+.bc-chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(35, 134, 116, 0.12);
+  color: var(--bc-secondary);
+}
+.bc-error {
+  color: var(--bc-danger);
+  font-size: 14px;
+}
+.bc-muted {
+  color: #6b7780;
+}

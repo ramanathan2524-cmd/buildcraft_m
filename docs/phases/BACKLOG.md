@@ -28,9 +28,11 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 - [ ] Profile & settings; dashboard framework
 - [ ] Secure direct-to-storage upload (reserve→finalize)
 - [ ] Notification infrastructure (persist in txn + bounded push)
+- [x] Next.js admin shell (login, session middleware, org switcher, projects list/create) — `next build` passes
+- [x] **HTTP e2e:** permission-matrix + auth against a booted app (8 passing)
 - [ ] Offline storage foundation + sync infrastructure (Flutter)
-- [ ] Flutter app foundation; Next.js admin shell
-- [ ] **HTTP e2e:** full permission-matrix + auth against a booted app (completion gate)
+- [ ] Flutter app foundation
+- [ ] Admin web: invitations/onboarding, role builder, dashboards per role
 
 ## Phase 2 — Core construction site operations
 

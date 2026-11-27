@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
 | HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **8 tests passing** (`scripts/validate-e2e.sh`) |
 | API typecheck | ✅ | `tsc --noEmit` passes |
+| Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |
-| Admin web (Next.js) | ⬜ | Not started — folder reserved |
 | Auth flows / role mgmt / uploads / sync | 🟡 | DB + API foundation ready; feature handlers pending |
 | API permission + auth e2e tests | ⬜ | **Required for Phase 1 completion** |
 
@@ -87,6 +87,8 @@ _Last updated: 2026-11-27_
 - API **unit tests pass** (13): tenant guard (deny without membership, allow with),
   permission guard (deny-by-default), permissions service, error filter (no leak).
 - `@buildcraft/api` passes `tsc --noEmit`.
+- `@buildcraft/admin-web` `next build` **passes** (7 routes + middleware, types
+  checked), consuming the shared `@buildcraft/design-tokens` package.
 
 ### Not yet verified (honest gaps)
 
