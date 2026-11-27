@@ -66,6 +66,7 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **8 tests passing** (`scripts/validate-e2e.sh`) |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Flutter app foundation | ⬜ | Not started — folder reserved |
 | Admin web (Next.js) | ⬜ | Not started — folder reserved |
@@ -89,9 +90,9 @@ _Last updated: 2026-11-27_
 
 ### Not yet verified (honest gaps)
 
-- Full HTTP e2e against a live Supabase Auth issuer (real JWT → booted Nest app)
-  not yet run; guards are unit-tested with mocks and the SQL layer is tested on a
-  real DB, but the wired HTTP path end-to-end is pending.
+- HTTP e2e now runs against a local JWKS server (mimicking Supabase's endpoint)
+  with genuinely-signed tokens; it has NOT yet been run against an actual hosted
+  Supabase project/issuer. That remains for cloud integration.
 - No deployment to Vercel/Supabase cloud has been performed.
 - Flutter and Next.js apps are reserved directories only.
 - Feature handlers beyond org list + project list/create (invites, onboarding,

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# HTTP end-to-end: spin up Postgres, migrate+seed, then run the booted-app e2e
+# (real JWT via JWKS + RLS through the restricted runtime role). Requires Docker.
+set -euo pipefail
+
+IMG="${BC_PG_IMAGE:-supabase/postgres:15.8.1.060}"
+CN="${BC_PG_CONTAINER:-bc_e2e_pg}"
+PORT="${BC_PG_PORT:-55433}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+cleanup() { docker rm -f "$CN" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+cleanup
+
+echo "== starting $IMG =="
+docker run -d --name "$CN" -e POSTGRES_PASSWORD=postgres -p "${PORT}:5432" "$IMG" >/dev/null
+for _ in $(seq 1 90); do
+  docker exec "$CN" pg_isready -U postgres >/dev/null 2>&1 && break
+  sleep 1
+done
+echo "postgres ready"
+
+psqlc() { docker exec -i "$CN" psql -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
+
+echo "== migrations + seed =="
+for f in 0001_core 0002_platform 0003_rls; do psqlc < "$REPO/supabase/migrations/$f.sql" >/dev/null; done
+psqlc < "$REPO/supabase/seed.sql" >/dev/null
+psqlc -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
+
+echo "== running HTTP e2e (app connects AS buildcraft_runtime) =="
+export DATABASE_URL="postgresql://buildcraft_runtime:testpw@127.0.0.1:${PORT}/postgres"
+cd "$REPO"
+pnpm --filter @buildcraft/api test:e2e
+
+echo "== E2E DONE =="

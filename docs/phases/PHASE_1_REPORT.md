@@ -50,7 +50,15 @@ security-critical core verified; feature handlers and client apps remain._
 | Tenant isolation / IDOR / cross-write / missing-context | `tests/db/tenant_isolation.sql` (as `buildcraft_runtime`) | ✅ **PASS** |
 | Effective permissions per role (§15.5/§15.8) | `tests/db/permissions.sql` (as `buildcraft_runtime`) | ✅ **PASS** |
 | API unit tests (guards, permissions, filter) | `pnpm --filter @buildcraft/api test` | ✅ **13 PASS** |
+| HTTP e2e (booted app + JWKS-verified JWT + RLS) | `bash scripts/validate-e2e.sh` | ✅ **8 PASS** |
 | API TypeScript compile | `pnpm --filter @buildcraft/api typecheck` | ✅ **PASS** |
+
+The e2e drives the real app over HTTP with genuinely-signed tokens verified via a
+JWKS endpoint, connecting to Postgres as the restricted runtime role. It proves:
+401 for no/forged token; org listing scoped to the caller; **403 when selecting a
+non-member org** (§15.2/§15.17); projects list scoped by RLS; **site engineer can
+read but not create** projects while the owner can (§15.5/§15.6); and a project
+created in Acme is invisible to Globex.
 
 Observed isolation results: Acme context → 1 project, 1 task, 0 Globex rows by
 id; cross-tenant insert rejected by RLS; empty org context → 0 rows. Permissions:

@@ -50,6 +50,14 @@ end $$;
 -- ----------------------------------------------------------------------------
 create policy org_select on organizations for select
   using (id = current_org_id());
+-- Also let a user see the orgs they are an active member of, even before an
+-- active org is selected (needed to list orgs for org-switching via withUser).
+create policy org_member_select on organizations for select
+  using (exists (
+    select 1 from memberships m
+     where m.org_id = organizations.id
+       and m.user_id = current_user_id()
+       and m.status = 'active'));
 create policy org_mutate on organizations for update
   using (id = current_org_id()) with check (id = current_org_id());
 
