@@ -48,7 +48,9 @@ export async function createHarness(): Promise<E2EHarness> {
   process.env.AUTH_JWT_AUDIENCE = 'authenticated';
 
   const { AppModule } = await import('../../src/app.module');
-  const app: INestApplication = await NestFactory.create(AppModule, { logger: false });
+  const app: INestApplication = await NestFactory.create(AppModule, {
+    logger: process.env.E2E_LOG ? ['error', 'warn'] : false,
+  });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),

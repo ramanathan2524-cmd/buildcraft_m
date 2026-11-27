@@ -37,12 +37,17 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
 
 ## Phase 2 — Core construction site operations
 
-Project management · attendance/workforce (GPS, geofence, selfie, shifts, leave) ·
-tasks (checklists, deps, recurring) · site photos/videos (real uploads,
-before/after, offline capture) · daily reports (auto-consolidated) · progress
-tracking (planned vs actual, weighted) · issues/snags · inspections (checklists,
-signatures) · safety (incidents, near-miss, toolbox, hazards) · communication
-(chat, voice notes, mentions) · notifications · unified approvals inbox.
+- [x] Attendance: GPS check-in/out, geofence evidence (PostGIS), no-GPS exception
+      workflow, own-vs-crew access — API + e2e (§15.4/15.5) + admin view
+- [ ] Attendance: shifts, breaks, overtime, timesheets, leave, manual corrections
+- [ ] Tasks (checklists, deps, recurring, reminders, verification evidence)
+- [ ] Site photos/videos (real uploads, before/after, offline capture)
+- [ ] Daily progress reports (auto-consolidated)
+- [ ] Progress tracking (planned vs actual, weighted)
+- [ ] Issues/snags · inspections (checklists, signatures)
+- [ ] Safety (incidents, near-miss, toolbox, hazards)
+- [ ] Communication (chat, voice notes, mentions) · notifications
+- [ ] Unified approvals inbox
 
 ## Phase 3 — Architecture, engineering & document management
 

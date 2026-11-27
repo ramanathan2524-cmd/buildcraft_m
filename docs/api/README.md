@@ -31,6 +31,10 @@
 | DELETE | `/api/v1/invitations/:id` | bearer + `X-Org-Id` + `membership:administer` | Revoke a pending invitation |
 | GET | `/api/v1/onboarding` | bearer (no org) | Memberships + pending invites for the caller's email |
 | POST | `/api/v1/onboarding/accept` | bearer (no org) | Accept an invitation by token (bound to verified email) |
+| POST | `/api/v1/attendance/check-in` | bearer + `X-Org-Id` + `attendance:create` | Self check-in (GPS + geofence; or no-GPS exception) |
+| POST | `/api/v1/attendance/check-out` | bearer + `X-Org-Id` + `attendance:create` | Self check-out of the open record |
+| GET | `/api/v1/attendance/me` | bearer + `X-Org-Id` + `attendance:create` | The caller's own attendance |
+| GET | `/api/v1/attendance` | bearer + `X-Org-Id` + `attendance:administer` | Org/crew attendance |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

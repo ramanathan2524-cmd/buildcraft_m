@@ -30,7 +30,7 @@ echo "postgres ready"
 psqlc() { docker exec -i "$CN" psql -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 
 echo "== migrations =="
-for f in 0001_core 0002_platform 0003_rls 0004_invitations; do
+for f in 0001_core 0002_platform 0003_rls 0004_invitations 0005_attendance; do
   echo "--- $f ---"; psqlc < "$REPO/supabase/migrations/$f.sql" >/dev/null
 done
 

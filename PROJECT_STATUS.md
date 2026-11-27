@@ -21,7 +21,7 @@ _Last updated: 2026-11-27_
 |-------|-------|--------|
 | 0 | Discovery, architecture & security audit | ✅ Done |
 | 1 | Core foundation | 🟡 In progress (scaffold + DB/RLS + API skeleton) |
-| 2 | Core construction site operations | ⬜ Not started |
+| 2 | Core construction site operations | 🟡 In progress (attendance: GPS/geofence/exception) |
 | 3 | Architecture, engineering & document management | ⬜ Not started |
 | 4 | Procurement, inventory & equipment | ⬜ Not started |
 | 5 | Planning, estimation, contracts & finance | ⬜ Not started |
@@ -68,8 +68,19 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **12 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding incl. §15.1 |
-| Admin web: Team (invitations) + Onboarding pages | ✅ | `next build` passes (7 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **19 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) |
+| Admin web: Team, Onboarding, Attendance pages | ✅ | `next build` passes (8 routes) |
+
+## Phase 2 — Progress 🟡
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Attendance: GPS check-in/out | ✅ | `0005_attendance`, `modules/attendance/*` |
+| Geofence evidence (PostGIS ST_Covers) | ✅ | within-geofence flag on check-in |
+| No-GPS exception workflow | ✅ | requires a reason; records within=null |
+| Own vs crew access (§15.4/15.5) | ✅ | workers see own; `attendance:administer` sees org |
+| Admin web attendance view | ✅ | `/dashboard/attendance` |
+| Tasks, photos, daily reports, issues, inspections, safety, chat | ⬜ | Not started |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |

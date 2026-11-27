@@ -90,6 +90,16 @@ insert into project_members (org_id, project_id, user_id, project_role) values
   ('22222222-2222-2222-2222-222222222222','bbbb0003-0000-0000-0000-000000000001','bbbbbbb2-0000-0000-0000-000000000001','OrganizationOwner')
 on conflict do nothing;
 
+-- A site with a geofence (small box near Hyderabad) for attendance tests.
+insert into sites (id, org_id, project_id, name, geo, geofence) values
+  ('aaaa0004-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111',
+   'aaaa0003-0000-0000-0000-000000000001','Acme Tower A — Site',
+   ST_SetSRID(ST_MakePoint(78.4867, 17.3850), 4326)::geography,
+   ST_SetSRID(
+     ST_GeomFromText('POLYGON((78.485 17.384,78.488 17.384,78.488 17.386,78.485 17.386,78.485 17.384))'),
+     4326)::geography)
+on conflict do nothing;
+
 insert into tasks (org_id, project_id, title, assignee_id, created_by) values
   ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','Pour foundation — Block A','aaaaaaa1-0000-0000-0000-000000000002','aaaaaaa1-0000-0000-0000-000000000001'),
   ('22222222-2222-2222-2222-222222222222','bbbb0003-0000-0000-0000-000000000001','Site survey — Villa 1',null,'bbbbbbb2-0000-0000-0000-000000000001');

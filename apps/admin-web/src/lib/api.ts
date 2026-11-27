@@ -112,3 +112,20 @@ export async function acceptInvitation(token: string): Promise<{ orgId: string }
     })
   ).data;
 }
+
+export interface AttendanceRecord {
+  id: string;
+  project_id: string;
+  site_id: string | null;
+  user_id: string;
+  status: string;
+  check_in_at: string;
+  check_out_at: string | null;
+  within_geofence: boolean | null;
+  gps_exception: boolean;
+}
+
+export async function listAttendance(orgId: string, projectId?: string): Promise<AttendanceRecord[]> {
+  const q = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+  return (await apiFetch<{ data: AttendanceRecord[] }>(`/attendance${q}`, orgId)).data;
+}

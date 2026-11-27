@@ -1,4 +1,5 @@
-import { IsEmail, IsOptional, IsString, IsUUID, Length } from 'class-validator';
+import { IsEmail, IsOptional, IsString, Length } from 'class-validator';
+import { IsUuid } from '../../../common/validation/is-uuid';
 
 export class CreateInvitationDto {
   @IsEmail()
@@ -9,6 +10,6 @@ export class CreateInvitationDto {
   roleKey!: string; // e.g. 'SiteEngineer', 'Client', 'OrganizationOwner'
 
   @IsOptional()
-  @IsUUID()
+  @IsUuid()
   projectId?: string;
 }

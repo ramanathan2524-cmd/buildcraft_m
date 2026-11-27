@@ -9,7 +9,7 @@ actually been run and its output recorded** (spec §23).
 |-----|-------|--------|
 | `db/` | SQL-level tenant isolation + effective-permissions (RLS) | `tenant_isolation.sql`, `permissions.sql` — **run & passing** on `supabase/postgres` |
 | `apps/api/src/**/*.spec.ts` | NestJS unit tests (auth/tenant/permission guards, permissions service, error filter) | **run & passing** (13), `pnpm --filter @buildcraft/api test` |
-| `apps/api/test/e2e/*.e2e.ts` | HTTP e2e: booted app + JWKS JWT + RLS (auth, tenancy, permissions, invitations, onboarding incl. §15.1) | **run & passing** (12), `bash scripts/validate-e2e.sh` |
+| `apps/api/test/e2e/*.e2e.ts` | HTTP e2e: booted app + JWKS JWT + RLS (auth, tenancy, permissions, invitations/onboarding §15.1, attendance §15.4/15.5) | **run & passing** (19), `bash scripts/validate-e2e.sh` |
 | `offline/` | Flutter sync/conflict tests | ⬜ to be written |
 
 ## Mapping to the §15 known-vulnerability regression set
@@ -20,7 +20,8 @@ actually been run and its output recorded** (spec §23).
 | 15.2 | Missing company context removes tenant restrictions | `db/tenant_isolation.sql` + `auth-flow.e2e.ts` (non-member org → 403) ✅ |
 | 15.5/15.6 | Site-engineer privileges / UI↔backend parity | `db/permissions.sql` + `auth-flow.e2e.ts`/`onboarding.e2e.ts` (read yes, create 403) ✅ |
 | 15.17 | Cross-tenant access via APIs/downloads/search/AI | `db/tenant_isolation.sql` + `auth-flow.e2e.ts` (API layer) ✅; files/search/AI ⬜ |
-| 15.3–15.4, 15.7–15.16, 15.18 | client scoping, workers, sync, etc. | ⬜ to be written as features land |
+| 15.4 | Workers access their own attendance/assigned projects | `attendance.e2e.ts` (self check-in/out + /me; client without attendance:create blocked) ✅ |
+| 15.3, 15.7–15.16, 15.18 | client scoping, contractors, sync, etc. | ⬜ to be written as features land |
 
 ## Run the DB isolation test
 
