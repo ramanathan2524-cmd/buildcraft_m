@@ -339,3 +339,28 @@ export async function approveInspection(
 ): Promise<Inspection> {
   return (await apiFetch<{ data: Inspection }>(`/inspections/${id}/approve`, orgId, { method: 'POST', body: JSON.stringify(input), headers: { 'if-match': String(version) } })).data;
 }
+
+export interface DailyReport {
+  id: string;
+  project_id: string;
+  report_date: string;
+  status: string;
+  summary: string | null;
+  weather: string | null;
+  metrics: Record<string, number>;
+  submitted_by: string | null;
+  version: number;
+}
+
+export async function listDailyReports(orgId: string, projectId: string): Promise<DailyReport[]> {
+  return (await apiFetch<{ data: DailyReport[] }>(`/daily-reports?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function generateDailyReport(orgId: string, input: { projectId: string; reportDate: string }): Promise<DailyReport> {
+  return (await apiFetch<{ data: DailyReport }>('/daily-reports/generate', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function updateDailyReport(orgId: string, id: string, patch: { summary?: string; weather?: string }, version: number): Promise<DailyReport> {
+  return (await apiFetch<{ data: DailyReport }>(`/daily-reports/${id}`, orgId, { method: 'PATCH', body: JSON.stringify(patch), headers: { 'if-match': String(version) } })).data;
+}
+export async function submitDailyReport(orgId: string, id: string, version: number): Promise<DailyReport> {
+  return (await apiFetch<{ data: DailyReport }>(`/daily-reports/${id}/submit`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}

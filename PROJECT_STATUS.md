@@ -68,8 +68,8 @@ _Last updated: 2026-11-27_
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
 | API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **59 tests passing** (`scripts/validate-e2e.sh`) — auth/tenancy/permissions + invitations/onboarding (§15.1) + attendance (§15.4/15.5) + tasks + media (§15.11) + issues + safety (§15.8) + inspections |
-| Admin web pages (Team…Inspections) | ✅ | `next build` passes (13 routes) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **64 tests passing** (`scripts/validate-e2e.sh`) — + inspections + daily reports; §15.1/15.4/15.5/15.8/15.11/15.13/15.17 |
+| Admin web pages (Team…Daily reports) | ✅ | `next build` passes (14 routes) |
 
 ## Phase 2 — Progress 🟡
 
@@ -98,7 +98,9 @@ _Last updated: 2026-11-27_
 | Inspections: configurable templates + instances | ✅ | `0010`, `modules/inspections/*` |
 | Inspections: pass/fail/NA, submit, signed approval, reinspect | ✅ | state machine; all-answered gate; signature |
 | Admin web inspections console | ✅ | `/dashboard/inspections` |
-| Daily reports, chat, approvals inbox | ⬜ | Not started |
+| Daily reports: auto-consolidated metrics + supervisor submit | ✅ | `0011`, `modules/daily-reports/*` |
+| Admin web daily-report console | ✅ | `/dashboard/reports` |
+| Chat, notifications, approvals inbox | ⬜ | Not started |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ⬜ | Not started — folder reserved |

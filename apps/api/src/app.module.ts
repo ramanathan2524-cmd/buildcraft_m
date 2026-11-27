@@ -16,6 +16,7 @@ import { MediaModule } from './modules/media/media.module';
 import { IssuesModule } from './modules/issues/issues.module';
 import { SafetyModule } from './modules/safety/safety.module';
 import { InspectionsModule } from './modules/inspections/inspections.module';
+import { DailyReportsModule } from './modules/daily-reports/daily-reports.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { InspectionsModule } from './modules/inspections/inspections.module';
     IssuesModule,
     SafetyModule,
     InspectionsModule,
+    DailyReportsModule,
   ],
   providers: [
     // Guard chain runs in this order:

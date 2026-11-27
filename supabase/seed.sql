@@ -32,6 +32,9 @@ insert into permissions (key, description) values
   ('inspection:read','View inspections and templates'),
   ('inspection:update','Respond to and submit inspections'),
   ('inspection:approve','Approve/sign off inspections; manage templates'),
+  ('report:read','View daily reports'),
+  ('report:create','Prepare/consolidate daily reports'),
+  ('report:submit','Review and submit daily reports'),
   ('invoice:read','Read invoices'),
   ('payment:approve','Approve payments'),
   ('audit:read','Read audit log'),
@@ -54,7 +57,8 @@ insert into role_permissions (role_id, permission_id)
   where key in ('project:read','task:read','task:update','attendance:create',
                 'media:create','media:read','safety:create','safety:read',
                 'issue:create','issue:read','issue:update',
-                'inspection:create','inspection:read','inspection:update');
+                'inspection:create','inspection:read','inspection:update',
+                'report:read','report:create');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',

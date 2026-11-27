@@ -66,6 +66,11 @@
 | POST | `/api/v1/inspections/:id/submit` | bearer + `X-Org-Id` + `inspection:update` | Submit (`If-Match`; all items answered) |
 | POST | `/api/v1/inspections/:id/approve` | bearer + `X-Org-Id` + `inspection:approve` | Sign off passed/failed (`If-Match`; signature required) |
 | POST | `/api/v1/inspections/:id/reinspect` | bearer + `X-Org-Id` + `inspection:create` | Spawn a follow-up from a failed inspection |
+| GET | `/api/v1/daily-reports?projectId=` | bearer + `X-Org-Id` + `report:read` | Daily reports for a project |
+| POST | `/api/v1/daily-reports/generate` | bearer + `X-Org-Id` + `report:create` | Create/refresh the day's draft + metrics snapshot |
+| GET | `/api/v1/daily-reports/:id` | bearer + `X-Org-Id` + `report:read` | Report detail |
+| PATCH | `/api/v1/daily-reports/:id` | bearer + `X-Org-Id` + `report:create` | Edit draft summary/weather (`If-Match`) |
+| POST | `/api/v1/daily-reports/:id/submit` | bearer + `X-Org-Id` + `report:submit` | Supervisor submit (`If-Match`) |
 
 Authorization is enforced by the guard chain (auth → tenant membership →
 `@RequirePermission`) and by RLS at the database. See

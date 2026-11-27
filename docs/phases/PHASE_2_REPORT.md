@@ -102,12 +102,26 @@ and verified; remaining Phase 2 modules not started._
 - **Admin web** — `/dashboard/inspections` (template builder, run, respond, submit,
   sign-off).
 
+## Delivered: Daily reports
+
+- **Migration `0011_daily_reports`** — `daily_reports` (one per project per day via
+  a unique index; status draft/submitted; summary, weather, `metrics` jsonb;
+  prepared/submitted audit; version); tenant-scoped forced RLS. Seed adds
+  report:read/create/submit permissions.
+- **Consolidation** — `generate` computes a metrics snapshot from the day's
+  attendance, completed tasks, issues, safety incidents, inspections and media for
+  the project+date. Re-generating a draft refreshes the snapshot; a **submitted
+  report is never silently overwritten**.
+- **Review/submit** — the draft is editable (`report:create`, `If-Match`); a
+  supervisor submits (`report:submit`); submitted reports are locked.
+- **Admin web** — `/dashboard/reports` (generate, metrics tiles, edit, submit).
+
 ## Tests actually executed
 
 | Test | Result |
 |------|--------|
-| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) | ✅ PASS |
-| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 59 PASS |
+| HTTP e2e attendance (7) + tasks (10) + media (8) + issues (7) + safety (8) + inspections (8) + daily reports (5) | ✅ PASS |
+| Full e2e suite (`scripts/validate-e2e.sh`) | ✅ 64 PASS |
 | DB `tenant_isolation.sql` + `permissions.sql` (with `0005`) | ✅ PASS |
 | API unit (vitest) | ✅ 13 PASS |
 | `tsc --noEmit`; admin-web `next build` | ✅ PASS |

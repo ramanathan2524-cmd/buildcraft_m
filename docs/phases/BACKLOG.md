@@ -48,7 +48,9 @@ states + offline behavior (where applicable) + audit logging + tests + docs._
       port), validation + scan gating + quarantine, short-lived signed downloads
       (verified only) — API + e2e (§15.11) + admin gallery
 - [ ] Media: before/after comparison, albums, tags, markup, offline capture queue
-- [ ] Daily progress reports (auto-consolidated)
+- [x] Daily progress reports: auto-consolidated metrics (attendance/tasks/issues/
+      safety/inspections/media), editable draft, supervisor submit (report:submit),
+      no-overwrite of submitted — API + e2e + admin console
 - [ ] Progress tracking (planned vs actual, weighted)
 - [x] Issues/snags: raise (photo + location) → assign → resolve (corrective action)
       → verify (issue:verify) → close; state machine, optimistic concurrency,
