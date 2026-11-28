@@ -23,6 +23,12 @@ import { ChatModule } from './modules/chat/chat.module';
 import { DrawingsModule } from './modules/drawings/drawings.module';
 import { RfisModule } from './modules/rfis/rfis.module';
 import { ProcurementModule } from './modules/procurement/procurement.module';
+import { FinanceModule } from './modules/finance/finance.module';
+import { BillingModule } from './modules/billing/billing.module';
+import { ContractsModule } from './modules/contracts/contracts.module';
+import { RaBillsModule } from './modules/ra-bills/ra-bills.module';
+import { ReceiptsModule } from './modules/receipts/receipts.module';
+import { EstimatesModule } from './modules/estimates/estimates.module';
 
 @Module({
   imports: [
@@ -46,6 +52,12 @@ import { ProcurementModule } from './modules/procurement/procurement.module';
     DrawingsModule,
     RfisModule,
     ProcurementModule,
+    FinanceModule,
+    BillingModule,
+    ContractsModule,
+    RaBillsModule,
+    ReceiptsModule,
+    EstimatesModule,
   ],
   providers: [
     // Guard chain runs in this order:

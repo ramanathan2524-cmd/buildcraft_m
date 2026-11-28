@@ -553,3 +553,237 @@ export async function listInventory(orgId: string, projectId: string): Promise<S
 export async function consumeStock(orgId: string, input: { projectId: string; itemKey: string; quantity: number; unit?: string }): Promise<void> {
   await apiFetch('/inventory/consume', orgId, { method: 'POST', body: JSON.stringify(input) });
 }
+
+// --- Finance (phase 5): cost codes, budgets, expenses --------------------
+export interface CostCode { id: string; code: string; name: string }
+export interface BudgetVsActual { cost_code_id: string; code: string; name: string; budget: string; actual: string }
+export interface Expense {
+  id: string; number: string; description: string; amount: string; status: string;
+  cost_code_id: string | null; reverses_id: string | null; created_by: string | null;
+  approved_by: string | null; version: number;
+}
+
+export async function listCostCodes(orgId: string): Promise<CostCode[]> {
+  return (await apiFetch<{ data: CostCode[] }>('/finance/cost-codes', orgId)).data;
+}
+export async function createCostCode(orgId: string, input: { code: string; name: string }): Promise<CostCode> {
+  return (await apiFetch<{ data: CostCode }>('/finance/cost-codes', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function setBudgetLine(orgId: string, input: { projectId: string; costCodeId: string; amount: number }): Promise<void> {
+  await apiFetch('/finance/budget', orgId, { method: 'PUT', body: JSON.stringify(input) });
+}
+export async function getBudgetVsActual(orgId: string, projectId: string): Promise<BudgetVsActual[]> {
+  return (await apiFetch<{ data: BudgetVsActual[] }>(`/finance/budget-vs-actual?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+
+export interface FinanceSummary {
+  budget: { budgeted: string; actualCost: string; variance: string };
+  commitments: { issuedPoTotal: string };
+  payable: { invoicedApproved: string; paid: string; outstanding: string };
+  contracts: { originalValue: string; approvedChangeOrders: string; revisedValue: string };
+  receivable: { certifiedGross: string; certifiedNet: string; received: string; outstanding: string };
+  profitability: { revenueCertified: string; costToDate: string; grossProfit: string; marginPct: string };
+  cash: { cashIn: string; cashOut: string; net: string };
+}
+export async function getFinanceSummary(orgId: string, projectId: string): Promise<FinanceSummary> {
+  return (await apiFetch<{ data: FinanceSummary }>(`/finance/summary?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function listExpenses(orgId: string, projectId: string): Promise<Expense[]> {
+  return (await apiFetch<{ data: Expense[] }>(`/finance/expenses?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createExpense(
+  orgId: string,
+  input: { projectId: string; costCodeId: string; description: string; amount: number; incurredOn?: string },
+): Promise<Expense> {
+  return (await apiFetch<{ data: Expense }>('/finance/expenses', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function expenseAction(
+  orgId: string,
+  id: string,
+  action: 'submit' | 'approve' | 'reject',
+  version: number,
+  body?: { rejectReason?: string },
+): Promise<Expense> {
+  return (await apiFetch<{ data: Expense }>(`/finance/expenses/${id}/${action}`, orgId, {
+    method: 'POST',
+    body: JSON.stringify(body ?? {}),
+    headers: { 'if-match': String(version) },
+  })).data;
+}
+export async function reverseExpense(orgId: string, id: string): Promise<Expense> {
+  return (await apiFetch<{ data: Expense }>(`/finance/expenses/${id}/reverse`, orgId, { method: 'POST' })).data;
+}
+
+// --- Billing / accounts-payable (phase 5): vendor invoices + payments ----
+export interface Invoice {
+  id: string; number: string; vendor_id: string; po_id: string | null; vendor_ref: string | null;
+  description: string; amount: string; tax_amount: string; status: string;
+  created_by: string | null; approved_by: string | null; version: number;
+}
+export interface Payment {
+  id: string; number: string; invoice_id: string; amount: string; method: string;
+  reference: string | null; status: string; created_by: string | null; approved_by: string | null; version: number;
+}
+export interface InvoiceDetail { invoice: Invoice; payments: Payment[]; paid: string; outstanding: string }
+
+export async function listInvoices(orgId: string, projectId: string): Promise<Invoice[]> {
+  return (await apiFetch<{ data: Invoice[] }>(`/billing/invoices?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createInvoice(
+  orgId: string,
+  input: { projectId: string; vendorId: string; poId?: string; description: string; amount: number; taxAmount?: number; vendorRef?: string; invoiceDate?: string; dueDate?: string },
+): Promise<Invoice> {
+  return (await apiFetch<{ data: Invoice }>('/billing/invoices', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getInvoice(orgId: string, id: string): Promise<InvoiceDetail> {
+  return (await apiFetch<{ data: InvoiceDetail }>(`/billing/invoices/${id}`, orgId)).data;
+}
+export async function invoiceAction(
+  orgId: string, id: string, action: 'submit' | 'approve' | 'reject', version: number, body?: { rejectReason?: string },
+): Promise<Invoice> {
+  return (await apiFetch<{ data: Invoice }>(`/billing/invoices/${id}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}
+export async function listPayments(orgId: string, projectId: string): Promise<Payment[]> {
+  return (await apiFetch<{ data: Payment[] }>(`/billing/payments?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createPayment(
+  orgId: string, input: { invoiceId: string; amount: number; method?: string; reference?: string; paidOn?: string },
+): Promise<Payment> {
+  return (await apiFetch<{ data: Payment }>('/billing/payments', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function paymentAction(
+  orgId: string, id: string, action: 'submit' | 'approve' | 'reject', version: number, body?: { rejectReason?: string },
+): Promise<Payment> {
+  return (await apiFetch<{ data: Payment }>(`/billing/payments/${id}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}
+
+// --- Contracts & change orders (phase 5) ---------------------------------
+export interface Contract {
+  id: string; number: string; title: string; counterparty: string; kind: string;
+  original_value: string; status: string; created_by: string | null; activated_by: string | null; version: number;
+}
+export interface ChangeOrder {
+  id: string; number: string; description: string; amount: string; status: string;
+  created_by: string | null; approved_by: string | null; version: number;
+}
+export interface ContractDetail {
+  contract: Contract; changeOrders: ChangeOrder[]; originalValue: string; approvedAdjustments: string; revisedValue: string;
+}
+
+export async function listContracts(orgId: string, projectId: string): Promise<Contract[]> {
+  return (await apiFetch<{ data: Contract[] }>(`/contracts?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createContract(
+  orgId: string,
+  input: { projectId: string; title: string; counterparty: string; kind?: string; originalValue?: number; startDate?: string; endDate?: string },
+): Promise<Contract> {
+  return (await apiFetch<{ data: Contract }>('/contracts', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getContract(orgId: string, id: string): Promise<ContractDetail> {
+  return (await apiFetch<{ data: ContractDetail }>(`/contracts/${id}`, orgId)).data;
+}
+export async function contractAction(orgId: string, id: string, action: 'activate' | 'close' | 'cancel', version: number): Promise<Contract> {
+  return (await apiFetch<{ data: Contract }>(`/contracts/${id}/${action}`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+export async function createChangeOrder(orgId: string, contractId: string, input: { description: string; amount: number }): Promise<ChangeOrder> {
+  return (await apiFetch<{ data: ChangeOrder }>(`/contracts/${contractId}/change-orders`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function changeOrderAction(
+  orgId: string, coId: string, action: 'submit' | 'approve' | 'reject', version: number, body?: { rejectReason?: string },
+): Promise<ChangeOrder> {
+  return (await apiFetch<{ data: ChangeOrder }>(`/contracts/change-orders/${coId}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}
+
+// --- RA bills / progress billing (phase 5) -------------------------------
+export interface RaBill {
+  id: string; number: string; contract_id: string; description: string; period_label: string | null;
+  gross_amount: string; retention_pct: string; retention_amount: string; net_amount: string;
+  status: string; created_by: string | null; certified_by: string | null; version: number;
+}
+export interface RaBillDetail { bill: RaBill; contractRevisedValue: string; certifiedToDate: string; remainingToCertify: string }
+
+export async function listRaBills(orgId: string, projectId: string): Promise<RaBill[]> {
+  return (await apiFetch<{ data: RaBill[] }>(`/ra-bills?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createRaBill(
+  orgId: string, contractId: string, input: { description: string; periodLabel?: string; grossAmount: number; retentionPct?: number },
+): Promise<RaBill> {
+  return (await apiFetch<{ data: RaBill }>(`/ra-bills/contracts/${contractId}`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getRaBill(orgId: string, id: string): Promise<RaBillDetail> {
+  return (await apiFetch<{ data: RaBillDetail }>(`/ra-bills/${id}`, orgId)).data;
+}
+export async function raBillAction(
+  orgId: string, id: string, action: 'submit' | 'certify' | 'reject', version: number, body?: { rejectReason?: string },
+): Promise<RaBill> {
+  return (await apiFetch<{ data: RaBill }>(`/ra-bills/${id}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}
+
+// --- Client receipts (phase 5) -------------------------------------------
+export interface Receipt {
+  id: string; number: string; ra_bill_id: string; amount: string; method: string;
+  reference: string | null; status: string; created_by: string | null; approved_by: string | null; version: number;
+}
+export interface Settlement { netAmount: string; received: string; outstanding: string; receipts: Receipt[] }
+
+export async function listReceipts(orgId: string, projectId: string): Promise<Receipt[]> {
+  return (await apiFetch<{ data: Receipt[] }>(`/receipts?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getBillSettlement(orgId: string, raBillId: string): Promise<Settlement> {
+  return (await apiFetch<{ data: Settlement }>(`/receipts/bills/${raBillId}`, orgId)).data;
+}
+export async function createReceipt(
+  orgId: string, raBillId: string, input: { amount: number; method?: string; reference?: string; receivedOn?: string },
+): Promise<Receipt> {
+  return (await apiFetch<{ data: Receipt }>(`/receipts/bills/${raBillId}`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function receiptAction(
+  orgId: string, id: string, action: 'submit' | 'approve' | 'reject', version: number, body?: { rejectReason?: string },
+): Promise<Receipt> {
+  return (await apiFetch<{ data: Receipt }>(`/receipts/${id}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}
+
+// --- Estimates / BOQ (phase 5) -------------------------------------------
+export interface Estimate {
+  id: string; number: string; title: string; status: string;
+  created_by: string | null; approved_by: string | null; version: number; total?: string;
+}
+export interface EstimateItem { id: string; description: string; unit: string; quantity: string; rate: string; amount: string }
+export interface EstimateDetail { estimate: Estimate; items: EstimateItem[]; total: string }
+
+export async function listEstimates(orgId: string, projectId: string): Promise<Estimate[]> {
+  return (await apiFetch<{ data: Estimate[] }>(`/estimates?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createEstimate(
+  orgId: string, input: { projectId: string; title: string; items?: { description: string; unit?: string; quantity: number; rate: number }[] },
+): Promise<EstimateDetail> {
+  return (await apiFetch<{ data: EstimateDetail }>('/estimates', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getEstimate(orgId: string, id: string): Promise<EstimateDetail> {
+  return (await apiFetch<{ data: EstimateDetail }>(`/estimates/${id}`, orgId)).data;
+}
+export async function addEstimateItem(
+  orgId: string, estimateId: string, input: { description: string; unit?: string; quantity: number; rate: number },
+): Promise<EstimateItem> {
+  return (await apiFetch<{ data: EstimateItem }>(`/estimates/${estimateId}/items`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function removeEstimateItem(orgId: string, itemId: string): Promise<void> {
+  await apiFetch(`/estimates/items/${itemId}`, orgId, { method: 'DELETE' });
+}
+export async function estimateAction(
+  orgId: string, id: string, action: 'submit' | 'approve' | 'reject', version: number, body?: { rejectReason?: string },
+): Promise<Estimate> {
+  return (await apiFetch<{ data: Estimate }>(`/estimates/${id}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}

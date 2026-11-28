@@ -24,7 +24,7 @@ _Last updated: 2026-11-27_
 | 2 | Core construction site operations | 🟡 Core modules done (attendance, tasks, media, issues, safety, inspections, daily reports, approvals, notifications, chat); push delivery + richer sub-features remain |
 | 3 | Architecture, engineering & document management | 🟡 In progress (drawing register + revisions + approval/superseding) |
 | 4 | Procurement, inventory & equipment | 🟡 In progress (vendors + material requests + approval) |
-| 5 | Planning, estimation, contracts & finance | ⬜ Not started |
+| 5 | Planning, estimation, contracts & finance | 🟡 In progress (estimates/BOQ + cost codes + budgets + expenses + vendor invoices/payments + contracts/change orders + RA bills + receipts + financial summary, all maker-checker) |
 | 6 | BuildCraft Intelligence AI platform | 🔒 Gated (AI_ENABLED=false by default) |
 | 7 | Enterprise, client & advanced operations | ⬜ Not started |
 | 8 | Commercial SaaS platform | ⬜ Not started |
@@ -67,9 +67,9 @@ _Last updated: 2026-11-27_
 | CI workflow | ✅ | `.github/workflows/ci.yml` (API typecheck/test + DB isolation & permissions) |
 | DB tenant-isolation test | ✅ | **Written AND run — passing** (`tests/db/tenant_isolation.sql`) |
 | DB effective-permissions test | ✅ | **Written AND run — passing** (`tests/db/permissions.sql`) |
-| API unit tests (guards, permissions, error filter) | ✅ | **13 tests passing** (vitest) |
-| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **105 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawings/RFIs + procurement (MR + PO/GRN/stock ledger); §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
-| Admin web pages (incl. Chat, Drawings) | ✅ | `next build` passes (21 routes) |
+| API unit tests (guards, permissions, error filter, maker-checker across all Phase-5 modules) | ✅ | **29 tests passing** (vitest) |
+| HTTP e2e (booted app + JWKS JWT + RLS) | ✅ | **161 tests passing** (`scripts/validate-e2e.sh`) — Phase 2 modules + drawings/RFIs + procurement (MR + PO/GRN/stock ledger) + estimates/BOQ + finance (cost codes/budgets/expenses/summary rollup) + billing (vendor invoices/payments) + contracts (change orders/revised value) + RA bills (progress billing/retention/cap) + receipts (cash-in/settlement); §15.1/15.4/15.5/15.8/15.9/15.11/15.13/15.17, §16, §17 |
+| Admin web pages (incl. Estimates, Financials, Finance, Billing, Contracts, RA bills, Receipts) | ✅ | `next build` passes (28 routes) |
 
 ## Phase 3 — Progress 🟡
 
@@ -95,6 +95,43 @@ _Last updated: 2026-11-27_
 | Inventory balances + consumption (no negative) | ✅ | ledger-derived balances |
 | Admin web inventory/PO console | ✅ | `/dashboard/inventory` |
 | RFQ, vendor comparison, equipment, invoice reconciliation | ⬜ | Not started |
+
+## Phase 5 — Progress 🟡
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Cost codes (unique per org) | ✅ | `0018`, `modules/finance/*` |
+| Project budget lines (budget per cost code) | ✅ | upsert; one line per project+cost code |
+| Budget vs actual (actual = Σ approved expenses, incl. reversals) | ✅ | `GET /finance/budget-vs-actual` |
+| Expenses: create/edit draft, auto-numbered EXP-NNNN | ✅ | If-Match optimistic concurrency; project-member gated |
+| Expense lifecycle: submit → approve/reject | ✅ | server-validated state machine; audited |
+| Maker-checker: creator ≠ approver (no self-approval) | ✅ | enforced in service; unit-tested |
+| Approved expenses immutable; corrections via reversal | ✅ | `reverse` posts a linked negative, approved entry; no double-reversal |
+| Tenant-scoped forced RLS on all finance tables | ✅ | `org_id = current_org_id()` |
+| Admin web finance console | ✅ | `/dashboard/finance` (cost codes, budget vs actual, expenses) |
+| Vendor invoices (create/edit draft, auto INV-NNNN, optional PO link) | ✅ | `0019`, `modules/billing/*`; project-member gated; If-Match |
+| Invoice lifecycle: submit → approve/reject (maker-checker) | ✅ | approved invoices immutable; audited |
+| Payments against approved invoices (auto PAY-NNNN) | ✅ | only on approved invoice; submit → approve/reject (maker-checker) |
+| Over-payment guard (Σ approved payments ≤ invoice total) | ✅ | enforced at approval; paid/outstanding summary |
+| Admin web billing console | ✅ | `/dashboard/billing` (invoices + payments, settlement summary) |
+| Contracts (auto CON-NNNN) + lifecycle draft→active→closed/cancelled | ✅ | `0020`, `modules/contracts/*`; project-member gated; If-Match |
+| Change orders (auto CO-NNNN, ± amounts) only on active contracts | ✅ | submit → approve/reject (maker-checker); approved COs immutable; audited |
+| Revised contract value (original + Σ approved change orders) | ✅ | `GET /contracts/:id` returns original/adjustments/revised |
+| Admin web contracts console | ✅ | `/dashboard/contracts` (contracts + change orders, valuation) |
+| RA (running-account) bills: progress billing against a contract | ✅ | `0021`, `modules/ra-bills/*`; auto RA-NNNN; project-member gated; If-Match |
+| Retention split (gross → retention → net), stored for immutability | ✅ | decimal-safe round to 4dp |
+| RA bill certify → maker-checker; certified bills immutable | ✅ | submit → certify/reject; audited |
+| Cumulative cap: Σ certified gross ≤ revised contract value | ✅ | enforced at certify; an approved change order lifts the cap |
+| Admin web RA-bills console | ✅ | `/dashboard/ra-bills` (retention split + contract valuation) |
+| Client receipts: cash-in against certified RA bills | ✅ | `0022`, `modules/receipts/*`; auto RCP-NNNN; project-member gated |
+| Receipt approve → maker-checker; Σ approved receipts ≤ bill net | ✅ | over-receipt guard at approve; settlement (received/outstanding) |
+| Admin web receipts console | ✅ | `/dashboard/receipts` (settlement summary) |
+| Project financial summary (read-only rollup across all modules) | ✅ | `GET /finance/summary`; budget/commitments/payable/contracts/receivable/profitability/cash |
+| Admin web financials dashboard | ✅ | `/dashboard/financials` (profit, budget, AR, AP, cash stat cards) |
+| Estimates / BOQ: priced line items (qty × rate), total = Σ amounts | ✅ | `0023`, `modules/estimates/*`; auto EST-NNNN; draft-only item editing |
+| Estimate lifecycle: submit → approve/reject (maker-checker) | ✅ | approved estimates immutable; audited |
+| Admin web estimates console | ✅ | `/dashboard/estimates` (BOQ line-item editor + totals) |
+| Contractor bills, GST/TDS, resource/Gantt planning | ⬜ | Not started |
 
 ## Phase 2 — Progress 🟡
 
