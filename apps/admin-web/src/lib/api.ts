@@ -1518,3 +1518,83 @@ export async function upsertScheduledJob(
 export async function tickScheduledJobs(orgId: string): Promise<{ ran: number; results: TickResult[] }> {
   return (await apiFetch<{ data: { ran: number; results: TickResult[] } }>('/scheduled-jobs/tick', orgId, { method: 'POST' })).data;
 }
+
+// --- Webhooks --------------------------------------------------------------
+export interface WebhookEndpoint {
+  id: string;
+  url: string;
+  description: string | null;
+  event_types: string[];
+  enabled: boolean;
+  disabled_reason: string | null;
+  consecutive_failures: number;
+  last_delivery_at: string | null;
+  created_at: string;
+  version: number;
+  secret_hint: string;
+}
+export interface WebhookDelivery {
+  id: string;
+  event_type: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  status: string;
+  attempts: number;
+  last_status_code: number | null;
+  last_error: string | null;
+  next_attempt_at: string;
+  created_at: string;
+  delivered_at: string | null;
+}
+export interface DispatchResult {
+  fannedOut: number;
+  attempted: number;
+  succeeded: number;
+  failed: number;
+  exhausted: number;
+}
+
+export async function listWebhooks(orgId: string): Promise<WebhookEndpoint[]> {
+  return (await apiFetch<{ data: WebhookEndpoint[] }>('/webhooks', orgId)).data;
+}
+
+export async function getWebhook(
+  orgId: string,
+  id: string,
+): Promise<{ endpoint: WebhookEndpoint; deliveries: WebhookDelivery[] }> {
+  return (await apiFetch<{ data: { endpoint: WebhookEndpoint; deliveries: WebhookDelivery[] } }>(`/webhooks/${id}`, orgId)).data;
+}
+
+export async function createWebhook(
+  orgId: string,
+  input: { url: string; description?: string; eventTypes?: string[] },
+): Promise<WebhookEndpoint & { secret: string }> {
+  return (await apiFetch<{ data: WebhookEndpoint & { secret: string } }>('/webhooks', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function updateWebhook(
+  orgId: string,
+  id: string,
+  version: number,
+  input: { url?: string; description?: string; eventTypes?: string[]; enabled?: boolean },
+): Promise<WebhookEndpoint> {
+  return (
+    await apiFetch<{ data: WebhookEndpoint }>(`/webhooks/${id}`, orgId, {
+      method: 'PATCH',
+      headers: { 'if-match': String(version) },
+      body: JSON.stringify(input),
+    })
+  ).data;
+}
+
+export async function rotateWebhookSecret(orgId: string, id: string): Promise<WebhookEndpoint & { secret: string }> {
+  return (await apiFetch<{ data: WebhookEndpoint & { secret: string } }>(`/webhooks/${id}/rotate-secret`, orgId, { method: 'POST' })).data;
+}
+
+export async function deleteWebhook(orgId: string, id: string): Promise<void> {
+  await apiFetch<{ data: unknown }>(`/webhooks/${id}`, orgId, { method: 'DELETE' });
+}
+
+export async function dispatchWebhooks(orgId: string): Promise<DispatchResult> {
+  return (await apiFetch<{ data: DispatchResult }>('/webhooks/dispatch', orgId, { method: 'POST' })).data;
+}

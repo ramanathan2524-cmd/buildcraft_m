@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { DbService } from '../../db/db.service';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { AlertsService } from '../portfolio/alerts.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import { JobKind, UpsertJobDto } from './dto/scheduled-jobs.dto';
 
 export interface ScheduledJob {
@@ -49,6 +50,7 @@ export class ScheduledJobsService {
     private readonly db: DbService,
     private readonly maintenance: MaintenanceService,
     private readonly alerts: AlertsService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   private requireOrg(ctx: Ctx): string {
@@ -147,6 +149,9 @@ export class ScheduledJobsService {
     if (kind === 'ppm_run') {
       const out = await this.maintenance.run(ctx);
       return { created: out.created.length };
+    }
+    if (kind === 'webhook_dispatch') {
+      return { ...(await this.webhooks.dispatch(ctx)) };
     }
     // portfolio_alerts
     const out = await this.alerts.run(ctx);

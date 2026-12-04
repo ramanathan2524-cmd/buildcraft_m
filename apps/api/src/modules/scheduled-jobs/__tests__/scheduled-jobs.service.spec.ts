@@ -4,6 +4,7 @@ import { ScheduledJobsService } from '../scheduled-jobs.service';
 import { DbService } from '../../../db/db.service';
 import { MaintenanceService } from '../../maintenance/maintenance.service';
 import { AlertsService } from '../../portfolio/alerts.service';
+import { WebhooksService } from '../../webhooks/webhooks.service';
 
 const CTX = { orgId: 'org1', userId: 'u1' };
 
@@ -26,6 +27,8 @@ function fakeDb(claimed: { id: string; kind: string }[], log: RunLog[]) {
 
 const maintenance = (impl: () => Promise<{ created: unknown[] }>) => ({ run: impl }) as unknown as MaintenanceService;
 const alerts = (impl: () => Promise<Record<string, unknown>>) => ({ run: impl }) as unknown as AlertsService;
+const webhooks = () =>
+  ({ dispatch: async () => ({ fannedOut: 0, attempted: 0, succeeded: 0, failed: 0, exhausted: 0 }) }) as unknown as WebhooksService;
 
 describe('ScheduledJobsService.tick', () => {
   it('dispatches each claimed job to its handler and logs success', async () => {
@@ -35,6 +38,7 @@ describe('ScheduledJobsService.tick', () => {
       db,
       maintenance(async () => ({ created: [{}, {}, {}] })),
       alerts(async () => ({ notificationsCreated: 4 })),
+      webhooks(),
     );
     const out = await svc.tick(CTX);
 
@@ -56,6 +60,7 @@ describe('ScheduledJobsService.tick', () => {
       db,
       maintenance(async () => { throw new Error('ppm boom'); }),
       alerts(async () => ({ notificationsCreated: 0 })),
+      webhooks(),
     );
     const out = await svc.tick(CTX);
 
@@ -73,14 +78,14 @@ describe('ScheduledJobsService.tick', () => {
 
   it('does nothing when no jobs are due', async () => {
     const log: RunLog[] = [];
-    const svc = new ScheduledJobsService(fakeDb([], log), maintenance(async () => ({ created: [] })), alerts(async () => ({})));
+    const svc = new ScheduledJobsService(fakeDb([], log), maintenance(async () => ({ created: [] })), alerts(async () => ({})), webhooks());
     const out = await svc.tick(CTX);
     expect(out.ran).toBe(0);
     expect(log).toHaveLength(0);
   });
 
   it('refuses when there is no active organization', async () => {
-    const svc = new ScheduledJobsService(fakeDb([], []), maintenance(async () => ({ created: [] })), alerts(async () => ({})));
+    const svc = new ScheduledJobsService(fakeDb([], []), maintenance(async () => ({ created: [] })), alerts(async () => ({})), webhooks());
     await expect(svc.tick({ orgId: null, userId: 'u1' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

@@ -1,7 +1,7 @@
 import { IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
-export const JOB_KINDS = ['ppm_run', 'portfolio_alerts'] as const;
+export const JOB_KINDS = ['ppm_run', 'portfolio_alerts', 'webhook_dispatch'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 
 /** Create or update (upsert) a job's schedule for a kind. */

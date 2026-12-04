@@ -124,6 +124,8 @@ insert into permissions (key, description) values
   ('jobs:run','Run due scheduled jobs (tick) — service/scheduler caller'),
   ('meeting:read','View meeting minutes & action items'),
   ('meeting:manage','Record, edit, issue minutes & track action items'),
+  ('webhook:manage','Register, edit & rotate outbound webhook endpoints'),
+  ('webhook:deliver','Run the webhook dispatch cycle (fan-out + delivery) — service/scheduler caller'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 

@@ -46,6 +46,7 @@ import { HandoverModule } from './modules/handover/handover.module';
 import { PortfolioModule } from './modules/portfolio/portfolio.module';
 import { ScheduledJobsModule } from './modules/scheduled-jobs/scheduled-jobs.module';
 import { MeetingsModule } from './modules/meetings/meetings.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
 
 @Module({
   imports: [
@@ -92,6 +93,7 @@ import { MeetingsModule } from './modules/meetings/meetings.module';
     PortfolioModule,
     ScheduledJobsModule,
     MeetingsModule,
+    WebhooksModule,
   ],
   providers: [
     // Guard chain runs in this order:
