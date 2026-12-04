@@ -1668,3 +1668,96 @@ export async function addTicketComment(
 ): Promise<TicketComment> {
   return (await apiFetch<{ data: TicketComment }>(`/support-tickets/${id}/comments`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
+
+// --- CRM leads -------------------------------------------------------------
+export interface Lead {
+  id: string;
+  number: string;
+  title: string;
+  company: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  source: string;
+  stage: string;
+  estimated_value: string;
+  currency: string;
+  owner_id: string | null;
+  expected_close_date: string | null;
+  notes: string | null;
+  lost_reason: string | null;
+  converted_project_id: string | null;
+  version: number;
+  created_at: string;
+}
+export interface LeadActivity {
+  id: string;
+  lead_id: string;
+  kind: string;
+  body: string;
+  occurred_at: string;
+  author_id: string | null;
+}
+export interface Pipeline {
+  stages: { stage: string; count: number; value: number; weighted: number }[];
+  totalValue: number;
+  totalWeighted: number;
+}
+
+export async function listLeads(orgId: string, filter?: { stage?: string }): Promise<Lead[]> {
+  const qs = filter?.stage ? `?stage=${encodeURIComponent(filter.stage)}` : '';
+  return (await apiFetch<{ data: Lead[] }>(`/leads${qs}`, orgId)).data;
+}
+
+export async function leadPipeline(orgId: string): Promise<Pipeline> {
+  return (await apiFetch<{ data: Pipeline }>('/leads/pipeline', orgId)).data;
+}
+
+export async function getLead(orgId: string, id: string): Promise<{ lead: Lead; activities: LeadActivity[] }> {
+  return (await apiFetch<{ data: { lead: Lead; activities: LeadActivity[] } }>(`/leads/${id}`, orgId)).data;
+}
+
+export async function createLead(
+  orgId: string,
+  input: { title: string; company?: string; contactName?: string; contactEmail?: string; source?: string; estimatedValue?: number },
+): Promise<Lead> {
+  return (await apiFetch<{ data: Lead }>('/leads', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function updateLead(
+  orgId: string,
+  id: string,
+  version: number,
+  input: { stage?: string; estimatedValue?: number; notes?: string; lostReason?: string; title?: string },
+): Promise<Lead> {
+  return (
+    await apiFetch<{ data: Lead }>(`/leads/${id}`, orgId, {
+      method: 'PATCH',
+      headers: { 'if-match': String(version) },
+      body: JSON.stringify(input),
+    })
+  ).data;
+}
+
+export async function addLeadActivity(
+  orgId: string,
+  id: string,
+  input: { kind?: string; body: string },
+): Promise<LeadActivity> {
+  return (await apiFetch<{ data: LeadActivity }>(`/leads/${id}/activities`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function convertLead(
+  orgId: string,
+  id: string,
+  version: number,
+  input: { name?: string; type?: string },
+): Promise<{ lead: Lead; projectId: string }> {
+  return (
+    await apiFetch<{ data: { lead: Lead; projectId: string } }>(`/leads/${id}/convert`, orgId, {
+      method: 'POST',
+      headers: { 'if-match': String(version) },
+      body: JSON.stringify(input),
+    })
+  ).data;
+}

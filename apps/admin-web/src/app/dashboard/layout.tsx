@@ -90,6 +90,7 @@ function Header() {
     { href: '/dashboard/jobs', label: 'Jobs' },
     { href: '/dashboard/webhooks', label: 'Webhooks' },
     { href: '/dashboard/support', label: 'Support' },
+    { href: '/dashboard/leads', label: 'Leads (CRM)' },
     { href: '/dashboard/audit', label: 'Audit log' },
   ];
   return (

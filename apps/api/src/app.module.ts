@@ -48,6 +48,7 @@ import { ScheduledJobsModule } from './modules/scheduled-jobs/scheduled-jobs.mod
 import { MeetingsModule } from './modules/meetings/meetings.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { SupportTicketsModule } from './modules/support-tickets/support-tickets.module';
+import { LeadsModule } from './modules/leads/leads.module';
 
 @Module({
   imports: [
@@ -96,6 +97,7 @@ import { SupportTicketsModule } from './modules/support-tickets/support-tickets.
     MeetingsModule,
     WebhooksModule,
     SupportTicketsModule,
+    LeadsModule,
   ],
   providers: [
     // Guard chain runs in this order:
