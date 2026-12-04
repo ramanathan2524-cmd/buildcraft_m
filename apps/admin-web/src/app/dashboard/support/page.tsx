@@ -1,0 +1,202 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useOrg } from '../OrgProvider';
+import {
+  addTicketComment,
+  createTicket,
+  getTicket,
+  listTickets,
+  updateTicket,
+  type Ticket,
+  type TicketComment,
+} from '@/lib/api';
+
+const STATUSES = ['open', 'in_progress', 'waiting', 'resolved', 'closed'] as const;
+const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
+const CATEGORIES = ['incident', 'bug', 'request', 'question', 'other'] as const;
+
+// Mirrors the server state machine for the triage buttons.
+const NEXT: Record<string, string[]> = {
+  open: ['in_progress', 'closed'],
+  in_progress: ['waiting', 'resolved', 'open'],
+  waiting: ['in_progress', 'resolved'],
+  resolved: ['closed', 'in_progress'],
+  closed: ['in_progress'],
+};
+
+const STATUS_COLOR: Record<string, string> = {
+  open: '#8a6d1f', in_progress: '#1f5fa8', waiting: '#666', resolved: '#1f7a4d', closed: 'rgba(0,0,0,0.4)',
+};
+const PRIORITY_COLOR: Record<string, string> = {
+  low: 'rgba(0,0,0,0.3)', medium: '#1f5fa8', high: '#8a6d1f', urgent: '#b23b3b',
+};
+
+function fmt(ts: string | null) {
+  return ts ? new Date(ts).toLocaleString() : '—';
+}
+
+export default function SupportPage() {
+  const { activeOrg } = useOrg();
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [filter, setFilter] = useState<string>('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // create
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [priority, setPriority] = useState('medium');
+  const [category, setCategory] = useState('question');
+
+  // detail
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ ticket: Ticket; comments: TicketComment[] } | null>(null);
+  const [reply, setReply] = useState('');
+  const [internal, setInternal] = useState(false);
+  const [resolution, setResolution] = useState('');
+
+  const load = useCallback(async () => {
+    if (!activeOrg) return;
+    try { setTickets(await listTickets(activeOrg.id, filter ? { status: filter } : undefined)); setError(null); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
+  }, [activeOrg, filter]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const refreshDetail = useCallback(async (id: string) => {
+    if (!activeOrg) return;
+    setDetail(await getTicket(activeOrg.id, id));
+  }, [activeOrg]);
+
+  async function run(fn: () => Promise<unknown>, reopen?: string) {
+    if (!activeOrg) return;
+    setBusy(true);
+    try { await fn(); await load(); if (reopen) await refreshDetail(reopen); setError(null); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Action failed'); }
+    finally { setBusy(false); }
+  }
+
+  async function openTicket(id: string) {
+    if (openId === id) { setOpenId(null); setDetail(null); return; }
+    try { await refreshDetail(id); setOpenId(id); setResolution(''); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Failed to load ticket'); }
+  }
+
+  if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
+
+  return (
+    <section>
+      <h1 style={{ marginTop: 0 }}>Support</h1>
+      <p className="bc-muted" style={{ marginTop: 0 }}>Internal help desk — raise, triage and resolve tickets. Internal notes are hidden from the requester.</p>
+      {error && <p className="bc-error">{error}</p>}
+
+      {/* Create */}
+      <div className="bc-card" style={{ marginBottom: 16 }}>
+        <div style={{ fontWeight: 700, marginBottom: 8 }}>New ticket</div>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <input className="bc-input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} disabled={busy} />
+          <textarea className="bc-input" placeholder="Describe the problem" value={body} onChange={(e) => setBody(e.target.value)} disabled={busy} rows={3} />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select className="bc-input" value={category} onChange={(e) => setCategory(e.target.value)} disabled={busy}>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <select className="bc-input" value={priority} onChange={(e) => setPriority(e.target.value)} disabled={busy}>
+              {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <button className="bc-btn" disabled={busy || !subject.trim() || !body.trim()} onClick={() => run(async () => {
+              await createTicket(activeOrg.id, { subject: subject.trim(), body: body.trim(), category, priority });
+              setSubject(''); setBody(''); setPriority('medium'); setCategory('question');
+            })}>Raise ticket</button>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        <button className="bc-chip" style={{ cursor: 'pointer', background: filter === '' ? 'var(--bc-primary)' : 'rgba(0,0,0,0.06)', color: filter === '' ? '#fff' : 'var(--bc-text)' }} onClick={() => setFilter('')}>all</button>
+        {STATUSES.map((s) => (
+          <button key={s} className="bc-chip" style={{ cursor: 'pointer', background: filter === s ? 'var(--bc-primary)' : 'rgba(0,0,0,0.06)', color: filter === s ? '#fff' : 'var(--bc-text)' }} onClick={() => setFilter(s)}>{s}</button>
+        ))}
+      </div>
+
+      {/* List */}
+      <div style={{ display: 'grid', gap: 10 }}>
+        {tickets.length === 0 && <p className="bc-muted">No tickets.</p>}
+        {tickets.map((t) => (
+          <div key={t.id} className="bc-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 12 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 700 }}>
+                  <span className="bc-muted" style={{ fontWeight: 400 }}>{t.number}</span> {t.subject}
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                  <span className="bc-chip" style={{ background: STATUS_COLOR[t.status], color: '#fff' }}>{t.status}</span>
+                  <span className="bc-chip" style={{ background: PRIORITY_COLOR[t.priority], color: '#fff' }}>{t.priority}</span>
+                  <span className="bc-chip">{t.category}</span>
+                  <span className="bc-muted" style={{ fontSize: 12, alignSelf: 'center' }}>raised {fmt(t.created_at)}</span>
+                </div>
+              </div>
+              <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => void openTicket(t.id)}>{openId === t.id ? 'Close' : 'Open'}</button>
+            </div>
+
+            {openId === t.id && detail && detail.ticket.id === t.id && (
+              <div style={{ marginTop: 12, borderTop: '1px solid rgba(0,0,0,0.06)', paddingTop: 10 }}>
+                <p style={{ whiteSpace: 'pre-wrap', marginTop: 0 }}>{detail.ticket.body}</p>
+                {detail.ticket.resolution && (
+                  <p className="bc-chip" style={{ background: '#1f7a4d', color: '#fff', display: 'inline-block' }}>Resolution: {detail.ticket.resolution}</p>
+                )}
+
+                {/* Triage */}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0' }}>
+                  {(NEXT[detail.ticket.status] ?? []).map((s) => {
+                    const needsResolution = s === 'resolved';
+                    return (
+                      <button key={s} className="bc-btn" disabled={busy} onClick={() => run(
+                        () => updateTicket(activeOrg.id, t.id, detail.ticket.version, { status: s, resolution: needsResolution ? (resolution.trim() || undefined) : undefined }),
+                        t.id,
+                      )}>→ {s}</button>
+                    );
+                  })}
+                  <select className="bc-input" value={detail.ticket.priority} disabled={busy}
+                    onChange={(e) => run(() => updateTicket(activeOrg.id, t.id, detail.ticket.version, { priority: e.target.value }), t.id)}>
+                    {PRIORITIES.map((p) => <option key={p} value={p}>priority: {p}</option>)}
+                  </select>
+                </div>
+                {(NEXT[detail.ticket.status] ?? []).includes('resolved') && (
+                  <input className="bc-input" placeholder="Resolution note (required to resolve)" value={resolution} onChange={(e) => setResolution(e.target.value)} disabled={busy} style={{ marginBottom: 8 }} />
+                )}
+
+                {/* Thread */}
+                <div style={{ display: 'grid', gap: 6, marginBottom: 8 }}>
+                  {detail.comments.length === 0 && <div className="bc-muted" style={{ fontSize: 13 }}>No comments yet.</div>}
+                  {detail.comments.map((c) => (
+                    <div key={c.id} style={{ padding: 8, borderRadius: 6, background: c.internal ? 'rgba(138,109,31,0.12)' : 'rgba(0,0,0,0.04)' }}>
+                      {c.internal && <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff', marginRight: 6 }}>internal</span>}
+                      <span style={{ whiteSpace: 'pre-wrap' }}>{c.body}</span>
+                      <div className="bc-muted" style={{ fontSize: 11, marginTop: 2 }}>{fmt(c.created_at)}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Reply */}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'start' }}>
+                  <textarea className="bc-input" placeholder="Add a comment" value={reply} onChange={(e) => setReply(e.target.value)} disabled={busy} rows={2} style={{ flex: 1 }} />
+                  <div style={{ display: 'grid', gap: 4 }}>
+                    <label className="bc-muted" style={{ fontSize: 12 }}>
+                      <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} disabled={busy} /> internal
+                    </label>
+                    <button className="bc-btn" disabled={busy || !reply.trim()} onClick={() => run(async () => {
+                      await addTicketComment(activeOrg.id, t.id, { body: reply.trim(), internal });
+                      setReply(''); setInternal(false);
+                    }, t.id)}>Send</button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

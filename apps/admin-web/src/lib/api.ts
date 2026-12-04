@@ -1598,3 +1598,73 @@ export async function deleteWebhook(orgId: string, id: string): Promise<void> {
 export async function dispatchWebhooks(orgId: string): Promise<DispatchResult> {
   return (await apiFetch<{ data: DispatchResult }>('/webhooks/dispatch', orgId, { method: 'POST' })).data;
 }
+
+// --- Support tickets -------------------------------------------------------
+export interface Ticket {
+  id: string;
+  project_id: string | null;
+  number: string;
+  subject: string;
+  body: string;
+  category: string;
+  priority: string;
+  status: string;
+  requester_id: string | null;
+  assignee_id: string | null;
+  resolution: string | null;
+  first_response_at: string | null;
+  resolved_by: string | null;
+  closed_by: string | null;
+  version: number;
+  created_at: string;
+}
+export interface TicketComment {
+  id: string;
+  ticket_id: string;
+  author_id: string | null;
+  body: string;
+  internal: boolean;
+  created_at: string;
+}
+
+export async function listTickets(orgId: string, filter?: { status?: string; assignee?: string }): Promise<Ticket[]> {
+  const q = new URLSearchParams();
+  if (filter?.status) q.set('status', filter.status);
+  if (filter?.assignee) q.set('assignee', filter.assignee);
+  const qs = q.toString();
+  return (await apiFetch<{ data: Ticket[] }>(`/support-tickets${qs ? `?${qs}` : ''}`, orgId)).data;
+}
+
+export async function getTicket(orgId: string, id: string): Promise<{ ticket: Ticket; comments: TicketComment[] }> {
+  return (await apiFetch<{ data: { ticket: Ticket; comments: TicketComment[] } }>(`/support-tickets/${id}`, orgId)).data;
+}
+
+export async function createTicket(
+  orgId: string,
+  input: { subject: string; body: string; category?: string; priority?: string; projectId?: string },
+): Promise<Ticket> {
+  return (await apiFetch<{ data: Ticket }>('/support-tickets', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function updateTicket(
+  orgId: string,
+  id: string,
+  version: number,
+  input: { subject?: string; category?: string; priority?: string; status?: string; assigneeId?: string; resolution?: string },
+): Promise<Ticket> {
+  return (
+    await apiFetch<{ data: Ticket }>(`/support-tickets/${id}`, orgId, {
+      method: 'PATCH',
+      headers: { 'if-match': String(version) },
+      body: JSON.stringify(input),
+    })
+  ).data;
+}
+
+export async function addTicketComment(
+  orgId: string,
+  id: string,
+  input: { body: string; internal?: boolean },
+): Promise<TicketComment> {
+  return (await apiFetch<{ data: TicketComment }>(`/support-tickets/${id}/comments`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}

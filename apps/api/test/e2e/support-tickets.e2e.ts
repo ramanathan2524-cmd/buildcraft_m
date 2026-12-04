@@ -1,0 +1,131 @@
+/**
+ * HTTP e2e for support tickets (phase 7). Against a real database through the
+ * restricted runtime role:
+ *   • ticket:read/create/comment gate the member surface, ticket:manage gates
+ *     triage (a worker can raise & comment but not drive the ticket);
+ *   • a ticket auto-numbers TKT-NNN and walks open → in_progress → resolved →
+ *     closed, resolving refused without a resolution note, illegal jumps 400;
+ *   • threaded comments: an agent's internal note is invisible to the requester
+ *     but visible to the agent, and an agent's public reply stamps first_response;
+ *   • If-Match guards triage; cross-tenant isolation holds.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHarness, type E2EHarness } from './harness';
+
+const HAS_DB = !!process.env.DATABASE_URL;
+const d = HAS_DB ? describe : describe.skip;
+
+const ACME = '11111111-1111-1111-1111-111111111111';
+const GLOBEX = '22222222-2222-2222-2222-222222222222';
+const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
+const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
+const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
+const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
+const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
+
+interface Ticket { id: string; number: string; status: string; version: number; first_response_at: string | null; assignee_id: string | null }
+interface Comment { id: string; internal: boolean; body: string }
+interface Detail { ticket: Ticket; comments: Comment[] }
+
+d('HTTP e2e — support tickets', () => {
+  let h: E2EHarness;
+  beforeAll(async () => { h = await createHarness(); });
+  afterAll(async () => { await h?.close(); });
+
+  const json = <T>(r: Response) => r.json().then((b) => (b as { data: T }).data);
+
+  it('gates the surface by permission', async () => {
+    // Client has no ticket permissions in this (internal) slice.
+    expect((await h.call('/support-tickets', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+    // A worker can raise, but cannot triage.
+    const raised = await h.call('/support-tickets', {
+      tok: await h.token(WORKER), org: ACME, method: 'POST', body: { subject: 'Scanner down', body: 'The site scanner will not boot.' },
+    });
+    expect([200, 201]).toContain(raised.status);
+    const t = (await json<Ticket>(raised));
+    const patch = await h.call(`/support-tickets/${t.id}`, {
+      tok: await h.token(WORKER), org: ACME, method: 'PATCH', headers: { 'if-match': String(t.version) }, body: { status: 'in_progress' },
+    });
+    expect(patch.status).toBe(403);
+  });
+
+  it('runs the lifecycle, enforces the state machine, and splits internal notes', async () => {
+    const owner = await h.token(OWNER);
+    const engineer = await h.token(ENGINEER);
+    const worker = await h.token(WORKER);
+
+    // Worker raises a ticket.
+    const t0 = await json<Ticket>(
+      await h.call('/support-tickets', { tok: worker, org: ACME, method: 'POST', body: { subject: 'VPN access', body: 'Cannot reach the drawing server.', priority: 'high' } }),
+    );
+    expect(t0.number).toMatch(/^TKT-\d{3}$/);
+    expect(t0.status).toBe('open');
+
+    // Illegal jump open → resolved is refused.
+    expect((await h.call(`/support-tickets/${t0.id}`, {
+      tok: engineer, org: ACME, method: 'PATCH', headers: { 'if-match': String(t0.version) }, body: { status: 'resolved', resolution: 'x' },
+    })).status).toBe(400);
+
+    // Agent triages: assign + move to in_progress.
+    const t1 = await json<Ticket>(await h.call(`/support-tickets/${t0.id}`, {
+      tok: engineer, org: ACME, method: 'PATCH', headers: { 'if-match': String(t0.version) }, body: { status: 'in_progress', assigneeId: ENGINEER },
+    }));
+    expect(t1.status).toBe('in_progress');
+    expect(t1.assignee_id).toBe(ENGINEER);
+
+    // Stale If-Match is refused.
+    expect((await h.call(`/support-tickets/${t0.id}`, {
+      tok: engineer, org: ACME, method: 'PATCH', headers: { 'if-match': String(t0.version) }, body: { priority: 'urgent' },
+    })).status).toBe(409);
+
+    // Agent posts an internal note + a public reply (the public reply stamps first_response).
+    expect([200, 201]).toContain((await h.call(`/support-tickets/${t0.id}/comments`, {
+      tok: engineer, org: ACME, method: 'POST', body: { body: 'Internal: suspect a stale cert.', internal: true },
+    })).status);
+    expect([200, 201]).toContain((await h.call(`/support-tickets/${t0.id}/comments`, {
+      tok: engineer, org: ACME, method: 'POST', body: { body: 'Looking into it — try again in 10 min.' },
+    })).status);
+
+    // A worker cannot post an internal note.
+    expect((await h.call(`/support-tickets/${t0.id}/comments`, {
+      tok: worker, org: ACME, method: 'POST', body: { body: 'sneaky', internal: true },
+    })).status).toBe(403);
+    // but can reply publicly.
+    expect([200, 201]).toContain((await h.call(`/support-tickets/${t0.id}/comments`, {
+      tok: worker, org: ACME, method: 'POST', body: { body: 'Still failing.' },
+    })).status);
+
+    // The requester (worker) sees only public comments; the agent sees the internal note too.
+    const workerView = await json<Detail>(await h.call(`/support-tickets/${t0.id}`, { tok: worker, org: ACME }));
+    expect(workerView.comments.some((c) => c.internal)).toBe(false);
+    expect(workerView.comments).toHaveLength(2); // two public replies
+    expect(workerView.ticket.first_response_at).not.toBeNull();
+
+    const agentView = await json<Detail>(await h.call(`/support-tickets/${t0.id}`, { tok: engineer, org: ACME }));
+    expect(agentView.comments.some((c) => c.internal)).toBe(true);
+    expect(agentView.comments).toHaveLength(3);
+
+    // Resolve requires a resolution note…
+    const cur = agentView.ticket;
+    expect((await h.call(`/support-tickets/${t0.id}`, {
+      tok: engineer, org: ACME, method: 'PATCH', headers: { 'if-match': String(cur.version) }, body: { status: 'resolved' },
+    })).status).toBe(400);
+    // …then succeeds, and closes.
+    const resolved = await json<Ticket>(await h.call(`/support-tickets/${t0.id}`, {
+      tok: engineer, org: ACME, method: 'PATCH', headers: { 'if-match': String(cur.version) }, body: { status: 'resolved', resolution: 'Renewed the server certificate.' },
+    }));
+    expect(resolved.status).toBe('resolved');
+    const closed = await json<Ticket>(await h.call(`/support-tickets/${t0.id}`, {
+      tok: owner, org: ACME, method: 'PATCH', headers: { 'if-match': String(resolved.version) }, body: { status: 'closed' },
+    }));
+    expect(closed.status).toBe('closed');
+  });
+
+  it('isolates tenants', async () => {
+    const t = await json<Ticket>(
+      await h.call('/support-tickets', { tok: await h.token(OWNER), org: ACME, method: 'POST', body: { subject: 'Acme only', body: 'secret' } }),
+    );
+    // Globex's owner cannot read an Acme ticket by id.
+    expect((await h.call(`/support-tickets/${t.id}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX })).status).toBe(404);
+  });
+});

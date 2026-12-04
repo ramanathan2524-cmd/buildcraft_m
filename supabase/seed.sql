@@ -126,6 +126,10 @@ insert into permissions (key, description) values
   ('meeting:manage','Record, edit, issue minutes & track action items'),
   ('webhook:manage','Register, edit & rotate outbound webhook endpoints'),
   ('webhook:deliver','Run the webhook dispatch cycle (fan-out + delivery) — service/scheduler caller'),
+  ('ticket:read','View support tickets'),
+  ('ticket:create','Raise a support ticket'),
+  ('ticket:comment','Comment on a support ticket'),
+  ('ticket:manage','Triage, assign, resolve & close support tickets; post internal notes'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -169,13 +173,15 @@ insert into role_permissions (role_id, permission_id)
                 'maintenance:read','maintenance:perform',
                 'handover:read','handover:manage',
                 'meeting:read','meeting:manage',
-                'portfolio:read');
+                'portfolio:read',
+                'ticket:read','ticket:create','ticket:comment','ticket:manage');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',
                 'safety:create','safety:read','issue:create','issue:read',
                 'approval:create','approval:read','chat:read','chat:send',
-                'drawing:read','rfi:create','rfi:read');
+                'drawing:read','rfi:create','rfi:read',
+                'ticket:read','ticket:create','ticket:comment');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
   where key in ('project:read','asset:read','handover:read','handover:accept',
