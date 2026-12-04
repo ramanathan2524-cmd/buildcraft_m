@@ -1,0 +1,78 @@
+import { Body, Controller, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { CurrentContext } from '../../common/decorators/current-user.decorator';
+import { RequirePermission } from '../../common/decorators/require-permission.decorator';
+import type { RequestContext } from '../../common/tenant/tenant-context';
+import { CreateProposalDto, DecideProposalDto, ReplaceItemsDto, UpdateProposalDto } from './dto/proposals.dto';
+import { ProposalsService } from './proposals.service';
+
+@Controller('proposals')
+export class ProposalsController {
+  constructor(private readonly proposals: ProposalsService) {}
+
+  @Get()
+  @RequirePermission('proposal:read')
+  async list(
+    @CurrentContext() ctx: RequestContext,
+    @Query('status') status?: string,
+    @Query('leadId') leadId?: string,
+  ) {
+    return { data: await this.proposals.list(ctx, { status, leadId }) };
+  }
+
+  @Post()
+  @RequirePermission('proposal:manage')
+  async create(@CurrentContext() ctx: RequestContext, @Body() dto: CreateProposalDto) {
+    return { data: await this.proposals.create(ctx, dto) };
+  }
+
+  @Get(':id')
+  @RequirePermission('proposal:read')
+  async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.proposals.get(ctx, id) };
+  }
+
+  @Patch(':id')
+  @RequirePermission('proposal:manage')
+  async update(
+    @CurrentContext() ctx: RequestContext,
+    @Param('id') id: string,
+    @Body() dto: UpdateProposalDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: await this.proposals.update(ctx, id, dto, Number(ifMatch)) };
+  }
+
+  @Put(':id/items')
+  @RequirePermission('proposal:manage')
+  async replaceItems(
+    @CurrentContext() ctx: RequestContext,
+    @Param('id') id: string,
+    @Body() dto: ReplaceItemsDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: await this.proposals.replaceItems(ctx, id, dto, Number(ifMatch)) };
+  }
+
+  @Post(':id/send')
+  @RequirePermission('proposal:manage')
+  async send(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Headers('if-match') ifMatch?: string) {
+    return { data: await this.proposals.send(ctx, id, Number(ifMatch)) };
+  }
+
+  @Post(':id/revise')
+  @RequirePermission('proposal:manage')
+  async revise(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Headers('if-match') ifMatch?: string) {
+    return { data: await this.proposals.revise(ctx, id, Number(ifMatch)) };
+  }
+
+  @Post(':id/decide')
+  @RequirePermission('proposal:manage')
+  async decide(
+    @CurrentContext() ctx: RequestContext,
+    @Param('id') id: string,
+    @Body() dto: DecideProposalDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: await this.proposals.decide(ctx, id, dto, Number(ifMatch)) };
+  }
+}

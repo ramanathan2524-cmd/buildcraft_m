@@ -132,6 +132,8 @@ insert into permissions (key, description) values
   ('ticket:manage','Triage, assign, resolve & close support tickets; post internal notes'),
   ('lead:read','View CRM leads & the sales pipeline'),
   ('lead:manage','Create, edit, progress, log activity on & convert CRM leads'),
+  ('proposal:read','View proposals / quotations'),
+  ('proposal:manage','Create, edit, send, revise & decide proposals'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -177,7 +179,8 @@ insert into role_permissions (role_id, permission_id)
                 'meeting:read','meeting:manage',
                 'portfolio:read',
                 'ticket:read','ticket:create','ticket:comment','ticket:manage',
-                'lead:read','lead:manage');
+                'lead:read','lead:manage',
+                'proposal:read','proposal:manage');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',

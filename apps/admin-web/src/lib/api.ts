@@ -1761,3 +1761,86 @@ export async function convertLead(
     })
   ).data;
 }
+
+// --- Proposals -------------------------------------------------------------
+export interface Proposal {
+  id: string;
+  number: string;
+  lead_id: string | null;
+  title: string;
+  client_name: string | null;
+  currency: string;
+  status: string;
+  tax_percent: string;
+  subtotal: string;
+  tax_amount: string;
+  total: string;
+  valid_until: string | null;
+  notes: string | null;
+  terms: string | null;
+  decision_note: string | null;
+  version: number;
+  created_at: string;
+}
+export interface ProposalItem {
+  id: string;
+  proposal_id: string;
+  description: string;
+  unit: string;
+  quantity: string;
+  rate: string;
+  amount: string;
+  sort_order: number;
+}
+export interface ProposalItemInput {
+  description: string;
+  unit?: string;
+  quantity: number;
+  rate: number;
+}
+
+export async function listProposals(orgId: string, filter?: { status?: string }): Promise<Proposal[]> {
+  const qs = filter?.status ? `?status=${encodeURIComponent(filter.status)}` : '';
+  return (await apiFetch<{ data: Proposal[] }>(`/proposals${qs}`, orgId)).data;
+}
+
+export async function getProposal(orgId: string, id: string): Promise<{ proposal: Proposal; items: ProposalItem[]; isExpired: boolean }> {
+  return (await apiFetch<{ data: { proposal: Proposal; items: ProposalItem[]; isExpired: boolean } }>(`/proposals/${id}`, orgId)).data;
+}
+
+export async function createProposal(
+  orgId: string,
+  input: { title: string; clientName?: string; taxPercent?: number; validUntil?: string },
+): Promise<Proposal> {
+  return (await apiFetch<{ data: Proposal }>('/proposals', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function replaceProposalItems(
+  orgId: string,
+  id: string,
+  version: number,
+  items: ProposalItemInput[],
+): Promise<{ proposal: Proposal; items: ProposalItem[] }> {
+  return (
+    await apiFetch<{ data: { proposal: Proposal; items: ProposalItem[] } }>(`/proposals/${id}/items`, orgId, {
+      method: 'PUT',
+      headers: { 'if-match': String(version) },
+      body: JSON.stringify({ items }),
+    })
+  ).data;
+}
+
+async function proposalAction(orgId: string, id: string, action: string, version: number, body?: object): Promise<Proposal> {
+  return (
+    await apiFetch<{ data: Proposal }>(`/proposals/${id}/${action}`, orgId, {
+      method: 'POST',
+      headers: { 'if-match': String(version) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  ).data;
+}
+
+export const sendProposal = (orgId: string, id: string, version: number) => proposalAction(orgId, id, 'send', version);
+export const reviseProposal = (orgId: string, id: string, version: number) => proposalAction(orgId, id, 'revise', version);
+export const decideProposal = (orgId: string, id: string, version: number, decision: string, note?: string) =>
+  proposalAction(orgId, id, 'decide', version, { decision, note });
