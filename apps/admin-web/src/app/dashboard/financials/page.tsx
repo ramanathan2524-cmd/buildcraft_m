@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
-import { getFinanceSummary, listProjects, type FinanceSummary, type Project } from '@/lib/api';
+import { getFinanceSummary, getGstPosition, listProjects, type FinanceSummary, type GstPosition, type Project } from '@/lib/api';
 
 const inr = (v: string | number) => `₹${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
@@ -31,6 +31,7 @@ export default function FinancialsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [sum, setSum] = useState<FinanceSummary | null>(null);
+  const [gst, setGst] = useState<GstPosition | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,7 +41,11 @@ export default function FinancialsPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setSum(await getFinanceSummary(activeOrg.id, projectId)); setError(null); }
+    try {
+      setSum(await getFinanceSummary(activeOrg.id, projectId));
+      setGst(await getGstPosition(activeOrg.id, projectId).catch(() => null));
+      setError(null);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); setSum(null); }
   }, [activeOrg, projectId]);
 
@@ -92,6 +97,16 @@ export default function FinancialsPage() {
             <Stat label="Payable outstanding" value={inr(sum.payable.outstanding)} />
             <Stat label="Net cash (in − out)" value={inr(sum.cash.net)} sub={`${inr(sum.cash.cashIn)} in · ${inr(sum.cash.cashOut)} out`} tone={cashNet >= 0 ? 'pos' : 'neg'} />
           </Group>
+
+          {gst && (
+            <Group title="GST / TDS position">
+              <Stat label="Output GST (on sales)" value={inr(gst.outputGst.total)} sub="certified RA bills" />
+              <Stat label="Input GST (credit)" value={inr(gst.inputGst.total)} sub="approved vendor invoices" />
+              <Stat label="Net GST payable" value={inr(gst.netGstPayable)} tone={Number(gst.netGstPayable) <= 0 ? 'pos' : undefined} />
+              <Stat label="TDS payable to govt" value={inr(gst.tds.payableToGovt)} sub="withheld from vendors" />
+              <Stat label="TDS credit receivable" value={inr(gst.tds.creditReceivable)} sub="withheld by clients" />
+            </Group>
+          )}
         </>
       )}
     </section>

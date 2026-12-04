@@ -1,0 +1,106 @@
+import { describe, it, expect } from 'vitest';
+import { ForbiddenException } from '@nestjs/common';
+import { AlertsService } from '../alerts.service';
+import { DbService } from '../../../db/db.service';
+import { NotificationsService } from '../../notifications/notifications.service';
+
+const CTX = { orgId: 'org1', userId: 'u1' };
+
+interface EmitCall { userId: string; type: string; payload: Record<string, unknown>; key: string }
+
+/** Fake DbService whose client answers each query by the table it reads. */
+function fakeDb(rowsFor: (sql: string, params: unknown[]) => Record<string, unknown>[]) {
+  const client = { query: async (sql: string, params: unknown[] = []) => ({ rows: rowsFor(sql, params) }) };
+  return { withTenant: async <T>(_c: unknown, fn: (c: typeof client) => Promise<T>) => fn(client) } as unknown as DbService;
+}
+
+/** Fake NotificationsService recording emitDeduped calls; `alreadySeen` keys return false. */
+function fakeNotifs(alreadySeen: Set<string> = new Set()) {
+  const calls: EmitCall[] = [];
+  const svc = {
+    emitDeduped: async (_client: unknown, userId: string, type: string, payload: Record<string, unknown>, key: string) => {
+      calls.push({ userId, type, payload, key });
+      return !alreadySeen.has(`${userId}|${key}`);
+    },
+  } as unknown as NotificationsService;
+  return { svc, calls };
+}
+
+function rowsFor(spec: {
+  asset?: string[];
+  ppm?: string[];
+  warranty?: Record<string, unknown>[];
+  dlp?: Record<string, unknown>[];
+  wo?: Record<string, unknown>[];
+  sched?: Record<string, unknown>[];
+}) {
+  return (sql: string, params: unknown[]): Record<string, unknown>[] => {
+    if (sql.includes('from memberships')) {
+      const key = params[0];
+      const ids = key === 'asset:manage' ? spec.asset ?? [] : key === 'maintenance:plan' ? spec.ppm ?? [] : [];
+      return ids.map((user_id) => ({ user_id }));
+    }
+    if (sql.includes('warranty_end between')) return spec.warranty ?? [];
+    if (sql.includes('defect_liability_until between')) return spec.dlp ?? [];
+    if (sql.includes('from maintenance_work_orders')) return spec.wo ?? [];
+    if (sql.includes('from maintenance_schedules')) return spec.sched ?? [];
+    return [];
+  };
+}
+
+describe('AlertsService.run', () => {
+  it('fans warranty alerts to asset managers and overdue-PPM alerts to planners', async () => {
+    const { svc, calls } = fakeNotifs();
+    const db = fakeDb(rowsFor({
+      asset: ['A1', 'A2'],
+      ppm: ['P1'],
+      warranty: [{ id: 'W1', tag: 'ASSET-001', project_id: 'PR1', warranty_end: '2027-01-01', days_left: 20 }],
+      wo: [{ id: 'O1', code: 'WO-001', due_date: '2026-11-01', project_id: 'PR1' }],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0 });
+    expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
+
+    const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');
+    expect(warranty.map((c) => c.userId).sort()).toEqual(['A1', 'A2']);
+    expect(warranty[0].key).toMatch(/^warranty:W1:\d{4}-\d{2}-\d{2}$/);
+    expect(warranty[0].payload.daysLeft).toBe(20);
+
+    const wo = calls.filter((c) => c.type === 'maintenance.workorder_overdue');
+    expect(wo).toHaveLength(1);
+    expect(wo[0].userId).toBe('P1');
+    expect(wo[0].key).toMatch(/^wo_overdue:O1:/);
+  });
+
+  it('does not count a notification that already existed (idempotent re-run)', async () => {
+    const seen = new Set(['A1|warranty:W1:' + new Date().toISOString().slice(0, 10)]);
+    const { svc } = fakeNotifs(seen);
+    const db = fakeDb(rowsFor({
+      asset: ['A1', 'A2'],
+      warranty: [{ id: 'W1', tag: 'ASSET-001', project_id: 'PR1', warranty_end: '2027-01-01', days_left: 5 }],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+    expect(out.subjects.warrantyExpiring).toBe(1);
+    expect(out.notificationsCreated).toBe(1); // A1 was a duplicate, only A2 created
+  });
+
+  it('creates nothing when there are no recipients', async () => {
+    const { svc, calls } = fakeNotifs();
+    const db = fakeDb(rowsFor({
+      asset: [],
+      warranty: [{ id: 'W1', tag: 'ASSET-001', project_id: 'PR1', warranty_end: '2027-01-01', days_left: 5 }],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+    expect(calls).toHaveLength(0);
+    expect(out.notificationsCreated).toBe(0);
+    expect(out.subjects.warrantyExpiring).toBe(1); // subject found, but no one to tell
+  });
+
+  it('refuses when there is no active organization', async () => {
+    const { svc } = fakeNotifs();
+    await expect(new AlertsService(fakeDb(() => []), svc).run({ orgId: null, userId: 'u1' }))
+      .rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

@@ -28,6 +28,13 @@ export class BillingController {
     return { data: await this.billing.createInvoice(ctx, dto) };
   }
 
+  @Get('tax-summary')
+  @RequirePermission('invoice:read')
+  async taxSummary(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.billing.taxSummary(ctx, projectId) };
+  }
+
   @Get('invoices/:id')
   @RequirePermission('invoice:read')
   async getInvoice(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

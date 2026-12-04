@@ -41,6 +41,27 @@ export class NotificationsService {
   }
 
   /**
+   * Idempotent emit for recurring sweeps: a notification carrying a dedupe_key is
+   * inserted at most once per (org, user, key). Returns true if a row was created,
+   * false if an identical one already existed. Uses the caller's open transaction.
+   */
+  async emitDeduped(
+    client: PoolClient,
+    userId: string,
+    type: string,
+    payload: Record<string, unknown>,
+    dedupeKey: string,
+  ): Promise<boolean> {
+    const res = await client.query(
+      `insert into notifications (org_id, user_id, type, payload, dedupe_key)
+         values (current_org_id(), $1, $2, $3, $4)
+       on conflict (org_id, user_id, dedupe_key) where dedupe_key is not null do nothing`,
+      [userId, type, JSON.stringify(payload), dedupeKey],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  /**
    * Notify whoever can act on an approval step (a specific user, or every active
    * member holding a role), excluding one user (e.g. the actor/requester).
    */

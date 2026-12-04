@@ -31,6 +31,10 @@ export default function RaBillsPage() {
   const [desc, setDesc] = useState('');
   const [gross, setGross] = useState('');
   const [retPct, setRetPct] = useState('5');
+  const [gstRate, setGstRate] = useState('18');
+  const [gstTreatment, setGstTreatment] = useState<'none' | 'intra' | 'inter'>('intra');
+  const [tdsSection, setTdsSection] = useState('');
+  const [tdsRate, setTdsRate] = useState('0');
 
   useEffect(() => {
     if (!activeOrg) return;
@@ -60,8 +64,11 @@ export default function RaBillsPage() {
     e.preventDefault();
     if (!activeOrg || !contractId || !desc.trim() || !(Number(gross) >= 0)) return;
     try {
-      await createRaBill(activeOrg.id, contractId, { description: desc.trim(), grossAmount: Number(gross), retentionPct: Number(retPct) || 0 });
-      setDesc(''); setGross('');
+      await createRaBill(activeOrg.id, contractId, {
+        description: desc.trim(), grossAmount: Number(gross), retentionPct: Number(retPct) || 0,
+        gstRate: Number(gstRate) || 0, gstTreatment, tdsSection: tdsSection.trim() || undefined, tdsRate: Number(tdsRate) || 0,
+      });
+      setDesc(''); setGross(''); setGstRate('18'); setGstTreatment('intra'); setTdsSection(''); setTdsRate('0');
       await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed (needs rabill:create; contract must be active)'); }
   }
@@ -99,7 +106,17 @@ export default function RaBillsPage() {
         </div>
         <div style={{ flex: 1, minWidth: 160 }}><label className="bc-label" htmlFor="rd">Description</label><input id="rd" className="bc-input" value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
         <div><label className="bc-label" htmlFor="rg">Gross ₹</label><input id="rg" className="bc-input" style={{ width: 120 }} value={gross} onChange={(e) => setGross(e.target.value)} inputMode="decimal" /></div>
-        <div><label className="bc-label" htmlFor="rr">Retention %</label><input id="rr" className="bc-input" style={{ width: 90 }} value={retPct} onChange={(e) => setRetPct(e.target.value)} inputMode="decimal" /></div>
+        <div><label className="bc-label" htmlFor="rr">Retention %</label><input id="rr" className="bc-input" style={{ width: 80 }} value={retPct} onChange={(e) => setRetPct(e.target.value)} inputMode="decimal" /></div>
+        <div><label className="bc-label" htmlFor="rgst">GST %</label><input id="rgst" className="bc-input" style={{ width: 66 }} value={gstRate} onChange={(e) => setGstRate(e.target.value)} inputMode="decimal" disabled={gstTreatment === 'none'} /></div>
+        <div><label className="bc-label" htmlFor="rgt">GST type</label>
+          <select id="rgt" className="bc-input" value={gstTreatment} onChange={(e) => setGstTreatment(e.target.value as 'none' | 'intra' | 'inter')}>
+            <option value="intra">Intra</option>
+            <option value="inter">Inter</option>
+            <option value="none">None</option>
+          </select>
+        </div>
+        <div><label className="bc-label" htmlFor="rts">TDS sec.</label><input id="rts" className="bc-input" style={{ width: 76 }} value={tdsSection} onChange={(e) => setTdsSection(e.target.value)} placeholder="194C" /></div>
+        <div><label className="bc-label" htmlFor="rtr">TDS %</label><input id="rtr" className="bc-input" style={{ width: 66 }} value={tdsRate} onChange={(e) => setTdsRate(e.target.value)} inputMode="decimal" /></div>
         <button className="bc-btn" disabled={!contractId || !desc.trim() || !(Number(gross) >= 0)}>Prepare bill</button>
       </form>
 
@@ -129,10 +146,23 @@ export default function RaBillsPage() {
             <div className="bc-card"><p className="bc-muted" style={{ margin: 0 }}>Pick a bill to see its retention split and the contract valuation it bills against.</p></div>
           ) : (
             <>
-              <div className="bc-card" style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between' }}>
-                <div>Gross <strong>{inr(selected.bill.gross_amount)}</strong></div>
-                <div>Retention ({Number(selected.bill.retention_pct)}%) <strong>{inr(selected.bill.retention_amount)}</strong></div>
-                <div>Net <strong>{inr(selected.bill.net_amount)}</strong></div>
+              <div className="bc-card" style={{ marginBottom: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div>Gross <strong>{inr(selected.bill.gross_amount)}</strong></div>
+                  {Number(selected.bill.gst_amount) > 0 && <div>+ GST <strong>{inr(selected.bill.gst_amount)}</strong></div>}
+                  <div title="Gross work value + output GST charged to the client">Tax invoice <strong>{inr(selected.taxInvoiceValue)}</strong></div>
+                  <div>− Retention ({Number(selected.bill.retention_pct)}%) <strong>{inr(selected.bill.retention_amount)}</strong></div>
+                  {Number(selected.bill.tds_amount) > 0 && <div title="TDS withheld by the client">− TDS <strong>{inr(selected.bill.tds_amount)}</strong></div>}
+                  <div>Net receivable <strong>{inr(selected.bill.net_receivable)}</strong></div>
+                </div>
+                {selected.bill.gst_treatment !== 'none' && (
+                  <div className="bc-muted" style={{ fontSize: 13, marginTop: 8 }}>
+                    {selected.bill.gst_treatment === 'intra'
+                      ? <>CGST {inr(selected.bill.cgst)} + SGST {inr(selected.bill.sgst)} @ {Number(selected.bill.gst_rate)}%</>
+                      : <>IGST {inr(selected.bill.igst)} @ {Number(selected.bill.gst_rate)}%</>}
+                    {Number(selected.bill.tds_amount) > 0 && <> · TDS {selected.bill.tds_section ?? ''} @{Number(selected.bill.tds_rate)}%</>}
+                  </div>
+                )}
               </div>
               <div className="bc-card" style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <div>Revised contract <strong>{inr(selected.contractRevisedValue)}</strong></div>

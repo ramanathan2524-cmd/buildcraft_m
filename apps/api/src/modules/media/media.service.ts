@@ -242,14 +242,14 @@ export class MediaService {
     const orgId = this.requireOrg(ctx);
     const row = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client
-        .query(`select bucket, storage_path, status from media_assets where id = $1`, [id])
-        .then((r) => r.rows[0] as { bucket: string; storage_path: string; status: string } | undefined),
+        .query(`select bucket, storage_path, status, content_type, filename from media_assets where id = $1`, [id])
+        .then((r) => r.rows[0] as { bucket: string; storage_path: string; status: string; content_type: string; filename: string | null } | undefined),
     );
     if (!row) throw new NotFoundException('Media asset not found');
     if (row.status !== 'verified') {
       throw new ConflictException('Asset is not available (pending verification/scan)');
     }
     const signed = await this.storage.createSignedDownloadUrl(row.bucket, row.storage_path, DOWNLOAD_TTL);
-    return { url: signed.url, expiresAt: signed.expiresAt };
+    return { url: signed.url, expiresAt: signed.expiresAt, contentType: row.content_type, filename: row.filename };
   }
 }

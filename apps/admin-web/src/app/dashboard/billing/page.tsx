@@ -6,14 +6,21 @@ import {
   createInvoice,
   createPayment,
   getInvoice,
+  getReconciliation,
+  getTaxSummary,
   invoiceAction,
   listInvoices,
   listProjects,
+  listPurchaseOrders,
   listVendors,
   paymentAction,
+  reconcileInvoice,
   type Invoice,
   type InvoiceDetail,
   type Project,
+  type PurchaseOrder,
+  type ReconciliationView,
+  type TaxSummary,
   type Vendor,
 } from '@/lib/api';
 
@@ -27,13 +34,20 @@ export default function BillingPage() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [selected, setSelected] = useState<InvoiceDetail | null>(null);
+  const [recon, setRecon] = useState<ReconciliationView | null>(null);
+  const [taxSummary, setTaxSummary] = useState<TaxSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // new invoice
+  const [pos, setPos] = useState<PurchaseOrder[]>([]);
+  const [poId, setPoId] = useState('');
   const [vendorId, setVendorId] = useState('');
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
-  const [tax, setTax] = useState('0');
+  const [gstRate, setGstRate] = useState('18');
+  const [gstTreatment, setGstTreatment] = useState<'none' | 'intra' | 'inter'>('intra');
+  const [tdsSection, setTdsSection] = useState('');
+  const [tdsRate, setTdsRate] = useState('0');
   // new payment
   const [payAmt, setPayAmt] = useState('');
   const [payMethod, setPayMethod] = useState('bank');
@@ -46,24 +60,47 @@ export default function BillingPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setInvoices(await listInvoices(activeOrg.id, projectId)); }
+    try {
+      setInvoices(await listInvoices(activeOrg.id, projectId));
+      setTaxSummary(await getTaxSummary(activeOrg.id, projectId).catch(() => null));
+      setPos(await listPurchaseOrders(activeOrg.id, projectId).catch(() => []));
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
-  useEffect(() => { void load(); setSelected(null); }, [load]);
+  useEffect(() => { void load(); setSelected(null); setRecon(null); }, [load]);
 
   async function openInvoice(id: string) {
     if (!activeOrg) return;
-    try { setSelected(await getInvoice(activeOrg.id, id)); }
+    try {
+      const detail = await getInvoice(activeOrg.id, id);
+      setSelected(detail);
+      // The three-way match only applies to invoices that cite a purchase order.
+      setRecon(detail.invoice.po_id ? await getReconciliation(activeOrg.id, id).catch(() => null) : null);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to open invoice'); }
+  }
+
+  async function doReconcile(decision: 'accepted' | 'disputed') {
+    if (!activeOrg || !selected) return;
+    let note: string | undefined;
+    if (decision === 'disputed') { const r = window.prompt('Reason for the dispute?'); if (!r) return; note = r; }
+    try {
+      await reconcileInvoice(activeOrg.id, selected.invoice.id, { decision, note });
+      await openInvoice(selected.invoice.id);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed (needs invoice:reconcile; the invoice creator cannot reconcile)'); }
   }
 
   async function addInvoice(e: React.FormEvent) {
     e.preventDefault();
     if (!activeOrg || !projectId || !vendorId || !desc.trim() || !(Number(amount) >= 0)) return;
     try {
-      await createInvoice(activeOrg.id, { projectId, vendorId, description: desc.trim(), amount: Number(amount), taxAmount: Number(tax) || 0 });
-      setDesc(''); setAmount(''); setTax('0');
+      await createInvoice(activeOrg.id, {
+        projectId, vendorId, poId: poId || undefined, description: desc.trim(), amount: Number(amount),
+        gstRate: Number(gstRate) || 0, gstTreatment,
+        tdsSection: tdsSection.trim() || undefined, tdsRate: Number(tdsRate) || 0,
+      });
+      setDesc(''); setAmount(''); setGstRate('18'); setGstTreatment('intra'); setTdsSection(''); setTdsRate('0'); setPoId('');
       await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed (needs invoice:create + project membership)'); }
   }
@@ -110,6 +147,25 @@ export default function BillingPage() {
         </select>
       </div>
 
+      {taxSummary && (Number(taxSummary.gstInput.total) > 0 || Number(taxSummary.tdsTotal) > 0) && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <h2 style={{ fontSize: 15, marginTop: 0 }}>GST / TDS summary <span className="bc-muted" style={{ fontWeight: 400, fontSize: 13 }}>(approved invoices)</span></h2>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div>Taxable <strong>{inr(taxSummary.taxable)}</strong></div>
+            <div title="Input GST available as credit">GST input <strong>{inr(taxSummary.gstInput.total)}</strong>
+              <span className="bc-muted" style={{ fontSize: 12 }}> (C {inr(taxSummary.gstInput.cgst)} · S {inr(taxSummary.gstInput.sgst)} · I {inr(taxSummary.gstInput.igst)})</span></div>
+            <div title="TDS withheld, payable to the government">TDS withheld <strong>{inr(taxSummary.tdsTotal)}</strong></div>
+            <div>Gross <strong>{inr(taxSummary.gross)}</strong></div>
+            <div>Net payable <strong>{inr(taxSummary.netPayable)}</strong></div>
+          </div>
+          {taxSummary.tdsBySection.length > 0 && (
+            <div className="bc-muted" style={{ fontSize: 13, marginTop: 8 }}>
+              TDS by section: {taxSummary.tdsBySection.map((s) => `${s.section} ${inr(s.amount)}`).join(' · ')}
+            </div>
+          )}
+        </div>
+      )}
+
       <form onSubmit={addInvoice} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div><label className="bc-label" htmlFor="bv">Vendor</label>
           <select id="bv" className="bc-input" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
@@ -117,9 +173,24 @@ export default function BillingPage() {
             {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
         </div>
+        <div><label className="bc-label" htmlFor="bpo">PO (for 3-way match)</label>
+          <select id="bpo" className="bc-input" value={poId} onChange={(e) => setPoId(e.target.value)}>
+            <option value="">— none —</option>
+            {pos.map((p) => <option key={p.id} value={p.id}>{p.number}</option>)}
+          </select>
+        </div>
         <div style={{ flex: 1, minWidth: 180 }}><label className="bc-label" htmlFor="bd">Description</label><input id="bd" className="bc-input" value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
-        <div><label className="bc-label" htmlFor="ba">Amount ₹</label><input id="ba" className="bc-input" style={{ width: 110 }} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" /></div>
-        <div><label className="bc-label" htmlFor="bt">Tax ₹</label><input id="bt" className="bc-input" style={{ width: 90 }} value={tax} onChange={(e) => setTax(e.target.value)} inputMode="decimal" /></div>
+        <div><label className="bc-label" htmlFor="ba">Taxable ₹</label><input id="ba" className="bc-input" style={{ width: 110 }} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" /></div>
+        <div><label className="bc-label" htmlFor="bg">GST %</label><input id="bg" className="bc-input" style={{ width: 70 }} value={gstRate} onChange={(e) => setGstRate(e.target.value)} inputMode="decimal" disabled={gstTreatment === 'none'} /></div>
+        <div><label className="bc-label" htmlFor="bgt">GST type</label>
+          <select id="bgt" className="bc-input" value={gstTreatment} onChange={(e) => setGstTreatment(e.target.value as 'none' | 'intra' | 'inter')}>
+            <option value="intra">Intra (CGST+SGST)</option>
+            <option value="inter">Inter (IGST)</option>
+            <option value="none">No GST</option>
+          </select>
+        </div>
+        <div><label className="bc-label" htmlFor="bts">TDS sec.</label><input id="bts" className="bc-input" style={{ width: 80 }} value={tdsSection} onChange={(e) => setTdsSection(e.target.value)} placeholder="194C" /></div>
+        <div><label className="bc-label" htmlFor="btr">TDS %</label><input id="btr" className="bc-input" style={{ width: 70 }} value={tdsRate} onChange={(e) => setTdsRate(e.target.value)} inputMode="decimal" /></div>
         <button className="bc-btn" disabled={!vendorId || !desc.trim() || !(Number(amount) >= 0)}>Raise invoice</button>
       </form>
 
@@ -149,11 +220,59 @@ export default function BillingPage() {
             <div className="bc-card"><p className="bc-muted" style={{ margin: 0 }}>Pick an invoice to view and record payments.</p></div>
           ) : (
             <>
-              <div className="bc-card" style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between' }}>
-                <div>Total <strong>{inr(total(selected.invoice))}</strong></div>
-                <div>Paid <strong>{inr(selected.paid)}</strong></div>
-                <div>Outstanding <strong>{inr(selected.outstanding)}</strong></div>
+              <div className="bc-card" style={{ marginBottom: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div>Gross <strong>{inr(selected.gross)}</strong></div>
+                  <div title="Tax deducted at source — withheld from the vendor">TDS <strong>−{inr(selected.tds)}</strong></div>
+                  <div>Net payable <strong>{inr(selected.netPayable)}</strong></div>
+                  <div>Paid <strong>{inr(selected.paid)}</strong></div>
+                  <div>Outstanding <strong>{inr(selected.outstanding)}</strong></div>
+                </div>
+                <div className="bc-muted" style={{ fontSize: 13, marginTop: 8 }}>
+                  Taxable {inr(selected.invoice.amount)}
+                  {selected.invoice.gst_treatment === 'intra' && <> · CGST {inr(selected.invoice.cgst)} + SGST {inr(selected.invoice.sgst)}</>}
+                  {selected.invoice.gst_treatment === 'inter' && <> · IGST {inr(selected.invoice.igst)}</>}
+                  {selected.invoice.gst_treatment === 'none' && Number(selected.invoice.tax_amount) > 0 && <> · Tax {inr(selected.invoice.tax_amount)}</>}
+                  {Number(selected.invoice.tds_amount) > 0 && <> · TDS {selected.invoice.tds_section ?? ''} @{selected.invoice.tds_rate}% = {inr(selected.invoice.tds_amount)}</>}
+                </div>
               </div>
+
+              {recon && (() => {
+                const c = recon.computed;
+                const label: Record<string, string> = {
+                  matched: 'Matched', over_ordered: 'Over-billed vs PO',
+                  over_received: 'Billed beyond goods received', under_billed: 'Goods received, not yet billed',
+                };
+                const tone: Record<string, string> = { matched: '#16794b', over_ordered: '#b42318', over_received: '#b54708', under_billed: '#475467' };
+                return (
+                  <div className="bc-card" style={{ marginBottom: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <h3 style={{ fontSize: 14, margin: 0 }}>Reconciliation (3-way match) <span className="bc-muted" style={{ fontWeight: 400 }}>· PO {c.po_number}</span></h3>
+                      <span className="bc-chip" style={{ color: tone[c.result], borderColor: tone[c.result] }}>{label[c.result] ?? c.result}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                      <div title="Σ qty × unit price on the PO">Ordered <strong>{inr(c.ordered_amount)}</strong></div>
+                      <div title="Σ received qty × unit price">Received <strong>{inr(c.received_amount)}</strong></div>
+                      <div title="This invoice + other committed invoices on the PO">Invoiced <strong>{inr(c.invoiced_amount)}</strong></div>
+                    </div>
+                    <div className="bc-muted" style={{ fontSize: 13, marginTop: 6 }}>
+                      This invoice {inr(c.this_invoice_amount)}
+                      {Number(c.other_invoiced_amount) > 0 && <> · others {inr(c.other_invoiced_amount)}</>}
+                      {' · '}vs received {Number(c.received_variance) >= 0 ? '+' : ''}{inr(c.received_variance)}
+                      {' · '}vs ordered {Number(c.ordered_variance) >= 0 ? '+' : ''}{inr(c.ordered_variance)}
+                      {!c.vendor_matches && <> · <span style={{ color: '#b42318' }}>vendor differs from PO</span></>}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
+                      {recon.reconciliation
+                        ? <span className="bc-chip">Decision: {recon.reconciliation.decision}{recon.reconciliation.note ? ` — ${recon.reconciliation.note}` : ''}</span>
+                        : <span className="bc-muted" style={{ fontSize: 13 }}>Not yet reconciled</span>}
+                      <span style={{ flex: 1 }} />
+                      <button className="bc-btn" onClick={() => doReconcile('accepted')}>Accept</button>
+                      <button className="bc-btn" onClick={() => doReconcile('disputed')}>Dispute</button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {selected.invoice.status === 'approved' && Number(selected.outstanding) > 0 && (
                 <form onSubmit={addPayment} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 12 }}>

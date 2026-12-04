@@ -10,6 +10,24 @@ import '../features/home/home_screen.dart';
 import '../features/attendance/attendance_screen.dart';
 import '../features/tasks/tasks_screen.dart';
 import '../features/safety/safety_screen.dart';
+import '../features/transmittals/transmittals_screen.dart';
+import '../features/transmittals/transmittal_detail_screen.dart';
+import '../features/issues/issues_screen.dart';
+import '../features/rfis/rfis_screen.dart';
+import '../features/drawings/drawings_screen.dart';
+import '../features/drawings/drawing_detail_screen.dart';
+import '../features/submittals/submittals_screen.dart';
+import '../features/submittals/submittal_detail_screen.dart';
+import '../features/ncrs/ncrs_screen.dart';
+import '../features/inspections/inspections_screen.dart';
+import '../features/inspections/inspection_detail_screen.dart';
+import '../features/daily_reports/daily_reports_screen.dart';
+import '../features/daily_reports/daily_report_detail_screen.dart';
+import '../features/equipment/equipment_screen.dart';
+import '../features/equipment/equipment_detail_screen.dart';
+import '../features/rfqs/rfqs_screen.dart';
+import '../features/rfqs/rfq_detail_screen.dart';
+import '../features/sync/sync_screen.dart';
 import '../features/org/org_providers.dart';
 
 /// Re-runs GoRouter redirects whenever the auth state changes.
@@ -52,6 +70,45 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/attendance', builder: (_, __) => const AttendanceScreen()),
       GoRoute(path: '/tasks', builder: (_, __) => const TasksScreen()),
       GoRoute(path: '/safety', builder: (_, __) => const SafetyScreen()),
+      GoRoute(path: '/transmittals', builder: (_, __) => const TransmittalsScreen()),
+      GoRoute(
+        path: '/transmittals/:id',
+        builder: (_, state) => TransmittalDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/issues', builder: (_, __) => const IssuesScreen()),
+      GoRoute(path: '/rfis', builder: (_, __) => const RfisScreen()),
+      GoRoute(path: '/drawings', builder: (_, __) => const DrawingsScreen()),
+      GoRoute(
+        path: '/drawings/:id',
+        builder: (_, state) => DrawingDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/submittals', builder: (_, __) => const SubmittalsScreen()),
+      GoRoute(
+        path: '/submittals/:id',
+        builder: (_, state) => SubmittalDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/ncrs', builder: (_, __) => const NcrsScreen()),
+      GoRoute(path: '/inspections', builder: (_, __) => const InspectionsScreen()),
+      GoRoute(
+        path: '/inspections/:id',
+        builder: (_, state) => InspectionDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/daily-reports', builder: (_, __) => const DailyReportsScreen()),
+      GoRoute(
+        path: '/daily-reports/:id',
+        builder: (_, state) => DailyReportDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/equipment', builder: (_, __) => const EquipmentScreen()),
+      GoRoute(
+        path: '/equipment/:id',
+        builder: (_, state) => EquipmentDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/rfqs', builder: (_, __) => const RfqsScreen()),
+      GoRoute(
+        path: '/rfqs/:id',
+        builder: (_, state) => RfqDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/sync', builder: (_, __) => const SyncScreen()),
     ],
   );
 });

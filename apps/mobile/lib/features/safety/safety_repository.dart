@@ -1,9 +1,33 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
+import '../../core/offline/offline_queue.dart';
 
 class SafetyRepository {
   SafetyRepository(this._ref);
   final Ref _ref;
+
+  /// Offline-safe report: accept the incident into the durable outbox and return
+  /// immediately. The queue replays it (with an idempotency key) when there is a
+  /// connection, so a report made with no signal is never lost and never doubled.
+  Future<String> reportQueued({
+    required String projectId,
+    required String title,
+    String type = 'incident',
+    String? description,
+  }) {
+    return _ref.read(offlineQueueProvider.notifier).enqueue(
+          method: 'POST',
+          path: '/safety/incidents',
+          resourceType: 'safety',
+          label: title,
+          body: {
+            'projectId': projectId,
+            'type': type,
+            'title': title,
+            if (description != null) 'description': description,
+          },
+        );
+  }
 
   Future<Map<String, dynamic>> report({
     required String projectId,

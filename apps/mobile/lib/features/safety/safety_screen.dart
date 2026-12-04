@@ -31,9 +31,9 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
       _message = null;
     });
     try {
-      await ref.read(safetyRepositoryProvider).report(projectId: _projectId!, title: _title.text.trim(), type: _type);
+      await ref.read(safetyRepositoryProvider).reportQueued(projectId: _projectId!, title: _title.text.trim(), type: _type);
       setState(() {
-        _message = 'Reported. Thank you.';
+        _message = 'Reported. It will sync when you have a connection.';
         _title.clear();
       });
     } catch (e) {

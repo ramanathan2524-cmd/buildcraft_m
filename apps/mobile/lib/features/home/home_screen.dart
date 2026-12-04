@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../auth/auth_providers.dart';
 import '../org/org_providers.dart';
+import '../../core/offline/offline_queue.dart';
 import '../../core/theme.dart';
 
 /// Role-adaptive home. Workers get a simplified three-action layout (Attendance,
@@ -16,16 +17,31 @@ class HomeScreen extends ConsumerWidget {
     final role = ref.watch(activeRoleProvider) ?? 'member';
     final isWorker = role == 'Worker';
 
-    const actions = <_Action>[
-      _Action('Attendance', Icons.how_to_reg, '/attendance'),
-      _Action('My Tasks', Icons.checklist, '/tasks'),
-      _Action('Report Safety', Icons.health_and_safety, '/safety'),
+    final actions = <_Action>[
+      const _Action('Attendance', Icons.how_to_reg, '/attendance'),
+      const _Action('My Tasks', Icons.checklist, '/tasks'),
+      const _Action('Report Safety', Icons.health_and_safety, '/safety'),
+      const _Action('Issues', Icons.report_problem, '/issues'),
+      // Engineering / document-control actions are for site engineers / managers,
+      // not workers.
+      if (!isWorker) ...const [
+        _Action('Inspections', Icons.fact_check, '/inspections'),
+        _Action('Daily reports', Icons.article, '/daily-reports'),
+        _Action('RFIs', Icons.help_outline, '/rfis'),
+        _Action('Drawings', Icons.architecture, '/drawings'),
+        _Action('Submittals', Icons.upload_file, '/submittals'),
+        _Action('NCRs', Icons.rule, '/ncrs'),
+        _Action('Transmittals', Icons.outgoing_mail, '/transmittals'),
+        _Action('Equipment', Icons.precision_manufacturing, '/equipment'),
+        _Action('RFQs', Icons.request_quote, '/rfqs'),
+      ],
     ];
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('BuildCraft'),
         actions: [
+          _SyncAction(pending: ref.watch(offlineQueueProvider).pendingCount),
           IconButton(
             tooltip: 'Sign out',
             onPressed: () => ref.read(authControllerProvider).signOut(),
@@ -63,6 +79,42 @@ class _Action {
   final String label;
   final IconData icon;
   final String route;
+}
+
+/// App-bar action that opens the offline outbox, badged with the pending count.
+class _SyncAction extends StatelessWidget {
+  const _SyncAction({required this.pending});
+  final int pending;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = IconButton(
+      tooltip: pending > 0 ? '$pending waiting to sync' : 'Sync',
+      onPressed: () => context.push('/sync'),
+      icon: Icon(pending > 0 ? Icons.cloud_upload : Icons.cloud_done),
+    );
+    if (pending == 0) return button;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        button,
+        Positioned(
+          right: 6,
+          top: 8,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(color: BrandColors.accent, borderRadius: BorderRadius.circular(10)),
+            constraints: const BoxConstraints(minWidth: 16),
+            child: Text(
+              pending > 99 ? '99+' : '$pending',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: BrandColors.textPrimary, fontSize: 10, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _ActionCard extends StatelessWidget {

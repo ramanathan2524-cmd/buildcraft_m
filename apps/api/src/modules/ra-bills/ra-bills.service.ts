@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import { computeTax } from '../../common/finance/tax';
 import { CreateRaBillDto, DecideDto, UpdateRaBillDto } from './dto/ra-bills.dto';
 
 export interface RaBill {
@@ -20,6 +21,16 @@ export interface RaBill {
   retention_pct: string;
   retention_amount: string;
   net_amount: string;
+  gst_rate: string;
+  gst_treatment: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  gst_amount: string;
+  tds_section: string | null;
+  tds_rate: string;
+  tds_amount: string;
+  net_receivable: string;
   status: string;
   created_by: string | null;
   certified_by: string | null;
@@ -28,7 +39,9 @@ export interface RaBill {
 }
 
 const COLS = `id, project_id, contract_id, number, description, period_label,
-  gross_amount, retention_pct, retention_amount, net_amount, status,
+  gross_amount, retention_pct, retention_amount, net_amount,
+  gst_rate, gst_treatment, cgst, sgst, igst, gst_amount,
+  tds_section, tds_rate, tds_amount, net_receivable, status,
   created_by, certified_by, version, created_at`;
 
 interface Ctx {
@@ -85,11 +98,20 @@ export class RaBillsService {
     return Number(c.original_value) + adj;
   }
 
+  /** Derive the full stored money breakdown (retention, GST split, TDS, nets). */
+  private breakdown(grossInput: number, pctInput: number, dto: { gstRate?: number; gstTreatment?: 'none' | 'intra' | 'inter'; tdsSection?: string; tdsRate?: number }) {
+    const gross = round4(grossInput);
+    const pct = pctInput;
+    const retention = round4((gross * pct) / 100);
+    const net = round4(gross - retention);
+    const tax = computeTax({ amount: gross, gstRate: dto.gstRate, gstTreatment: dto.gstTreatment, tdsSection: dto.tdsSection, tdsRate: dto.tdsRate });
+    const netReceivable = round4(gross + tax.taxAmount - retention - tax.tdsAmount);
+    return { gross, pct, retention, net, tax, netReceivable };
+  }
+
   async createRaBill(ctx: Ctx, contractId: string, dto: CreateRaBillDto): Promise<RaBill> {
     const orgId = this.requireOrg(ctx);
-    const pct = dto.retentionPct ?? 0;
-    const retention = round4((dto.grossAmount * pct) / 100);
-    const net = round4(dto.grossAmount - retention);
+    const b = this.breakdown(dto.grossAmount, dto.retentionPct ?? 0, dto);
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
         return await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
@@ -105,10 +127,21 @@ export class RaBillsService {
           return (
             await client.query(
               `insert into ra_bills
-                 (org_id, project_id, contract_id, number, description, period_label, gross_amount, retention_pct, retention_amount, net_amount, created_by)
-               values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, current_user_id())
+                 (org_id, project_id, contract_id, number, description, period_label,
+                  gross_amount, retention_pct, retention_amount, net_amount,
+                  gst_rate, gst_treatment, cgst, sgst, igst, gst_amount,
+                  tds_section, tds_rate, tds_amount, net_receivable, created_by)
+               values (current_org_id(), $1, $2, $3, $4, $5,
+                       $6, $7, $8, $9,
+                       $10, $11, $12, $13, $14, $15,
+                       $16, $17, $18, $19, current_user_id())
                returning ${COLS}`,
-              [contract.project_id, contractId, number, dto.description, dto.periodLabel ?? null, dto.grossAmount, pct, retention, net],
+              [
+                contract.project_id, contractId, number, dto.description, dto.periodLabel ?? null,
+                b.gross, b.pct, b.retention, b.net,
+                b.tax.gstRate, b.tax.gstTreatment, b.tax.cgst, b.tax.sgst, b.tax.igst, b.tax.taxAmount,
+                b.tax.tdsSection, b.tax.tdsRate, b.tax.tdsAmount, b.netReceivable,
+              ],
             )
           ).rows[0] as RaBill;
         });
@@ -130,6 +163,7 @@ export class RaBillsService {
   /** A bill plus the contract valuation context it was billed against. */
   async getRaBill(ctx: Ctx, id: string): Promise<{
     bill: RaBill;
+    taxInvoiceValue: string;
     contractRevisedValue: string;
     certifiedToDate: string;
     remainingToCertify: string;
@@ -144,8 +178,11 @@ export class RaBillsService {
           (await client.query(`select coalesce(sum(gross_amount), 0) as s from ra_bills where contract_id = $1 and status = 'certified'`, [bill.contract_id])).rows[0] as { s: string }
         ).s,
       );
+      // Tax-invoice value = gross work value + output GST charged to the client.
+      const taxInvoiceValue = round4(Number(bill.gross_amount) + Number(bill.gst_amount));
       return {
         bill,
+        taxInvoiceValue: taxInvoiceValue.toFixed(4),
         contractRevisedValue: revised.toFixed(4),
         certifiedToDate: certified.toFixed(4),
         remainingToCertify: (revised - certified).toFixed(4),
@@ -159,25 +196,42 @@ export class RaBillsService {
     const orgId = this.requireOrg(ctx);
     if (Number.isNaN(expectedVersion)) throw new BadRequestException('If-Match version is required');
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
-      const cur = (await client.query(`select status, version, gross_amount, retention_pct from ra_bills where id = $1`, [id])).rows[0] as
-        | { status: string; version: number; gross_amount: string; retention_pct: string }
+      const cur = (
+        await client.query(
+          `select status, version, gross_amount, retention_pct, gst_rate, gst_treatment, tds_section, tds_rate from ra_bills where id = $1`,
+          [id],
+        )
+      ).rows[0] as
+        | {
+            status: string; version: number; gross_amount: string; retention_pct: string;
+            gst_rate: string; gst_treatment: 'none' | 'intra' | 'inter'; tds_section: string | null; tds_rate: string;
+          }
         | undefined;
       if (!cur) throw new NotFoundException('RA bill not found');
       if (cur.version !== expectedVersion) throw new ConflictException('RA bill changed — refetch and retry');
       if (cur.status !== 'draft') throw new ConflictException('Only draft RA bills can be edited');
-      const gross = dto.grossAmount ?? Number(cur.gross_amount);
-      const pct = dto.retentionPct ?? Number(cur.retention_pct);
-      const retention = round4((gross * pct) / 100);
-      const net = round4(gross - retention);
+      const b = this.breakdown(dto.grossAmount ?? Number(cur.gross_amount), dto.retentionPct ?? Number(cur.retention_pct), {
+        gstRate: dto.gstRate ?? Number(cur.gst_rate),
+        gstTreatment: dto.gstTreatment ?? cur.gst_treatment,
+        tdsSection: dto.tdsSection ?? cur.tds_section ?? undefined,
+        tdsRate: dto.tdsRate ?? Number(cur.tds_rate),
+      });
       const updated = (
         await client.query(
           `update ra_bills set
              description = coalesce($2, description),
              period_label = coalesce($3, period_label),
              gross_amount = $4, retention_pct = $5, retention_amount = $6, net_amount = $7,
+             gst_rate = $8, gst_treatment = $9, cgst = $10, sgst = $11, igst = $12, gst_amount = $13,
+             tds_section = $14, tds_rate = $15, tds_amount = $16, net_receivable = $17,
              version = version + 1
-           where id = $1 and version = $8 returning ${COLS}`,
-          [id, dto.description ?? null, dto.periodLabel ?? null, gross, pct, retention, net, expectedVersion],
+           where id = $1 and version = $18 returning ${COLS}`,
+          [
+            id, dto.description ?? null, dto.periodLabel ?? null,
+            b.gross, b.pct, b.retention, b.net,
+            b.tax.gstRate, b.tax.gstTreatment, b.tax.cgst, b.tax.sgst, b.tax.igst, b.tax.taxAmount,
+            b.tax.tdsSection, b.tax.tdsRate, b.tax.tdsAmount, b.netReceivable, expectedVersion,
+          ],
         )
       ).rows[0] as RaBill | undefined;
       if (!updated) throw new ConflictException('Concurrent modification');

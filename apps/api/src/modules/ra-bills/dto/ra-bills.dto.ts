@@ -1,4 +1,4 @@
-import { IsNumber, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 
 export class CreateRaBillDto {
   @IsString()
@@ -19,6 +19,29 @@ export class CreateRaBillDto {
   @Min(0)
   @Max(100)
   retentionPct?: number;
+
+  // Output GST charged to the client (percent of the gross work value).
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  gstRate?: number;
+
+  @IsOptional()
+  @IsIn(['none', 'intra', 'inter'])
+  gstTreatment?: 'none' | 'intra' | 'inter';
+
+  // TDS the client deducts at source from our payment.
+  @IsOptional()
+  @IsString()
+  @Length(1, 16)
+  tdsSection?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  tdsRate?: number;
 }
 
 export class UpdateRaBillDto {
@@ -42,6 +65,27 @@ export class UpdateRaBillDto {
   @Min(0)
   @Max(100)
   retentionPct?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  gstRate?: number;
+
+  @IsOptional()
+  @IsIn(['none', 'intra', 'inter'])
+  gstTreatment?: 'none' | 'intra' | 'inter';
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 16)
+  tdsSection?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  tdsRate?: number;
 }
 
 export class DecideDto {

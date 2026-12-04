@@ -13,6 +13,7 @@ insert into permissions (key, description) values
   ('project:create','Create projects'),
   ('project:read','Read projects'),
   ('project:update','Update projects'),
+  ('project:members','Enrol / remove project members (incl. client access)'),
   ('task:create','Create tasks'),
   ('task:read','Read tasks'),
   ('task:update','Update tasks'),
@@ -66,6 +67,7 @@ insert into permissions (key, description) values
   ('invoice:read','Read vendor invoices'),
   ('invoice:create','Create/submit vendor invoices'),
   ('invoice:approve','Approve/reject vendor invoices'),
+  ('invoice:reconcile','Reconcile vendor invoices (three-way match)'),
   ('payment:read','Read payments'),
   ('payment:create','Record/submit payments'),
   ('payment:approve','Approve payments'),
@@ -78,10 +80,50 @@ insert into permissions (key, description) values
   ('receipt:read','View client receipts'),
   ('receipt:create','Record/submit client receipts'),
   ('receipt:approve','Approve client receipts'),
+  ('contractorbill:read','View contractor (subcontractor) bills'),
+  ('contractorbill:create','Prepare/submit contractor bills'),
+  ('contractorbill:certify','Certify/reject contractor bills'),
   ('estimate:read','View estimates / BOQ'),
   ('estimate:create','Prepare/submit estimates'),
   ('estimate:approve','Approve/reject estimates'),
+  ('schedule:read','View the project schedule / Gantt'),
+  ('schedule:write','Edit schedule activities, dependencies & resources'),
+  ('schedule:baseline','Capture a schedule baseline'),
+  ('submittal:read','View submittals'),
+  ('submittal:create','Prepare/submit submittals & resubmittals'),
+  ('submittal:review','Review submittals (return a disposition)'),
+  ('ncr:read','View non-conformance reports'),
+  ('ncr:create','Raise NCRs'),
+  ('ncr:update','Update/assign/disposition/resolve NCRs'),
+  ('ncr:verify','Verify & close NCRs'),
+  ('transmittal:read','View transmittals'),
+  ('transmittal:create','Create/issue transmittals'),
+  ('transmittal:acknowledge','Acknowledge receipt of transmittals'),
+  ('equipment:read','View the equipment / plant register'),
+  ('equipment:manage','Register, edit & retire equipment'),
+  ('equipment:assign','Assign/release equipment & move to/from maintenance'),
+  ('equipment:log','Record equipment usage/maintenance/breakdown logs'),
+  ('rfq:read','View RFQs, quotations & the comparison'),
+  ('rfq:manage','Create RFQs, invite vendors, send & award'),
+  ('rfq:quote','Record / withdraw vendor quotations'),
   ('audit:read','Read audit log'),
+  ('asset:read','View the asset / warranty register'),
+  ('asset:manage','Register, edit & decommission assets'),
+  ('asset:defect','Raise & progress asset defects (acknowledge/resolve)'),
+  ('asset:verify','Close (verify) asset defects — maker-checker'),
+  ('maintenance:read','View PPM schedules & work orders'),
+  ('maintenance:plan','Create/edit PPM schedules, generate & raise work orders'),
+  ('maintenance:perform','Complete maintenance work orders'),
+  ('maintenance:verify','Verify (sign off) completed work orders — maker-checker'),
+  ('handover:read','View handover packages'),
+  ('handover:manage','Assemble, edit & issue handover packages'),
+  ('handover:accept','Accept / reject an issued handover package — client sign-off'),
+  ('portfolio:read','View the cross-project portfolio dashboard'),
+  ('portfolio:alerts','Run the portfolio alerts sweep (warranty/DLP expiry & overdue PPM)'),
+  ('jobs:manage','Configure scheduled jobs (PPM run, alerts sweep)'),
+  ('jobs:run','Run due scheduled jobs (tick) — service/scheduler caller'),
+  ('meeting:read','View meeting minutes & action items'),
+  ('meeting:manage','Record, edit, issue minutes & track action items'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -113,7 +155,19 @@ insert into role_permissions (role_id, permission_id)
                 'contract:read','contract:create',
                 'rabill:read','rabill:create',
                 'receipt:read','receipt:create',
-                'estimate:read','estimate:create');
+                'contractorbill:read','contractorbill:create',
+                'estimate:read','estimate:create',
+                'schedule:read','schedule:write',
+                'submittal:read','submittal:create',
+                'ncr:read','ncr:create','ncr:update',
+                'transmittal:read','transmittal:create',
+                'equipment:read','equipment:assign','equipment:log',
+                'rfq:read','rfq:quote',
+                'asset:read','asset:defect',
+                'maintenance:read','maintenance:perform',
+                'handover:read','handover:manage',
+                'meeting:read','meeting:manage',
+                'portfolio:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',
@@ -122,7 +176,8 @@ insert into role_permissions (role_id, permission_id)
                 'drawing:read','rfi:create','rfi:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
-  where key in ('project:read');
+  where key in ('project:read','asset:read','handover:read','handover:accept',
+                'report:read','media:read','rfi:read','inspection:read');
 
 -- --- Organizations -------------------------------------------------------
 insert into organizations (id, name, slug) values
@@ -147,6 +202,9 @@ insert into memberships (id, org_id, user_id, primary_role) values
   ('aaaa0001-0000-0000-0000-000000000005','11111111-1111-1111-1111-111111111111','aaaaaaa1-0000-0000-0000-000000000005','Worker'),
   ('bbbb0002-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','bbbbbbb2-0000-0000-0000-000000000001','OrganizationOwner')
 on conflict do nothing;
+
+-- Clients are project-scoped: they see only the projects they are enrolled on.
+update memberships set project_scoped = true where primary_role = 'Client';
 
 insert into membership_roles (membership_id, role_id) values
   ('aaaa0001-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a1'),

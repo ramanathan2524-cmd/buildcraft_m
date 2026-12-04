@@ -109,15 +109,20 @@ export class ReceiptsService {
     );
   }
 
-  /** Settlement of a certified bill: net amount, received (approved), outstanding. */
+  /**
+   * Settlement of a certified bill. The receivable from the client is the
+   * net_receivable (gross + output GST − retention − TDS withheld by the
+   * client); with no GST/TDS it equals the plain net of retention. netAmount
+   * reports that receivable; received/outstanding settle against it.
+   */
   async billSettlement(ctx: Ctx, raBillId: string): Promise<{ netAmount: string; received: string; outstanding: string; receipts: Receipt[] }> {
     const orgId = this.requireOrg(ctx);
     const res = await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
-      const bill = (await client.query(`select net_amount from ra_bills where id = $1`, [raBillId])).rows[0] as { net_amount: string } | undefined;
+      const bill = (await client.query(`select net_receivable from ra_bills where id = $1`, [raBillId])).rows[0] as { net_receivable: string } | undefined;
       if (!bill) return undefined;
       const receipts = (await client.query(`select ${COLS} from receipts where ra_bill_id = $1 order by created_at desc`, [raBillId])).rows as Receipt[];
       const received = await this.approvedReceiptsFor(client, raBillId);
-      const net = Number(bill.net_amount);
+      const net = Number(bill.net_receivable);
       return { netAmount: net.toFixed(4), received: received.toFixed(4), outstanding: (net - received).toFixed(4), receipts };
     });
     if (!res) throw new NotFoundException('RA bill not found');
@@ -161,12 +166,12 @@ export class ReceiptsService {
       if (cur.status !== from) throw new BadRequestException(`Cannot move from ${cur.status} to ${to}`);
 
       // Approving a receipt recognises cash in: Σ approved receipts (incl. this)
-      // may never exceed the bill's net amount.
+      // may never exceed the bill's net receivable (gross + GST − retention − TDS).
       if (to === 'approved') {
-        const bill = (await client.query(`select net_amount from ra_bills where id = $1`, [cur.ra_bill_id])).rows[0] as { net_amount: string } | undefined;
+        const bill = (await client.query(`select net_receivable from ra_bills where id = $1`, [cur.ra_bill_id])).rows[0] as { net_receivable: string } | undefined;
         if (!bill) throw new BadRequestException('RA bill not found');
         const approvedSoFar = await this.approvedReceiptsFor(client, cur.ra_bill_id);
-        if (approvedSoFar + Number(cur.amount) > Number(bill.net_amount) + 1e-9) {
+        if (approvedSoFar + Number(cur.amount) > Number(bill.net_receivable) + 1e-9) {
           throw new BadRequestException('Receipt exceeds the bill’s outstanding net amount');
         }
       }

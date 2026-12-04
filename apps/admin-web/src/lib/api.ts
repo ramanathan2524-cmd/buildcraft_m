@@ -61,6 +61,31 @@ export async function createProject(
   ).data;
 }
 
+export interface ProjectMember {
+  user_id: string;
+  display_name: string | null;
+  email: string | null;
+  project_role: string;
+  status: string;
+  created_at: string;
+}
+
+export async function listProjectMembers(orgId: string, projectId: string): Promise<ProjectMember[]> {
+  return (await apiFetch<{ data: ProjectMember[] }>(`/projects/${projectId}/members`, orgId)).data;
+}
+
+export async function addProjectMember(
+  orgId: string,
+  projectId: string,
+  input: { userId: string; projectRole?: string },
+): Promise<ProjectMember> {
+  return (await apiFetch<{ data: ProjectMember }>(`/projects/${projectId}/members`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function removeProjectMember(orgId: string, projectId: string, userId: string): Promise<void> {
+  await apiFetch(`/projects/${projectId}/members/${userId}`, orgId, { method: 'DELETE' });
+}
+
 export interface Invitation {
   id: string;
   email: string;
@@ -90,6 +115,30 @@ export async function createInvitation(
 
 export async function revokeInvitation(orgId: string, id: string): Promise<void> {
   await apiFetch(`/invitations/${id}`, orgId, { method: 'DELETE' });
+}
+
+// --- Members & role administration (phase 1) -----------------------------
+export interface Member {
+  user_id: string; display_name: string | null; email: string | null;
+  primary_role: string; status: string; roles: string[]; created_at: string;
+}
+export interface AssignableRole { id: string; key: string; name: string; is_system: boolean }
+
+export async function listMembers(orgId: string): Promise<Member[]> {
+  return (await apiFetch<{ data: Member[] }>('/memberships', orgId)).data;
+}
+export async function listAssignableRoles(orgId: string): Promise<AssignableRole[]> {
+  return (await apiFetch<{ data: AssignableRole[] }>('/memberships/roles', orgId)).data;
+}
+export async function setMemberRole(orgId: string, userId: string, roleKey: string): Promise<Member> {
+  return (await apiFetch<{ data: Member }>(`/memberships/${userId}/role`, orgId, {
+    method: 'PATCH', body: JSON.stringify({ roleKey }),
+  })).data;
+}
+export async function memberAction(
+  orgId: string, userId: string, action: 'suspend' | 'reactivate' | 'revoke',
+): Promise<Member> {
+  return (await apiFetch<{ data: Member }>(`/memberships/${userId}/${action}`, orgId, { method: 'POST' })).data;
 }
 
 export interface OnboardingStatus {
@@ -588,6 +637,15 @@ export interface FinanceSummary {
 export async function getFinanceSummary(orgId: string, projectId: string): Promise<FinanceSummary> {
   return (await apiFetch<{ data: FinanceSummary }>(`/finance/summary?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
+export interface GstPosition {
+  outputGst: { cgst: string; sgst: string; igst: string; total: string };
+  inputGst: { cgst: string; sgst: string; igst: string; total: string };
+  netGstPayable: string;
+  tds: { payableToGovt: string; creditReceivable: string };
+}
+export async function getGstPosition(orgId: string, projectId: string): Promise<GstPosition> {
+  return (await apiFetch<{ data: GstPosition }>(`/finance/gst-position?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 export async function listExpenses(orgId: string, projectId: string): Promise<Expense[]> {
   return (await apiFetch<{ data: Expense[] }>(`/finance/expenses?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
@@ -618,22 +676,40 @@ export async function reverseExpense(orgId: string, id: string): Promise<Expense
 export interface Invoice {
   id: string; number: string; vendor_id: string; po_id: string | null; vendor_ref: string | null;
   description: string; amount: string; tax_amount: string; status: string;
+  gst_rate: string; gst_treatment: string; cgst: string; sgst: string; igst: string;
+  tds_section: string | null; tds_rate: string; tds_amount: string;
   created_by: string | null; approved_by: string | null; version: number;
 }
 export interface Payment {
   id: string; number: string; invoice_id: string; amount: string; method: string;
   reference: string | null; status: string; created_by: string | null; approved_by: string | null; version: number;
 }
-export interface InvoiceDetail { invoice: Invoice; payments: Payment[]; paid: string; outstanding: string }
+export interface InvoiceDetail {
+  invoice: Invoice; payments: Payment[];
+  gross: string; tds: string; netPayable: string; paid: string; outstanding: string;
+}
+export interface TaxSummary {
+  taxable: string;
+  gstInput: { cgst: string; sgst: string; igst: string; total: string };
+  tdsBySection: Array<{ section: string; base: string; amount: string }>;
+  tdsTotal: string; gross: string; netPayable: string;
+}
 
 export async function listInvoices(orgId: string, projectId: string): Promise<Invoice[]> {
   return (await apiFetch<{ data: Invoice[] }>(`/billing/invoices?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 export async function createInvoice(
   orgId: string,
-  input: { projectId: string; vendorId: string; poId?: string; description: string; amount: number; taxAmount?: number; vendorRef?: string; invoiceDate?: string; dueDate?: string },
+  input: {
+    projectId: string; vendorId: string; poId?: string; description: string; amount: number;
+    taxAmount?: number; gstRate?: number; gstTreatment?: 'none' | 'intra' | 'inter';
+    tdsSection?: string; tdsRate?: number; vendorRef?: string; invoiceDate?: string; dueDate?: string;
+  },
 ): Promise<Invoice> {
   return (await apiFetch<{ data: Invoice }>('/billing/invoices', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getTaxSummary(orgId: string, projectId: string): Promise<TaxSummary> {
+  return (await apiFetch<{ data: TaxSummary }>(`/billing/tax-summary?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 export async function getInvoice(orgId: string, id: string): Promise<InvoiceDetail> {
   return (await apiFetch<{ data: InvoiceDetail }>(`/billing/invoices/${id}`, orgId)).data;
@@ -658,6 +734,60 @@ export async function paymentAction(
 ): Promise<Payment> {
   return (await apiFetch<{ data: Payment }>(`/billing/payments/${id}/${action}`, orgId, {
     method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}
+
+// --- Audit log (phase 1) -------------------------------------------------
+export interface AuditEntry {
+  id: string; action: string; resource_type: string; resource_id: string | null;
+  actor_id: string | null; actor_name: string | null; actor_email: string | null;
+  before: unknown; after: unknown; created_at: string;
+}
+export interface AuditPage { items: AuditEntry[]; limit: number; offset: number; hasMore: boolean }
+export interface AuditFacets { resourceTypes: string[]; actions: string[] }
+
+export async function listAudit(
+  orgId: string,
+  filter: { resourceType?: string; action?: string; actorId?: string; since?: string; until?: string; limit?: number; offset?: number } = {},
+): Promise<AuditPage> {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(filter)) if (v !== undefined && v !== '') q.set(k, String(v));
+  const qs = q.toString();
+  return (await apiFetch<{ data: AuditPage }>(`/audit${qs ? `?${qs}` : ''}`, orgId)).data;
+}
+export async function getAuditFacets(orgId: string): Promise<AuditFacets> {
+  return (await apiFetch<{ data: AuditFacets }>('/audit/facets', orgId)).data;
+}
+
+// --- Invoice reconciliation (three-way match, phase 4) -------------------
+export interface ReconciliationComputed {
+  po_id: string; po_number: string;
+  ordered_amount: string; received_amount: string; invoiced_amount: string;
+  this_invoice_amount: string; other_invoiced_amount: string;
+  ordered_variance: string; received_variance: string;
+  vendor_matches: boolean;
+  result: 'matched' | 'over_ordered' | 'over_received' | 'under_billed';
+}
+export interface Reconciliation {
+  id: string; invoice_id: string; po_id: string;
+  ordered_amount: string; received_amount: string; invoiced_amount: string;
+  this_invoice_amount: string; ordered_variance: string; received_variance: string;
+  tolerance: string; result: string; decision: string; note: string | null;
+  version: number; created_at: string;
+}
+export interface ReconciliationView {
+  invoice: { id: string; number: string };
+  computed: ReconciliationComputed;
+  reconciliation: Reconciliation | null;
+}
+export async function getReconciliation(orgId: string, invoiceId: string): Promise<ReconciliationView> {
+  return (await apiFetch<{ data: ReconciliationView }>(`/reconciliation/invoices/${invoiceId}`, orgId)).data;
+}
+export async function reconcileInvoice(
+  orgId: string, invoiceId: string, input: { decision: 'accepted' | 'disputed'; tolerance?: number; note?: string },
+): Promise<Reconciliation> {
+  return (await apiFetch<{ data: Reconciliation }>(`/reconciliation/invoices/${invoiceId}`, orgId, {
+    method: 'POST', body: JSON.stringify(input),
   })).data;
 }
 
@@ -704,15 +834,21 @@ export async function changeOrderAction(
 export interface RaBill {
   id: string; number: string; contract_id: string; description: string; period_label: string | null;
   gross_amount: string; retention_pct: string; retention_amount: string; net_amount: string;
+  gst_rate: string; gst_treatment: string; cgst: string; sgst: string; igst: string; gst_amount: string;
+  tds_section: string | null; tds_rate: string; tds_amount: string; net_receivable: string;
   status: string; created_by: string | null; certified_by: string | null; version: number;
 }
-export interface RaBillDetail { bill: RaBill; contractRevisedValue: string; certifiedToDate: string; remainingToCertify: string }
+export interface RaBillDetail { bill: RaBill; taxInvoiceValue: string; contractRevisedValue: string; certifiedToDate: string; remainingToCertify: string }
 
 export async function listRaBills(orgId: string, projectId: string): Promise<RaBill[]> {
   return (await apiFetch<{ data: RaBill[] }>(`/ra-bills?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 export async function createRaBill(
-  orgId: string, contractId: string, input: { description: string; periodLabel?: string; grossAmount: number; retentionPct?: number },
+  orgId: string, contractId: string,
+  input: {
+    description: string; periodLabel?: string; grossAmount: number; retentionPct?: number;
+    gstRate?: number; gstTreatment?: 'none' | 'intra' | 'inter'; tdsSection?: string; tdsRate?: number;
+  },
 ): Promise<RaBill> {
   return (await apiFetch<{ data: RaBill }>(`/ra-bills/contracts/${contractId}`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
@@ -753,6 +889,63 @@ export async function receiptAction(
   })).data;
 }
 
+// --- Contractor (subcontractor) bills (phase 5) --------------------------
+export interface ContractorBill {
+  id: string; number: string; vendor_id: string; contract_id: string | null; description: string; period_label: string | null;
+  gross_amount: string; retention_pct: string; retention_amount: string; net_amount: string;
+  gst_rate: string; gst_treatment: string; cgst: string; sgst: string; igst: string; gst_amount: string;
+  tds_section: string | null; tds_rate: string; tds_amount: string; net_payable: string;
+  status: string; created_by: string | null; certified_by: string | null; version: number;
+}
+export interface ContractorBillDetail {
+  bill: ContractorBill; grossInclGst: string;
+  contractRevisedValue: string | null; certifiedToDate: string | null; remainingToCertify: string | null;
+}
+
+export async function listContractorBills(orgId: string, projectId: string): Promise<ContractorBill[]> {
+  return (await apiFetch<{ data: ContractorBill[] }>(`/contractor-bills?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createContractorBill(
+  orgId: string, projectId: string,
+  input: {
+    vendorId: string; contractId?: string; description: string; periodLabel?: string; grossAmount: number; retentionPct?: number;
+    gstRate?: number; gstTreatment?: 'none' | 'intra' | 'inter'; tdsSection?: string; tdsRate?: number;
+  },
+): Promise<ContractorBill> {
+  return (await apiFetch<{ data: ContractorBill }>(`/contractor-bills/projects/${projectId}`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getContractorBill(orgId: string, id: string): Promise<ContractorBillDetail> {
+  return (await apiFetch<{ data: ContractorBillDetail }>(`/contractor-bills/${id}`, orgId)).data;
+}
+export async function contractorBillAction(
+  orgId: string, id: string, action: 'submit' | 'certify' | 'reject', version: number, body?: { rejectReason?: string },
+): Promise<ContractorBill> {
+  return (await apiFetch<{ data: ContractorBill }>(`/contractor-bills/${id}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}
+export interface ContractorBillPayment {
+  id: string; number: string; contractor_bill_id: string; amount: string; method: string;
+  reference: string | null; status: string; created_by: string | null; approved_by: string | null; version: number;
+}
+export interface ContractorBillSettlement { netPayable: string; paid: string; outstanding: string; payments: ContractorBillPayment[] }
+
+export async function getContractorBillSettlement(orgId: string, billId: string): Promise<ContractorBillSettlement> {
+  return (await apiFetch<{ data: ContractorBillSettlement }>(`/contractor-bills/${billId}/settlement`, orgId)).data;
+}
+export async function createContractorBillPayment(
+  orgId: string, billId: string, input: { amount: number; method?: string; reference?: string; paidOn?: string },
+): Promise<ContractorBillPayment> {
+  return (await apiFetch<{ data: ContractorBillPayment }>(`/contractor-bills/${billId}/payments`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function contractorBillPaymentAction(
+  orgId: string, id: string, action: 'submit' | 'approve' | 'reject', version: number, body?: { rejectReason?: string },
+): Promise<ContractorBillPayment> {
+  return (await apiFetch<{ data: ContractorBillPayment }>(`/contractor-bills/payments/${id}/${action}`, orgId, {
+    method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
+  })).data;
+}
+
 // --- Estimates / BOQ (phase 5) -------------------------------------------
 export interface Estimate {
   id: string; number: string; title: string; status: string;
@@ -786,4 +979,542 @@ export async function estimateAction(
   return (await apiFetch<{ data: Estimate }>(`/estimates/${id}/${action}`, orgId, {
     method: 'POST', body: JSON.stringify(body ?? {}), headers: { 'if-match': String(version) },
   })).data;
+}
+
+// --- Resource / Gantt planning (phase 5) ---------------------------------
+export interface Activity {
+  id: string; project_id: string; parent_id: string | null; wbs_code: string | null; name: string;
+  duration_days: number; is_milestone: boolean; percent_complete: string; status: string;
+  actual_start: string | null; actual_finish: string | null; baseline_start: string | null; baseline_finish: string | null;
+  sort_order: number; version: number;
+}
+export interface ScheduleActivity extends Activity {
+  earlyStart: number; earlyFinish: number; lateStart: number; lateFinish: number;
+  totalFloat: number; critical: boolean; startDate: string | null; finishDate: string | null;
+}
+export interface ScheduleDependency { id: string; predecessor_id: string; successor_id: string; dep_type: string; lag_days: number }
+export interface Schedule {
+  projectDurationDays: number; startDate: string | null; finishDate: string | null; hasCycle: boolean;
+  percentComplete: string; plannedCost: string; criticalPath: string[];
+  activities: ScheduleActivity[]; dependencies: ScheduleDependency[];
+}
+export interface ActivityResource {
+  id: string; activity_id: string; resource_type: string; name: string;
+  user_id: string | null; vendor_id: string | null; units: string; rate: string; planned_cost: string; version: number;
+}
+
+export async function getSchedule(orgId: string, projectId: string, start?: string): Promise<Schedule> {
+  const q = start ? `?start=${encodeURIComponent(start)}` : '';
+  return (await apiFetch<{ data: Schedule }>(`/planning/projects/${projectId}/schedule${q}`, orgId)).data;
+}
+export async function createActivity(
+  orgId: string, projectId: string,
+  input: { name: string; wbsCode?: string; parentId?: string; durationDays?: number; isMilestone?: boolean; sortOrder?: number },
+): Promise<Activity> {
+  return (await apiFetch<{ data: Activity }>(`/planning/projects/${projectId}/activities`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function updateActivity(
+  orgId: string, id: string, version: number,
+  patch: { name?: string; wbsCode?: string; durationDays?: number; isMilestone?: boolean; percentComplete?: number; status?: 'not_started' | 'in_progress' | 'completed'; actualStart?: string; actualFinish?: string; sortOrder?: number },
+): Promise<Activity> {
+  return (await apiFetch<{ data: Activity }>(`/planning/activities/${id}`, orgId, { method: 'PATCH', body: JSON.stringify(patch), headers: { 'if-match': String(version) } })).data;
+}
+export async function deleteActivity(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/planning/activities/${id}`, orgId, { method: 'DELETE' });
+}
+export async function addDependency(
+  orgId: string, projectId: string, input: { predecessorId: string; successorId: string; type?: 'FS' | 'SS' | 'FF' | 'SF'; lagDays?: number },
+): Promise<ScheduleDependency> {
+  return (await apiFetch<{ data: ScheduleDependency }>(`/planning/projects/${projectId}/dependencies`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function removeDependency(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/planning/dependencies/${id}`, orgId, { method: 'DELETE' });
+}
+export async function listActivityResources(orgId: string, activityId: string): Promise<ActivityResource[]> {
+  return (await apiFetch<{ data: ActivityResource[] }>(`/planning/activities/${activityId}/resources`, orgId)).data;
+}
+export async function addActivityResource(
+  orgId: string, activityId: string,
+  input: { resourceType: 'labor' | 'equipment' | 'material' | 'subcontractor'; name: string; units?: number; rate?: number; userId?: string; vendorId?: string },
+): Promise<ActivityResource> {
+  return (await apiFetch<{ data: ActivityResource }>(`/planning/activities/${activityId}/resources`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function removeActivityResource(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/planning/resources/${id}`, orgId, { method: 'DELETE' });
+}
+export async function setScheduleBaseline(orgId: string, projectId: string, startDate: string): Promise<{ baselined: number; startDate: string }> {
+  return (await apiFetch<{ data: { baselined: number; startDate: string } }>(`/planning/projects/${projectId}/baseline`, orgId, { method: 'POST', body: JSON.stringify({ startDate }) })).data;
+}
+
+// --- Submittals (phase 3 — document management) --------------------------
+export interface Submittal {
+  id: string; project_id: string; number: string; title: string; spec_section: string | null;
+  submittal_type: string; status: string; ball_in_court: string | null; required_by: string | null;
+  current_revision_id: string | null; created_by: string | null; version: number; created_at: string;
+}
+export interface SubmittalRevision {
+  id: string; submittal_id: string; revision: string; media_asset_id: string | null; notes: string | null;
+  status: string; disposition: string | null; review_notes: string | null;
+  submitted_by: string | null; reviewed_by: string | null; version: number; created_at: string;
+}
+export interface SubmittalDetail { submittal: Submittal; revisions: SubmittalRevision[]; latestDisposition: string | null }
+
+export async function listSubmittals(orgId: string, projectId: string): Promise<Submittal[]> {
+  return (await apiFetch<{ data: Submittal[] }>(`/submittals?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createSubmittal(
+  orgId: string,
+  input: { projectId: string; title: string; specSection?: string; submittalType?: 'shop_drawing' | 'product_data' | 'samples' | 'mockup' | 'other'; ballInCourt?: string; requiredBy?: string },
+): Promise<Submittal> {
+  return (await apiFetch<{ data: Submittal }>('/submittals', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getSubmittal(orgId: string, id: string): Promise<SubmittalDetail> {
+  return (await apiFetch<{ data: SubmittalDetail }>(`/submittals/${id}`, orgId)).data;
+}
+export async function addSubmittalRevision(
+  orgId: string, submittalId: string, input: { mediaAssetId?: string; notes?: string },
+): Promise<SubmittalRevision> {
+  return (await apiFetch<{ data: SubmittalRevision }>(`/submittals/${submittalId}/revisions`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function submitSubmittalRevision(orgId: string, revisionId: string, version: number): Promise<SubmittalRevision> {
+  return (await apiFetch<{ data: SubmittalRevision }>(`/submittals/revisions/${revisionId}/submit`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+export async function reviewSubmittalRevision(
+  orgId: string, revisionId: string, version: number,
+  input: { disposition: 'approved' | 'approved_as_noted' | 'revise_and_resubmit' | 'rejected'; reviewNotes?: string },
+): Promise<SubmittalRevision> {
+  return (await apiFetch<{ data: SubmittalRevision }>(`/submittals/revisions/${revisionId}/review`, orgId, { method: 'POST', body: JSON.stringify(input), headers: { 'if-match': String(version) } })).data;
+}
+
+// --- Non-conformance reports (NCRs) (phase 3 — quality) ------------------
+export interface Ncr {
+  id: string; project_id: string; number: string; title: string; description: string;
+  severity: string; source: string; inspection_id: string | null; media_asset_id: string | null;
+  raised_by: string | null; assignee_id: string | null; root_cause: string | null; disposition: string | null;
+  corrective_action: string | null; preventive_action: string | null; due_date: string | null;
+  status: string; resolved_by: string | null; verified_by: string | null; closed_by: string | null;
+  version: number; created_at: string;
+}
+
+export async function listNcrs(orgId: string, projectId: string): Promise<Ncr[]> {
+  return (await apiFetch<{ data: Ncr[] }>(`/ncrs?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function createNcr(
+  orgId: string,
+  input: { projectId: string; title: string; description: string; severity?: 'minor' | 'major' | 'critical'; source?: 'inspection' | 'survey' | 'audit' | 'observation' | 'other'; assigneeId?: string; dueDate?: string },
+): Promise<Ncr> {
+  return (await apiFetch<{ data: Ncr }>('/ncrs', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function getNcr(orgId: string, id: string): Promise<Ncr> {
+  return (await apiFetch<{ data: Ncr }>(`/ncrs/${id}`, orgId)).data;
+}
+export async function updateNcr(
+  orgId: string, id: string, version: number,
+  patch: {
+    title?: string; description?: string; severity?: 'minor' | 'major' | 'critical';
+    status?: 'open' | 'in_progress' | 'resolved' | 'verified' | 'closed';
+    assigneeId?: string; disposition?: 'rework' | 'repair' | 'use_as_is' | 'scrap' | 'reject';
+    rootCause?: string; correctiveAction?: string; preventiveAction?: string; dueDate?: string;
+  },
+): Promise<Ncr> {
+  return (await apiFetch<{ data: Ncr }>(`/ncrs/${id}`, orgId, { method: 'PATCH', body: JSON.stringify(patch), headers: { 'if-match': String(version) } })).data;
+}
+
+// --- Asset & warranty register (phase 7) ---------------------------------
+export interface Asset {
+  id: string; project_id: string; tag: string; name: string; category: string;
+  location: string | null; manufacturer: string | null; model: string | null; serial_no: string | null;
+  commissioned_at: string | null; warranty_start: string | null; warranty_end: string | null;
+  defect_liability_until: string | null; status: string; notes: string | null; version: number; created_at: string;
+}
+export interface AssetCoverage {
+  within_warranty_now: boolean; within_dlp_now: boolean;
+  warranty_days_left: number | null; dlp_days_left: number | null;
+}
+export interface AssetDefect {
+  id: string; asset_id: string; title: string; description: string | null; severity: string; status: string;
+  within_warranty: boolean; within_dlp: boolean; reported_at: string; reported_by: string | null;
+  resolution: string | null; resolved_at: string | null; resolved_by: string | null;
+  closed_at: string | null; closed_by: string | null; version: number;
+}
+export interface AssetDetail { asset: Asset; coverage: AssetCoverage; defects: AssetDefect[] }
+
+export async function listAssets(orgId: string, projectId?: string, status?: string): Promise<Asset[]> {
+  const qs = new URLSearchParams();
+  if (projectId) qs.set('projectId', projectId);
+  if (status) qs.set('status', status);
+  const q = qs.toString();
+  return (await apiFetch<{ data: Asset[] }>(`/assets${q ? `?${q}` : ''}`, orgId)).data;
+}
+
+export async function getAsset(orgId: string, id: string): Promise<AssetDetail> {
+  return (await apiFetch<{ data: AssetDetail }>(`/assets/${id}`, orgId)).data;
+}
+
+export async function createAsset(
+  orgId: string,
+  input: {
+    projectId: string; name: string; category?: string; location?: string;
+    manufacturer?: string; model?: string; serialNo?: string;
+    commissionedAt?: string; warrantyStart?: string; warrantyEnd?: string; defectLiabilityUntil?: string; notes?: string;
+  },
+): Promise<Asset> {
+  return (await apiFetch<{ data: Asset }>('/assets', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function decommissionAsset(orgId: string, id: string, version: number): Promise<Asset> {
+  return (await apiFetch<{ data: Asset }>(`/assets/${id}/decommission`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function raiseAssetDefect(
+  orgId: string, assetId: string, input: { title: string; description?: string; severity?: string },
+): Promise<AssetDefect> {
+  return (await apiFetch<{ data: AssetDefect }>(`/assets/${assetId}/defects`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function acknowledgeAssetDefect(orgId: string, defectId: string, version: number): Promise<AssetDefect> {
+  return (await apiFetch<{ data: AssetDefect }>(`/assets/defects/${defectId}/acknowledge`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function resolveAssetDefect(orgId: string, defectId: string, version: number, resolution: string): Promise<AssetDefect> {
+  return (await apiFetch<{ data: AssetDefect }>(`/assets/defects/${defectId}/resolve`, orgId, { method: 'POST', body: JSON.stringify({ resolution }), headers: { 'if-match': String(version) } })).data;
+}
+
+export async function closeAssetDefect(orgId: string, defectId: string, version: number): Promise<AssetDefect> {
+  return (await apiFetch<{ data: AssetDefect }>(`/assets/defects/${defectId}/close`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+// --- Planned preventive maintenance (PPM) (phase 7) ----------------------
+export interface MaintenanceSchedule {
+  id: string;
+  asset_id: string;
+  code: string;
+  title: string;
+  instructions: string | null;
+  frequency_days: number;
+  next_due: string;
+  status: string;
+  version: number;
+  created_at: string;
+}
+export interface WorkOrder {
+  id: string;
+  schedule_id: string | null;
+  asset_id: string;
+  code: string;
+  title: string;
+  due_date: string;
+  status: string;
+  notes: string | null;
+  completed_at: string | null;
+  completed_by: string | null;
+  verified_at: string | null;
+  verified_by: string | null;
+  version: number;
+  created_at: string;
+}
+export interface ScheduleDetail { schedule: MaintenanceSchedule; workOrders: WorkOrder[] }
+
+export async function listSchedules(orgId: string, assetId?: string, status?: string): Promise<MaintenanceSchedule[]> {
+  const p = new URLSearchParams();
+  if (assetId) p.set('assetId', assetId);
+  if (status) p.set('status', status);
+  const q = p.toString();
+  return (await apiFetch<{ data: MaintenanceSchedule[] }>(`/maintenance/schedules${q ? `?${q}` : ''}`, orgId)).data;
+}
+
+export async function getMaintenanceSchedule(orgId: string, id: string): Promise<ScheduleDetail> {
+  return (await apiFetch<{ data: ScheduleDetail }>(`/maintenance/schedules/${id}`, orgId)).data;
+}
+
+export async function createSchedule(
+  orgId: string,
+  input: { assetId: string; title: string; instructions?: string; frequencyDays: number; firstDue: string },
+): Promise<MaintenanceSchedule> {
+  return (await apiFetch<{ data: MaintenanceSchedule }>('/maintenance/schedules', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function pauseSchedule(orgId: string, id: string, version: number): Promise<MaintenanceSchedule> {
+  return (await apiFetch<{ data: MaintenanceSchedule }>(`/maintenance/schedules/${id}/pause`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function resumeSchedule(orgId: string, id: string, version: number): Promise<MaintenanceSchedule> {
+  return (await apiFetch<{ data: MaintenanceSchedule }>(`/maintenance/schedules/${id}/resume`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function runMaintenance(orgId: string): Promise<{ created: WorkOrder[] }> {
+  return (await apiFetch<{ data: { created: WorkOrder[] } }>('/maintenance/run', orgId, { method: 'POST' })).data;
+}
+
+export async function listWorkOrders(
+  orgId: string,
+  filter: { assetId?: string; status?: string; scheduleId?: string } = {},
+): Promise<WorkOrder[]> {
+  const p = new URLSearchParams();
+  if (filter.assetId) p.set('assetId', filter.assetId);
+  if (filter.status) p.set('status', filter.status);
+  if (filter.scheduleId) p.set('scheduleId', filter.scheduleId);
+  const q = p.toString();
+  return (await apiFetch<{ data: WorkOrder[] }>(`/maintenance/work-orders${q ? `?${q}` : ''}`, orgId)).data;
+}
+
+export async function completeWorkOrder(orgId: string, id: string, version: number, notes: string): Promise<WorkOrder> {
+  return (await apiFetch<{ data: WorkOrder }>(`/maintenance/work-orders/${id}/complete`, orgId, { method: 'POST', body: JSON.stringify({ notes }), headers: { 'if-match': String(version) } })).data;
+}
+
+export async function verifyWorkOrder(orgId: string, id: string, version: number): Promise<WorkOrder> {
+  return (await apiFetch<{ data: WorkOrder }>(`/maintenance/work-orders/${id}/verify`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function cancelWorkOrder(orgId: string, id: string, version: number): Promise<WorkOrder> {
+  return (await apiFetch<{ data: WorkOrder }>(`/maintenance/work-orders/${id}/cancel`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+// --- Project handover packages (phase 7) ---------------------------------
+export interface HandoverPackage {
+  id: string;
+  project_id: string;
+  code: string;
+  title: string;
+  description: string | null;
+  status: string;
+  issued_at: string | null;
+  issued_by: string | null;
+  accepted_at: string | null;
+  accepted_by: string | null;
+  rejection_reason: string | null;
+  signed_by_name: string | null;
+  version: number;
+  created_at: string;
+}
+export interface HandoverItem {
+  id: string;
+  package_id: string;
+  item_type: string;
+  ref_id: string | null;
+  title: string;
+  notes: string | null;
+  created_at: string;
+}
+export interface HandoverDetail { package: HandoverPackage; items: HandoverItem[] }
+
+export async function listHandover(orgId: string, projectId?: string, status?: string): Promise<HandoverPackage[]> {
+  const p = new URLSearchParams();
+  if (projectId) p.set('projectId', projectId);
+  if (status) p.set('status', status);
+  const q = p.toString();
+  return (await apiFetch<{ data: HandoverPackage[] }>(`/handover${q ? `?${q}` : ''}`, orgId)).data;
+}
+
+export async function getHandover(orgId: string, id: string): Promise<HandoverDetail> {
+  return (await apiFetch<{ data: HandoverDetail }>(`/handover/${id}`, orgId)).data;
+}
+
+export async function createHandover(
+  orgId: string,
+  input: { projectId: string; title: string; description?: string },
+): Promise<HandoverPackage> {
+  return (await apiFetch<{ data: HandoverPackage }>('/handover', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function addHandoverItem(
+  orgId: string,
+  packageId: string,
+  input: { itemType: string; refId?: string; title: string; notes?: string },
+): Promise<HandoverItem> {
+  return (await apiFetch<{ data: HandoverItem }>(`/handover/${packageId}/items`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function removeHandoverItem(orgId: string, packageId: string, itemId: string): Promise<void> {
+  await apiFetch(`/handover/${packageId}/items/${itemId}`, orgId, { method: 'DELETE' });
+}
+
+export async function issueHandover(orgId: string, id: string, version: number): Promise<HandoverPackage> {
+  return (await apiFetch<{ data: HandoverPackage }>(`/handover/${id}/issue`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function acceptHandover(orgId: string, id: string, version: number): Promise<HandoverPackage> {
+  return (await apiFetch<{ data: HandoverPackage }>(`/handover/${id}/accept`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function rejectHandover(orgId: string, id: string, version: number, reason: string): Promise<HandoverPackage> {
+  return (await apiFetch<{ data: HandoverPackage }>(`/handover/${id}/reject`, orgId, { method: 'POST', body: JSON.stringify({ reason }), headers: { 'if-match': String(version) } })).data;
+}
+
+export async function reopenHandover(orgId: string, id: string, version: number): Promise<HandoverPackage> {
+  return (await apiFetch<{ data: HandoverPackage }>(`/handover/${id}/reopen`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function createHandoverShare(orgId: string, id: string): Promise<{ token: string; expiresAt: string }> {
+  return (await apiFetch<{ data: { token: string; expiresAt: string } }>(`/handover/${id}/share`, orgId, { method: 'POST' })).data;
+}
+
+export async function revokeHandoverShare(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/handover/${id}/share`, orgId, { method: 'DELETE' });
+}
+
+// --- Meeting minutes & action items (phase 7) ----------------------------
+export interface Meeting {
+  id: string;
+  project_id: string;
+  code: string;
+  title: string;
+  meeting_date: string;
+  location: string | null;
+  status: string;
+  agenda: string | null;
+  attendees: string | null;
+  issued_at: string | null;
+  issued_by: string | null;
+  version: number;
+  created_at: string;
+}
+export interface ActionItem {
+  id: string;
+  meeting_id: string;
+  seq: number;
+  description: string;
+  assignee: string | null;
+  due_date: string | null;
+  status: string;
+  closed_at: string | null;
+  closed_by: string | null;
+  created_at: string;
+}
+export interface MeetingDetail { meeting: Meeting; actionItems: ActionItem[] }
+
+export async function listMeetings(orgId: string, projectId?: string, status?: string): Promise<Meeting[]> {
+  const p = new URLSearchParams();
+  if (projectId) p.set('projectId', projectId);
+  if (status) p.set('status', status);
+  const q = p.toString();
+  return (await apiFetch<{ data: Meeting[] }>(`/meetings${q ? `?${q}` : ''}`, orgId)).data;
+}
+
+export async function getMeeting(orgId: string, id: string): Promise<MeetingDetail> {
+  return (await apiFetch<{ data: MeetingDetail }>(`/meetings/${id}`, orgId)).data;
+}
+
+export async function createMeeting(
+  orgId: string,
+  input: { projectId: string; title: string; meetingDate: string; location?: string; agenda?: string; attendees?: string },
+): Promise<Meeting> {
+  return (await apiFetch<{ data: Meeting }>('/meetings', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function issueMeeting(orgId: string, id: string, version: number): Promise<Meeting> {
+  return (await apiFetch<{ data: Meeting }>(`/meetings/${id}/issue`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function reopenMeeting(orgId: string, id: string, version: number): Promise<Meeting> {
+  return (await apiFetch<{ data: Meeting }>(`/meetings/${id}/reopen`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function addActionItem(
+  orgId: string,
+  meetingId: string,
+  input: { description: string; assignee?: string; dueDate?: string },
+): Promise<ActionItem> {
+  return (await apiFetch<{ data: ActionItem }>(`/meetings/${meetingId}/actions`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function setActionStatus(orgId: string, meetingId: string, itemId: string, status: string): Promise<ActionItem> {
+  return (await apiFetch<{ data: ActionItem }>(`/meetings/${meetingId}/actions/${itemId}/status`, orgId, { method: 'POST', body: JSON.stringify({ status }) })).data;
+}
+
+export async function removeActionItem(orgId: string, meetingId: string, itemId: string): Promise<void> {
+  await apiFetch(`/meetings/${meetingId}/actions/${itemId}`, orgId, { method: 'DELETE' });
+}
+
+// --- Portfolio dashboard (phase 7) ---------------------------------------
+export interface PortfolioProjectRollup {
+  projectId: string;
+  projectName: string;
+  assets: number;
+  assetsActive: number;
+  warrantyExpiring: number;
+  dlpExpiring: number;
+  openDefects: number;
+  schedulesActive: number;
+  overdueSchedules: number;
+  openWorkOrders: number;
+  overdueWorkOrders: number;
+  handover: { draft: number; issued: number; accepted: number; rejected: number };
+  openNcrs: number;
+  openIssues: number;
+}
+export interface PortfolioOverview {
+  generatedAt: string;
+  horizonDays: number;
+  totals: {
+    projects: number;
+    assets: number;
+    assetsActive: number;
+    warrantyExpiring: number;
+    dlpExpiring: number;
+    openDefects: number;
+    defectsBySeverity: { critical: number; high: number; medium: number; low: number };
+    schedulesActive: number;
+    overdueSchedules: number;
+    openWorkOrders: number;
+    overdueWorkOrders: number;
+    handover: { draft: number; issued: number; accepted: number; rejected: number };
+    openNcrs: number;
+    openIssues: number;
+  };
+  byProject: PortfolioProjectRollup[];
+}
+
+export async function getPortfolioOverview(orgId: string): Promise<PortfolioOverview> {
+  return (await apiFetch<{ data: PortfolioOverview }>('/portfolio/overview', orgId)).data;
+}
+
+export interface AlertsSummary {
+  date: string;
+  recipients: { assetManagers: number; ppmPlanners: number };
+  subjects: { warrantyExpiring: number; dlpExpiring: number; workOrdersOverdue: number; schedulesOverdue: number };
+  notificationsCreated: number;
+}
+
+export async function runPortfolioAlerts(orgId: string): Promise<AlertsSummary> {
+  return (await apiFetch<{ data: AlertsSummary }>('/portfolio/alerts/run', orgId, { method: 'POST' })).data;
+}
+
+// --- Scheduled jobs (phase 7) --------------------------------------------
+export interface ScheduledJob {
+  id: string;
+  kind: string;
+  enabled: boolean;
+  frequency_hours: number;
+  next_run_at: string;
+  last_run_at: string | null;
+  last_status: string | null;
+  version: number;
+  created_at: string;
+}
+export interface JobRun {
+  id: string;
+  job_id: string | null;
+  kind: string;
+  status: string;
+  detail: Record<string, unknown> | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string;
+}
+export interface TickResult { jobId: string; kind: string; status: string; detail: Record<string, unknown> | null; error: string | null }
+
+export async function listScheduledJobs(orgId: string): Promise<{ jobs: ScheduledJob[]; recentRuns: JobRun[] }> {
+  return (await apiFetch<{ data: { jobs: ScheduledJob[]; recentRuns: JobRun[] } }>('/scheduled-jobs', orgId)).data;
+}
+
+export async function upsertScheduledJob(
+  orgId: string,
+  input: { kind: string; enabled?: boolean; frequencyHours?: number },
+): Promise<ScheduledJob> {
+  return (await apiFetch<{ data: ScheduledJob }>('/scheduled-jobs', orgId, { method: 'PUT', body: JSON.stringify(input) })).data;
+}
+
+export async function tickScheduledJobs(orgId: string): Promise<{ ran: number; results: TickResult[] }> {
+  return (await apiFetch<{ data: { ran: number; results: TickResult[] } }>('/scheduled-jobs/tick', orgId, { method: 'POST' })).data;
 }

@@ -1,5 +1,6 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DbService } from '../../db/db.service';
+import { AddProjectMemberDto } from './dto/add-member.dto';
 import { CreateProjectDto } from './dto/create-project.dto';
 
 export interface Project {
@@ -8,6 +9,15 @@ export interface Project {
   type: string;
   status: string;
   address: string | null;
+  created_at: string;
+}
+
+export interface ProjectMember {
+  user_id: string;
+  display_name: string | null;
+  email: string | null;
+  project_role: string;
+  status: string;
   created_at: string;
 }
 
@@ -50,6 +60,93 @@ export class ProjectsService {
         [ctx.userId, project.id, JSON.stringify(project)],
       );
       return project;
+    });
+  }
+
+  private requireOrg(ctx: { orgId: string | null }): string {
+    if (!ctx.orgId) throw new ForbiddenException('No active organization');
+    return ctx.orgId;
+  }
+
+  /** Enrolment list for a project. Visible only if the caller can see the project. */
+  async listMembers(ctx: { orgId: string | null; userId: string }, projectId: string): Promise<ProjectMember[]> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      // RLS (incl. project scope) governs whether this project is visible.
+      if ((await client.query('select 1 from projects where id = $1', [projectId])).rows.length === 0) {
+        throw new NotFoundException('Project not found');
+      }
+      return client
+        .query(
+          `select pm.user_id, u.display_name, u.email, pm.project_role, pm.status, pm.created_at
+             from project_members pm
+             join app_users u on u.id = pm.user_id
+            where pm.project_id = $1
+            order by u.display_name nulls last, pm.created_at`,
+          [projectId],
+        )
+        .then((r) => r.rows as ProjectMember[]);
+    });
+  }
+
+  /** Enrol an org member onto a project. The user must already be an active org member. */
+  async addMember(
+    ctx: { orgId: string | null; userId: string },
+    projectId: string,
+    dto: AddProjectMemberDto,
+  ): Promise<ProjectMember> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      if ((await client.query('select 1 from projects where id = $1', [projectId])).rows.length === 0) {
+        throw new NotFoundException('Project not found');
+      }
+      const member = (
+        await client.query(
+          `select 1 from memberships where user_id = $1 and org_id = current_org_id() and status = 'active'`,
+          [dto.userId],
+        )
+      ).rows.length;
+      if (!member) throw new BadRequestException('User is not an active member of this organization');
+
+      await client.query(
+        `insert into project_members (org_id, project_id, user_id, project_role, status)
+           values (current_org_id(), $1, $2, coalesce($3,'Member'), 'active')
+         on conflict (project_id, user_id)
+           do update set status = 'active', project_role = coalesce($3, project_members.project_role)`,
+        [projectId, dto.userId, dto.projectRole ?? null],
+      );
+      await client.query(
+        `insert into audit_log (org_id, actor_id, action, resource_type, resource_id)
+           values (current_org_id(), $1, 'project.member.add', 'project', $2)`,
+        [ctx.userId, projectId],
+      );
+      const row = (
+        await client.query(
+          `select pm.user_id, u.display_name, u.email, pm.project_role, pm.status, pm.created_at
+             from project_members pm join app_users u on u.id = pm.user_id
+            where pm.project_id = $1 and pm.user_id = $2`,
+          [projectId, dto.userId],
+        )
+      ).rows[0] as ProjectMember;
+      return row;
+    });
+  }
+
+  /** Remove (revoke) an enrolment. Idempotent-ish: 404 if there was none to remove. */
+  async removeMember(
+    ctx: { orgId: string | null; userId: string },
+    projectId: string,
+    userId: string,
+  ): Promise<void> {
+    const orgId = this.requireOrg(ctx);
+    await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const del = await client.query('delete from project_members where project_id = $1 and user_id = $2', [projectId, userId]);
+      if (del.rowCount === 0) throw new NotFoundException('That user is not a member of this project');
+      await client.query(
+        `insert into audit_log (org_id, actor_id, action, resource_type, resource_id)
+           values (current_org_id(), $1, 'project.member.remove', 'project', $2)`,
+        [ctx.userId, projectId],
+      );
     });
   }
 }

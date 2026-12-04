@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import { computeTax } from '../../common/finance/tax';
 import {
   CreateInvoiceDto,
   CreatePaymentDto,
@@ -24,6 +25,14 @@ export interface Invoice {
   description: string;
   amount: string;
   tax_amount: string;
+  gst_rate: string;
+  gst_treatment: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  tds_section: string | null;
+  tds_rate: string;
+  tds_amount: string;
   status: string;
   created_by: string | null;
   approved_by: string | null;
@@ -47,7 +56,8 @@ export interface Payment {
 }
 
 const INV_COLS = `id, project_id, vendor_id, po_id, number, vendor_ref, description,
-  amount, tax_amount, status, created_by, approved_by, version, created_at`;
+  amount, tax_amount, gst_rate, gst_treatment, cgst, sgst, igst,
+  tds_section, tds_rate, tds_amount, status, created_by, approved_by, version, created_at`;
 const PAY_COLS = `id, project_id, invoice_id, number, amount, method, reference,
   status, created_by, approved_by, version, created_at`;
 
@@ -109,15 +119,30 @@ export class BillingService {
             if (po.project_id !== dto.projectId) throw new BadRequestException('Purchase order belongs to a different project');
           }
           const number = await this.nextNumber(client, 'vendor_invoices', 'INV', dto.projectId);
+          const tax = computeTax({
+            amount: dto.amount,
+            taxAmount: dto.taxAmount,
+            gstRate: dto.gstRate,
+            gstTreatment: dto.gstTreatment,
+            tdsSection: dto.tdsSection,
+            tdsRate: dto.tdsRate,
+          });
           return (
             await client.query(
               `insert into vendor_invoices
-                 (org_id, project_id, vendor_id, po_id, number, vendor_ref, description, amount, tax_amount, invoice_date, due_date, created_by)
-               values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, current_user_id())
+                 (org_id, project_id, vendor_id, po_id, number, vendor_ref, description, amount,
+                  tax_amount, gst_rate, gst_treatment, cgst, sgst, igst, tds_section, tds_rate, tds_amount,
+                  invoice_date, due_date, created_by)
+               values (current_org_id(), $1, $2, $3, $4, $5, $6, $7,
+                       $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                       $17, $18, current_user_id())
                returning ${INV_COLS}`,
               [
                 dto.projectId, dto.vendorId, dto.poId ?? null, number, dto.vendorRef ?? null,
-                dto.description, dto.amount, dto.taxAmount ?? 0, dto.invoiceDate ?? null, dto.dueDate ?? null,
+                dto.description, dto.amount,
+                tax.taxAmount, tax.gstRate, tax.gstTreatment, tax.cgst, tax.sgst, tax.igst,
+                tax.tdsSection, tax.tdsRate, tax.tdsAmount,
+                dto.invoiceDate ?? null, dto.dueDate ?? null,
               ],
             )
           ).rows[0] as Invoice;
@@ -137,8 +162,15 @@ export class BillingService {
     );
   }
 
-  /** Invoice with its payments and settlement summary (approved payments only). */
-  async getInvoice(ctx: Ctx, id: string): Promise<{ invoice: Invoice; payments: Payment[]; paid: string; outstanding: string }> {
+  /**
+   * Invoice with its payments and settlement summary (approved payments only).
+   * gross = amount + GST; tds is withheld from the vendor; netPayable is what
+   * the vendor is actually owed (gross − TDS), and settlement is against it.
+   */
+  async getInvoice(
+    ctx: Ctx,
+    id: string,
+  ): Promise<{ invoice: Invoice; payments: Payment[]; gross: string; tds: string; netPayable: string; paid: string; outstanding: string }> {
     const orgId = this.requireOrg(ctx);
     const res = await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const invoice = (await client.query(`select ${INV_COLS} from vendor_invoices where id = $1`, [id])).rows[0] as Invoice | undefined;
@@ -147,9 +179,18 @@ export class BillingService {
       const paid = (
         (await client.query(`select coalesce(sum(amount), 0)::text as s from payments where invoice_id = $1 and status = 'approved'`, [id])).rows[0] as { s: string }
       ).s;
-      const total = Number(invoice.amount) + Number(invoice.tax_amount);
-      const outstanding = (total - Number(paid)).toFixed(4);
-      return { invoice, payments, paid, outstanding };
+      const gross = Number(invoice.amount) + Number(invoice.tax_amount);
+      const netPayable = gross - Number(invoice.tds_amount);
+      const outstanding = (netPayable - Number(paid)).toFixed(4);
+      return {
+        invoice,
+        payments,
+        gross: gross.toFixed(4),
+        tds: Number(invoice.tds_amount).toFixed(4),
+        netPayable: netPayable.toFixed(4),
+        paid,
+        outstanding,
+      };
     });
     if (!res) throw new NotFoundException('Invoice not found');
     return res;
@@ -159,21 +200,56 @@ export class BillingService {
     const orgId = this.requireOrg(ctx);
     if (Number.isNaN(expectedVersion)) throw new BadRequestException('If-Match version is required');
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
-      const cur = (await client.query(`select status, version from vendor_invoices where id = $1`, [id])).rows[0] as { status: string; version: number } | undefined;
+      const cur = (
+        await client.query(
+          `select status, version, amount, tax_amount, gst_rate, gst_treatment, tds_section, tds_rate from vendor_invoices where id = $1`,
+          [id],
+        )
+      ).rows[0] as
+        | {
+            status: string;
+            version: number;
+            amount: string;
+            tax_amount: string;
+            gst_rate: string;
+            gst_treatment: 'none' | 'intra' | 'inter';
+            tds_section: string | null;
+            tds_rate: string;
+          }
+        | undefined;
       if (!cur) throw new NotFoundException('Invoice not found');
       if (cur.version !== expectedVersion) throw new ConflictException('Invoice changed — refetch and retry');
       if (cur.status !== 'draft') throw new ConflictException('Only draft invoices can be edited');
+
+      // Recompute the whole tax breakdown from the merged inputs so the stored
+      // GST split and TDS stay consistent with any changed amount/rate.
+      const amount = dto.amount ?? Number(cur.amount);
+      const tax = computeTax({
+        amount,
+        taxAmount: dto.taxAmount ?? Number(cur.tax_amount),
+        gstRate: dto.gstRate ?? Number(cur.gst_rate),
+        gstTreatment: dto.gstTreatment ?? cur.gst_treatment,
+        tdsSection: dto.tdsSection ?? cur.tds_section,
+        tdsRate: dto.tdsRate ?? Number(cur.tds_rate),
+      });
+
       const updated = (
         await client.query(
           `update vendor_invoices set
              description = coalesce($2, description),
-             amount = coalesce($3, amount),
-             tax_amount = coalesce($4, tax_amount),
-             vendor_ref = coalesce($5, vendor_ref),
-             due_date = coalesce($6, due_date),
+             amount = $3,
+             tax_amount = $4, gst_rate = $5, gst_treatment = $6, cgst = $7, sgst = $8, igst = $9,
+             tds_section = $10, tds_rate = $11, tds_amount = $12,
+             vendor_ref = coalesce($13, vendor_ref),
+             due_date = coalesce($14, due_date),
              version = version + 1
-           where id = $1 and version = $7 returning ${INV_COLS}`,
-          [id, dto.description ?? null, dto.amount ?? null, dto.taxAmount ?? null, dto.vendorRef ?? null, dto.dueDate ?? null, expectedVersion],
+           where id = $1 and version = $15 returning ${INV_COLS}`,
+          [
+            id, dto.description ?? null, amount,
+            tax.taxAmount, tax.gstRate, tax.gstTreatment, tax.cgst, tax.sgst, tax.igst,
+            tax.tdsSection, tax.tdsRate, tax.tdsAmount,
+            dto.vendorRef ?? null, dto.dueDate ?? null, expectedVersion,
+          ],
         )
       ).rows[0] as Invoice | undefined;
       if (!updated) throw new ConflictException('Concurrent modification');
@@ -302,8 +378,8 @@ export class BillingService {
       // Approving a payment moves money: enforce that approved payments never
       // exceed the invoice total (amount + tax).
       if (to === 'approved') {
-        const inv = (await client.query(`select amount, tax_amount from vendor_invoices where id = $1`, [cur.invoice_id])).rows[0] as
-          | { amount: string; tax_amount: string }
+        const inv = (await client.query(`select amount, tax_amount, tds_amount from vendor_invoices where id = $1`, [cur.invoice_id])).rows[0] as
+          | { amount: string; tax_amount: string; tds_amount: string }
           | undefined;
         if (!inv) throw new BadRequestException('Invoice not found');
         const approvedSoFar = Number(
@@ -311,8 +387,9 @@ export class BillingService {
             (await client.query(`select coalesce(sum(amount), 0) as s from payments where invoice_id = $1 and status = 'approved'`, [cur.invoice_id])).rows[0] as { s: string }
           ).s,
         );
-        const total = Number(inv.amount) + Number(inv.tax_amount);
-        if (approvedSoFar + Number(cur.amount) > total + 1e-9) {
+        // The vendor is paid the net (gross − TDS withheld), not the gross.
+        const netPayable = Number(inv.amount) + Number(inv.tax_amount) - Number(inv.tds_amount);
+        if (approvedSoFar + Number(cur.amount) > netPayable + 1e-9) {
           throw new BadRequestException('Payment exceeds the invoice outstanding balance');
         }
       }
@@ -334,6 +411,69 @@ export class BillingService {
         [id, `payment.${to}`],
       );
       return updated;
+    });
+  }
+
+  // --- Tax rollup ----------------------------------------------------------
+  /**
+   * Per-project GST/TDS summary over APPROVED invoices only: input GST credit
+   * (with the CGST/SGST/IGST split), TDS withheld grouped by section (the basis
+   * of the TDS remittance to the government), and taxable/gross/net totals.
+   */
+  async taxSummary(
+    ctx: Ctx,
+    projectId: string,
+  ): Promise<{
+    projectId: string;
+    taxable: string;
+    gstInput: { cgst: string; sgst: string; igst: string; total: string };
+    tdsBySection: Array<{ section: string; base: string; amount: string }>;
+    tdsTotal: string;
+    gross: string;
+    netPayable: string;
+  }> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const agg = (
+        await client.query(
+          `select
+             coalesce(sum(amount), 0)::text      as taxable,
+             coalesce(sum(cgst), 0)::text        as cgst,
+             coalesce(sum(sgst), 0)::text        as sgst,
+             coalesce(sum(igst), 0)::text        as igst,
+             coalesce(sum(tax_amount), 0)::text  as gst_total,
+             coalesce(sum(tds_amount), 0)::text  as tds_total,
+             coalesce(sum(amount + tax_amount), 0)::text              as gross,
+             coalesce(sum(amount + tax_amount - tds_amount), 0)::text as net
+           from vendor_invoices
+           where project_id = $1 and status = 'approved'`,
+          [projectId],
+        )
+      ).rows[0] as {
+        taxable: string; cgst: string; sgst: string; igst: string;
+        gst_total: string; tds_total: string; gross: string; net: string;
+      };
+      const bySection = (
+        await client.query(
+          `select coalesce(tds_section, 'unspecified') as section,
+                  sum(amount)::text     as base,
+                  sum(tds_amount)::text as amount
+             from vendor_invoices
+            where project_id = $1 and status = 'approved' and tds_amount > 0
+            group by coalesce(tds_section, 'unspecified')
+            order by section`,
+          [projectId],
+        )
+      ).rows as Array<{ section: string; base: string; amount: string }>;
+      return {
+        projectId,
+        taxable: agg.taxable,
+        gstInput: { cgst: agg.cgst, sgst: agg.sgst, igst: agg.igst, total: agg.gst_total },
+        tdsBySection: bySection,
+        tdsTotal: agg.tds_total,
+        gross: agg.gross,
+        netPayable: agg.net,
+      };
     });
   }
 }

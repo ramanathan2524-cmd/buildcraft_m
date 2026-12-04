@@ -147,6 +147,44 @@ export class FinanceService {
     });
   }
 
+  /**
+   * Project GST/TDS position: output liability (GST charged to the client on
+   * certified RA bills) netted against input credit (GST paid to vendors on
+   * approved invoices), and the two TDS flows — what we withheld from vendors
+   * and must remit, and what clients withheld from us that we can claim.
+   * Input GST counts only the CGST/SGST/IGST split (legacy flat tax carries no
+   * claimable credit and is excluded).
+   */
+  async gstPosition(ctx: Ctx, projectId: string) {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const row = async (sql: string) => (await client.query(sql, [projectId])).rows[0] as Record<string, string>;
+
+      const out = await row(
+        `select coalesce(sum(cgst),0) cgst, coalesce(sum(sgst),0) sgst, coalesce(sum(igst),0) igst,
+                coalesce(sum(gst_amount),0) total, coalesce(sum(tds_amount),0) tds
+           from ra_bills where project_id = $1 and status = 'certified'`,
+      );
+      const inp = await row(
+        `select coalesce(sum(cgst),0) cgst, coalesce(sum(sgst),0) sgst, coalesce(sum(igst),0) igst,
+                coalesce(sum(cgst + sgst + igst),0) total, coalesce(sum(tds_amount),0) tds
+           from vendor_invoices where project_id = $1 and status = 'approved'`,
+      );
+
+      const f = (n: number) => n.toFixed(4);
+      const outputGst = Number(out.total);
+      const inputGst = Number(inp.total);
+      const tdsPayable = Number(inp.tds); // withheld from vendors → remit to govt
+      const tdsCredit = Number(out.tds); // withheld by clients from us → claim
+      return {
+        outputGst: { cgst: f(Number(out.cgst)), sgst: f(Number(out.sgst)), igst: f(Number(out.igst)), total: f(outputGst) },
+        inputGst: { cgst: f(Number(inp.cgst)), sgst: f(Number(inp.sgst)), igst: f(Number(inp.igst)), total: f(inputGst) },
+        netGstPayable: f(outputGst - inputGst),
+        tds: { payableToGovt: f(tdsPayable), creditReceivable: f(tdsCredit) },
+      };
+    });
+  }
+
   /** Budget vs actual (actual = sum of APPROVED expenses, incl. reversals). */
   async budgetVsActual(ctx: Ctx, projectId: string) {
     const orgId = this.requireOrg(ctx);

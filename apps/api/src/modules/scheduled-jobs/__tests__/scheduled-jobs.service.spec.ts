@@ -1,0 +1,86 @@
+import { describe, it, expect } from 'vitest';
+import { ForbiddenException } from '@nestjs/common';
+import { ScheduledJobsService } from '../scheduled-jobs.service';
+import { DbService } from '../../../db/db.service';
+import { MaintenanceService } from '../../maintenance/maintenance.service';
+import { AlertsService } from '../../portfolio/alerts.service';
+
+const CTX = { orgId: 'org1', userId: 'u1' };
+
+interface RunLog { kind: string; status: string; detail: string | null; error: string | null }
+
+/** Fake db: the claim UPDATE returns `claimed`; run-log inserts are recorded. */
+function fakeDb(claimed: { id: string; kind: string }[], log: RunLog[]) {
+  const client = {
+    query: async (sql: string, params: unknown[] = []) => {
+      if (sql.includes('returning id, kind')) return { rows: claimed };
+      if (sql.includes('insert into scheduled_job_runs')) {
+        log.push({ kind: params[1] as string, status: params[2] as string, detail: params[3] as string | null, error: params[4] as string | null });
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  };
+  return { withTenant: async <T>(_c: unknown, fn: (c: typeof client) => Promise<T>) => fn(client) } as unknown as DbService;
+}
+
+const maintenance = (impl: () => Promise<{ created: unknown[] }>) => ({ run: impl }) as unknown as MaintenanceService;
+const alerts = (impl: () => Promise<Record<string, unknown>>) => ({ run: impl }) as unknown as AlertsService;
+
+describe('ScheduledJobsService.tick', () => {
+  it('dispatches each claimed job to its handler and logs success', async () => {
+    const log: RunLog[] = [];
+    const db = fakeDb([{ id: 'j1', kind: 'ppm_run' }, { id: 'j2', kind: 'portfolio_alerts' }], log);
+    const svc = new ScheduledJobsService(
+      db,
+      maintenance(async () => ({ created: [{}, {}, {}] })),
+      alerts(async () => ({ notificationsCreated: 4 })),
+    );
+    const out = await svc.tick(CTX);
+
+    expect(out.ran).toBe(2);
+    const ppm = out.results.find((r) => r.kind === 'ppm_run')!;
+    expect(ppm.status).toBe('success');
+    expect(ppm.detail).toEqual({ created: 3 }); // summarised, not the raw array
+    const al = out.results.find((r) => r.kind === 'portfolio_alerts')!;
+    expect(al.detail).toEqual({ notificationsCreated: 4 });
+
+    expect(log).toHaveLength(2);
+    expect(log.every((l) => l.status === 'success')).toBe(true);
+  });
+
+  it('captures a handler failure as an error run without aborting the tick', async () => {
+    const log: RunLog[] = [];
+    const db = fakeDb([{ id: 'j1', kind: 'ppm_run' }, { id: 'j2', kind: 'portfolio_alerts' }], log);
+    const svc = new ScheduledJobsService(
+      db,
+      maintenance(async () => { throw new Error('ppm boom'); }),
+      alerts(async () => ({ notificationsCreated: 0 })),
+    );
+    const out = await svc.tick(CTX);
+
+    expect(out.ran).toBe(2);
+    const ppm = out.results.find((r) => r.kind === 'ppm_run')!;
+    expect(ppm.status).toBe('error');
+    expect(ppm.error).toBe('ppm boom');
+    const al = out.results.find((r) => r.kind === 'portfolio_alerts')!;
+    expect(al.status).toBe('success'); // the second job still ran
+
+    const errLog = log.find((l) => l.kind === 'ppm_run')!;
+    expect(errLog.status).toBe('error');
+    expect(errLog.error).toBe('ppm boom');
+  });
+
+  it('does nothing when no jobs are due', async () => {
+    const log: RunLog[] = [];
+    const svc = new ScheduledJobsService(fakeDb([], log), maintenance(async () => ({ created: [] })), alerts(async () => ({})));
+    const out = await svc.tick(CTX);
+    expect(out.ran).toBe(0);
+    expect(log).toHaveLength(0);
+  });
+
+  it('refuses when there is no active organization', async () => {
+    const svc = new ScheduledJobsService(fakeDb([], []), maintenance(async () => ({ created: [] })), alerts(async () => ({})));
+    await expect(svc.tick({ orgId: null, userId: 'u1' })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

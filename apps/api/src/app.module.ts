@@ -28,7 +28,24 @@ import { BillingModule } from './modules/billing/billing.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
 import { RaBillsModule } from './modules/ra-bills/ra-bills.module';
 import { ReceiptsModule } from './modules/receipts/receipts.module';
+import { ContractorBillsModule } from './modules/contractor-bills/contractor-bills.module';
 import { EstimatesModule } from './modules/estimates/estimates.module';
+import { PlanningModule } from './modules/planning/planning.module';
+import { SubmittalsModule } from './modules/submittals/submittals.module';
+import { NcrsModule } from './modules/ncrs/ncrs.module';
+import { TransmittalsModule } from './modules/transmittals/transmittals.module';
+import { EquipmentModule } from './modules/equipment/equipment.module';
+import { RfqsModule } from './modules/rfqs/rfqs.module';
+import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
+import { MembershipsModule } from './modules/memberships/memberships.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { SyncModule } from './modules/sync/sync.module';
+import { AssetsModule } from './modules/assets/assets.module';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module';
+import { HandoverModule } from './modules/handover/handover.module';
+import { PortfolioModule } from './modules/portfolio/portfolio.module';
+import { ScheduledJobsModule } from './modules/scheduled-jobs/scheduled-jobs.module';
+import { MeetingsModule } from './modules/meetings/meetings.module';
 
 @Module({
   imports: [
@@ -57,7 +74,24 @@ import { EstimatesModule } from './modules/estimates/estimates.module';
     ContractsModule,
     RaBillsModule,
     ReceiptsModule,
+    ContractorBillsModule,
     EstimatesModule,
+    PlanningModule,
+    SubmittalsModule,
+    NcrsModule,
+    TransmittalsModule,
+    EquipmentModule,
+    RfqsModule,
+    ReconciliationModule,
+    MembershipsModule,
+    AuditModule,
+    SyncModule,
+    AssetsModule,
+    MaintenanceModule,
+    HandoverModule,
+    PortfolioModule,
+    ScheduledJobsModule,
+    MeetingsModule,
   ],
   providers: [
     // Guard chain runs in this order:

@@ -47,6 +47,13 @@ export class FinanceController {
     return { data: await this.finance.projectFinancialSummary(ctx, projectId) };
   }
 
+  @Get('gst-position')
+  @RequirePermission('finance:read')
+  async gstPosition(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.finance.gstPosition(ctx, projectId) };
+  }
+
   @Get('expenses')
   @RequirePermission('expense:read')
   async listExpenses(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
