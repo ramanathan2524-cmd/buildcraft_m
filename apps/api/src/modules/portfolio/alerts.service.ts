@@ -8,12 +8,13 @@ const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
     workOrdersOverdue: number;
     schedulesOverdue: number;
+    apiKeysExpiring: number;
   };
   notificationsCreated: number;
 }
@@ -48,6 +49,7 @@ export class AlertsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const assetManagers = await this.membersWithPermission(client, 'asset:manage');
       const ppmPlanners = await this.membersWithPermission(client, 'maintenance:plan');
+      const apiKeyManagers = await this.membersWithPermission(client, 'apikey:manage');
 
       let created = 0;
       const fanOut = async (
@@ -123,14 +125,31 @@ export class AlertsService {
         });
       }
 
+      // API keys expiring within the horizon (not yet revoked).
+      const keysExpiring = (
+        await client.query(
+          `select id, name, prefix, expires_at, (expires_at::date - current_date) as days_left
+             from api_keys
+            where revoked_at is null and expires_at is not null
+              and expires_at between now() and now() + make_interval(days => $1)`,
+          [HORIZON_DAYS],
+        )
+      ).rows as { id: string; name: string; prefix: string; expires_at: string; days_left: number }[];
+      for (const k of keysExpiring) {
+        await fanOut(apiKeyManagers, 'apikey.expiring', `apikey_expiring:${k.id}`, {
+          apiKeyId: k.id, name: k.name, prefix: k.prefix, expiresAt: k.expires_at, daysLeft: Number(k.days_left),
+        });
+      }
+
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
           workOrdersOverdue: woOverdue.length,
           schedulesOverdue: schedOverdue.length,
+          apiKeysExpiring: keysExpiring.length,
         },
         notificationsCreated: created,
       };

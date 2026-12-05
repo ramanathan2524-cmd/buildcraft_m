@@ -23,7 +23,7 @@ const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 interface Notification { type: string; payload: Record<string, unknown> }
-interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number }; notificationsCreated: number }
+interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number }; notificationsCreated: number }
 
 d('HTTP e2e — portfolio alerts sweep', () => {
   let h: E2EHarness;
@@ -52,10 +52,15 @@ d('HTTP e2e — portfolio alerts sweep', () => {
     await h.call('/maintenance/schedules', {
       tok: owner, org: ACME, method: 'POST', body: { assetId: asset.id, title: 'Overdue service', frequencyDays: 365, firstDue: dateIn(-1) },
     });
+    // An API key expiring within the horizon (the Owner holds apikey:manage).
+    await h.call('/api-keys', {
+      tok: owner, org: ACME, method: 'POST', body: { name: 'expiring-ci', scopes: ['project:read'], expiresAt: new Date(Date.now() + 30 * 86400000).toISOString() },
+    });
 
     const first = ((await runAlerts(owner).then((r) => r.json())) as { data: Summary }).data;
     expect(first.subjects.warrantyExpiring).toBeGreaterThanOrEqual(1);
     expect(first.subjects.schedulesOverdue).toBeGreaterThanOrEqual(1);
+    expect(first.subjects.apiKeysExpiring).toBeGreaterThanOrEqual(1);
     expect(first.notificationsCreated).toBeGreaterThanOrEqual(2); // warranty + schedule, to the owner
 
     // The owner received the warranty alert for this very asset.

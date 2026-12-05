@@ -29,21 +29,27 @@ function fakeNotifs(alreadySeen: Set<string> = new Set()) {
 function rowsFor(spec: {
   asset?: string[];
   ppm?: string[];
+  apikey?: string[];
   warranty?: Record<string, unknown>[];
   dlp?: Record<string, unknown>[];
   wo?: Record<string, unknown>[];
   sched?: Record<string, unknown>[];
+  keys?: Record<string, unknown>[];
 }) {
   return (sql: string, params: unknown[]): Record<string, unknown>[] => {
     if (sql.includes('from memberships')) {
       const key = params[0];
-      const ids = key === 'asset:manage' ? spec.asset ?? [] : key === 'maintenance:plan' ? spec.ppm ?? [] : [];
+      const ids = key === 'asset:manage' ? spec.asset ?? []
+        : key === 'maintenance:plan' ? spec.ppm ?? []
+        : key === 'apikey:manage' ? spec.apikey ?? []
+        : [];
       return ids.map((user_id) => ({ user_id }));
     }
     if (sql.includes('warranty_end between')) return spec.warranty ?? [];
     if (sql.includes('defect_liability_until between')) return spec.dlp ?? [];
     if (sql.includes('from maintenance_work_orders')) return spec.wo ?? [];
     if (sql.includes('from maintenance_schedules')) return spec.sched ?? [];
+    if (sql.includes('from api_keys')) return spec.keys ?? [];
     return [];
   };
 }
@@ -59,8 +65,8 @@ describe('AlertsService.run', () => {
     }));
     const out = await new AlertsService(db, svc).run(CTX);
 
-    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1 });
-    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0 });
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0 });
     expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
 
     const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');
@@ -72,6 +78,23 @@ describe('AlertsService.run', () => {
     expect(wo).toHaveLength(1);
     expect(wo[0].userId).toBe('P1');
     expect(wo[0].key).toMatch(/^wo_overdue:O1:/);
+  });
+
+  it('fans API-key-expiry alerts to apikey:manage holders', async () => {
+    const { svc, calls } = fakeNotifs();
+    const db = fakeDb(rowsFor({
+      apikey: ['K1'],
+      keys: [{ id: 'KEY1', name: 'ci', prefix: 'bck_live_abc…', expires_at: '2027-02-01T00:00:00Z', days_left: 30 }],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.recipients.apiKeyManagers).toBe(1);
+    expect(out.subjects.apiKeysExpiring).toBe(1);
+    const key = calls.filter((c) => c.type === 'apikey.expiring');
+    expect(key).toHaveLength(1);
+    expect(key[0].userId).toBe('K1');
+    expect(key[0].key).toMatch(/^apikey_expiring:KEY1:\d{4}-\d{2}-\d{2}$/);
+    expect(key[0].payload.daysLeft).toBe(30);
   });
 
   it('does not count a notification that already existed (idempotent re-run)', async () => {
