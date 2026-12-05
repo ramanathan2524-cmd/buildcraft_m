@@ -51,20 +51,57 @@ export interface SlaTargets {
   resolutionHours: number;
 }
 
+export type SlaPolicy = Record<string, SlaTargets>;
+
 /**
- * First-response and resolution SLA windows per priority, in calendar hours.
- * An unknown priority falls back to 'medium'. These are code-defined policy,
- * not configurable per org (see the honest gap in the module doc).
+ * Default first-response and resolution SLA windows per priority, in calendar
+ * hours. Used when an org has configured no policy (or a partial one). An
+ * unknown priority falls back to 'medium'.
  */
-const SLA_POLICY: Record<string, SlaTargets> = {
+export const DEFAULT_SLA_POLICY: SlaPolicy = {
   urgent: { responseHours: 1, resolutionHours: 8 },
   high: { responseHours: 4, resolutionHours: 24 },
   medium: { responseHours: 8, resolutionHours: 72 },
   low: { responseHours: 24, resolutionHours: 168 },
 };
 
-export function slaTargets(priority: string): SlaTargets {
-  return SLA_POLICY[priority] ?? SLA_POLICY.medium;
+/** Inclusive bounds an SLA window must stay within (also a DB check): 1h .. 1yr. */
+export const SLA_HOURS_MIN = 1;
+export const SLA_HOURS_MAX = 8760;
+
+/** A stored sla_settings row (numbers may arrive as strings from pg). */
+export interface SlaSettingsRow {
+  urgent_response_hours: number | string;
+  urgent_resolution_hours: number | string;
+  high_response_hours: number | string;
+  high_resolution_hours: number | string;
+  medium_response_hours: number | string;
+  medium_resolution_hours: number | string;
+  low_response_hours: number | string;
+  low_resolution_hours: number | string;
+}
+
+/** One field: the stored value when a valid in-bounds integer, else the default. */
+function resolveHours(value: number | string | null | undefined, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < SLA_HOURS_MIN || n > SLA_HOURS_MAX) return fallback;
+  return Math.round(n);
+}
+
+/** The effective policy for an org: its stored row, falling back to the defaults per field. */
+export function slaPolicyFromRow(row: SlaSettingsRow | null | undefined): SlaPolicy {
+  const d = DEFAULT_SLA_POLICY;
+  if (!row) return { urgent: { ...d.urgent }, high: { ...d.high }, medium: { ...d.medium }, low: { ...d.low } };
+  return {
+    urgent: { responseHours: resolveHours(row.urgent_response_hours, d.urgent.responseHours), resolutionHours: resolveHours(row.urgent_resolution_hours, d.urgent.resolutionHours) },
+    high: { responseHours: resolveHours(row.high_response_hours, d.high.responseHours), resolutionHours: resolveHours(row.high_resolution_hours, d.high.resolutionHours) },
+    medium: { responseHours: resolveHours(row.medium_response_hours, d.medium.responseHours), resolutionHours: resolveHours(row.medium_resolution_hours, d.medium.resolutionHours) },
+    low: { responseHours: resolveHours(row.low_response_hours, d.low.responseHours), resolutionHours: resolveHours(row.low_resolution_hours, d.low.resolutionHours) },
+  };
+}
+
+export function slaTargets(priority: string, policy: SlaPolicy = DEFAULT_SLA_POLICY): SlaTargets {
+  return policy[priority] ?? policy.medium ?? DEFAULT_SLA_POLICY.medium;
 }
 
 export interface SlaStatus {
@@ -99,8 +136,8 @@ export interface SlaInput {
  * Resolution is considered met at resolved_at, or at closed_at for a ticket
  * closed without a separate resolve step.
  */
-export function computeSla(t: SlaInput, nowIso: string): SlaStatus {
-  const { responseHours, resolutionHours } = slaTargets(t.priority);
+export function computeSla(t: SlaInput, nowIso: string, policy: SlaPolicy = DEFAULT_SLA_POLICY): SlaStatus {
+  const { responseHours, resolutionHours } = slaTargets(t.priority, policy);
   const created = Date.parse(t.created_at);
   const now = Date.parse(nowIso);
   if (!Number.isFinite(created)) {

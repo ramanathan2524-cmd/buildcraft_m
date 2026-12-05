@@ -8,13 +8,17 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
-import { AddCommentDto, CreateTicketDto, UpdateTicketDto } from './dto/support-tickets.dto';
+import { AddCommentDto, CreateTicketDto, UpdateSlaSettingsDto, UpdateTicketDto } from './dto/support-tickets.dto';
 import {
   computeSla,
+  DEFAULT_SLA_POLICY,
   requiresResolution,
   shouldStampFirstResponse,
+  slaPolicyFromRow,
   transitionError,
   visibleComments,
+  type SlaPolicy,
+  type SlaSettingsRow,
   type SlaStatus,
 } from './support-tickets.util';
 
@@ -53,9 +57,12 @@ export interface TicketComment {
 const COLS = `id, project_id, number, subject, body, category, priority, status, requester_id,
   assignee_id, resolution, first_response_at, resolved_by, resolved_at, closed_by, closed_at, version, created_at`;
 
+const SLA_COLS = `urgent_response_hours, urgent_resolution_hours, high_response_hours, high_resolution_hours,
+  medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours`;
+
 /** Attach the computed SLA state (first-response + resolution timers) to a ticket. */
-function withSla(ticket: Ticket, nowIso: string): TicketWithSla {
-  return { ...ticket, sla: computeSla(ticket, nowIso) };
+function withSla(ticket: Ticket, nowIso: string, policy: SlaPolicy): TicketWithSla {
+  return { ...ticket, sla: computeSla(ticket, nowIso, policy) };
 }
 
 interface Ctx {
@@ -79,6 +86,13 @@ export class SupportTicketsService {
   private requireOrg(ctx: Ctx): string {
     if (!ctx.orgId) throw new ForbiddenException('No active organization');
     return ctx.orgId;
+  }
+
+  private async loadSlaPolicy(client: PoolClient): Promise<SlaPolicy> {
+    const row = (await client.query(`select ${SLA_COLS} from sla_settings limit 1`)).rows[0] as
+      | SlaSettingsRow
+      | undefined;
+    return slaPolicyFromRow(row);
   }
 
   private async isOrgMember(client: PoolClient, userId: string): Promise<boolean> {
@@ -131,7 +145,8 @@ export class SupportTicketsService {
   async list(ctx: Ctx, filter: ListFilter): Promise<TicketWithSla[]> {
     const orgId = this.requireOrg(ctx);
     const now = new Date().toISOString();
-    return this.db.withTenant({ orgId, userId: ctx.userId }, (client) => {
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const policy = await this.loadSlaPolicy(client);
       const where: string[] = [];
       const params: unknown[] = [];
       if (filter.status) {
@@ -149,7 +164,7 @@ export class SupportTicketsService {
       const clause = where.length ? `where ${where.join(' and ')}` : '';
       return client
         .query(`select ${COLS} from support_tickets ${clause} order by created_at desc`, params)
-        .then((r) => (r.rows as Ticket[]).map((t) => withSla(t, now)));
+        .then((r) => (r.rows as Ticket[]).map((t) => withSla(t, now, policy)));
     });
   }
 
@@ -158,6 +173,7 @@ export class SupportTicketsService {
     const canSeeInternal = await this.permissions.has({ orgId, userId: ctx.userId }, 'ticket:manage');
     const now = new Date().toISOString();
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const policy = await this.loadSlaPolicy(client);
       const ticket = (await client.query(`select ${COLS} from support_tickets where id = $1`, [id])).rows[0] as
         | Ticket
         | undefined;
@@ -169,7 +185,61 @@ export class SupportTicketsService {
           [id],
         )
       ).rows as TicketComment[];
-      return { ticket: withSla(ticket, now), comments: visibleComments(all, canSeeInternal) };
+      return { ticket: withSla(ticket, now, policy), comments: visibleComments(all, canSeeInternal) };
+    });
+  }
+
+  // ── SLA policy ────────────────────────────────────────────────────────────
+
+  /** The org's effective SLA policy — its stored row, falling back to the code defaults per field. */
+  async getSlaSettings(ctx: Ctx): Promise<{ policy: SlaPolicy; defaults: SlaPolicy }> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => ({
+      policy: await this.loadSlaPolicy(client),
+      defaults: {
+        urgent: { ...DEFAULT_SLA_POLICY.urgent }, high: { ...DEFAULT_SLA_POLICY.high },
+        medium: { ...DEFAULT_SLA_POLICY.medium }, low: { ...DEFAULT_SLA_POLICY.low },
+      },
+    }));
+  }
+
+  async updateSlaSettings(ctx: Ctx, dto: UpdateSlaSettingsDto): Promise<SlaPolicy> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const cur = await this.loadSlaPolicy(client);
+      const next: SlaPolicy = {
+        urgent: { responseHours: dto.urgentResponseHours ?? cur.urgent.responseHours, resolutionHours: dto.urgentResolutionHours ?? cur.urgent.resolutionHours },
+        high: { responseHours: dto.highResponseHours ?? cur.high.responseHours, resolutionHours: dto.highResolutionHours ?? cur.high.resolutionHours },
+        medium: { responseHours: dto.mediumResponseHours ?? cur.medium.responseHours, resolutionHours: dto.mediumResolutionHours ?? cur.medium.resolutionHours },
+        low: { responseHours: dto.lowResponseHours ?? cur.low.responseHours, resolutionHours: dto.lowResolutionHours ?? cur.low.resolutionHours },
+      };
+      await client.query(
+        `insert into sla_settings (org_id,
+           urgent_response_hours, urgent_resolution_hours, high_response_hours, high_resolution_hours,
+           medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours, updated_by)
+         values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, $8, current_user_id())
+         on conflict (org_id) do update set
+           urgent_response_hours = excluded.urgent_response_hours,
+           urgent_resolution_hours = excluded.urgent_resolution_hours,
+           high_response_hours = excluded.high_response_hours,
+           high_resolution_hours = excluded.high_resolution_hours,
+           medium_response_hours = excluded.medium_response_hours,
+           medium_resolution_hours = excluded.medium_resolution_hours,
+           low_response_hours = excluded.low_response_hours,
+           low_resolution_hours = excluded.low_resolution_hours,
+           updated_by = current_user_id(),
+           version = sla_settings.version + 1`,
+        [
+          next.urgent.responseHours, next.urgent.resolutionHours, next.high.responseHours, next.high.resolutionHours,
+          next.medium.responseHours, next.medium.resolutionHours, next.low.responseHours, next.low.resolutionHours,
+        ],
+      );
+      await client.query(
+        `insert into audit_log (org_id, actor_id, action, resource_type, resource_id, after)
+           values (current_org_id(), current_user_id(), 'ticket.sla_configure', 'support_ticket', null, $1::jsonb)`,
+        [JSON.stringify(next)],
+      );
+      return next;
     });
   }
 

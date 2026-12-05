@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { computeSla } from '../support-tickets/support-tickets.util';
+import { computeSla, slaPolicyFromRow, type SlaSettingsRow } from '../support-tickets/support-tickets.util';
 
 /** Horizon for "expiring soon" warranty / DLP alerts, in days. */
 const HORIZON_DAYS = 90;
@@ -158,9 +158,17 @@ export class AlertsService {
         first_response_at: string | null; resolved_at: string | null; closed_at: string | null;
         created_at: string; assignee_id: string | null;
       }[];
+      const slaRow = (
+        await client.query(
+          `select urgent_response_hours, urgent_resolution_hours, high_response_hours, high_resolution_hours,
+                  medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours
+             from sla_settings limit 1`,
+        )
+      ).rows[0] as SlaSettingsRow | undefined;
+      const slaPolicy = slaPolicyFromRow(slaRow);
       const breaching = new Set<string>();
       for (const t of openTickets) {
-        const sla = computeSla(t, new Date().toISOString());
+        const sla = computeSla(t, new Date().toISOString(), slaPolicy);
         if (sla.responseBreached && !sla.responded) {
           breaching.add(t.id);
           await fanOut(ticketManagers, 'ticket.sla_breach', `ticket_sla_response:${t.id}`, {

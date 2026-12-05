@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsOptional, IsString, Length } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { IsUuid } from '../../../common/validation/is-uuid';
 
 export const TICKET_CATEGORIES = ['incident', 'bug', 'request', 'question', 'other'] as const;
@@ -53,6 +53,18 @@ export class UpdateTicketDto {
   @IsString()
   @Length(0, 4000)
   resolution?: string;
+}
+
+/** Partial update of the org's per-priority SLA windows (hours, 1 .. 8760). */
+export class UpdateSlaSettingsDto {
+  @IsOptional() @IsInt() @Min(1) @Max(8760) urgentResponseHours?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(8760) urgentResolutionHours?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(8760) highResponseHours?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(8760) highResolutionHours?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(8760) mediumResponseHours?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(8760) mediumResolutionHours?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(8760) lowResponseHours?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(8760) lowResolutionHours?: number;
 }
 
 export class AddCommentDto {

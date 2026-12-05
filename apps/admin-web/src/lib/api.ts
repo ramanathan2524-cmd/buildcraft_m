@@ -1719,6 +1719,25 @@ export async function addTicketComment(
   return (await apiFetch<{ data: TicketComment }>(`/support-tickets/${id}/comments`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
 
+export interface SlaTargets { responseHours: number; resolutionHours: number }
+export interface SlaPolicy { urgent: SlaTargets; high: SlaTargets; medium: SlaTargets; low: SlaTargets }
+export interface SlaSettings { policy: SlaPolicy; defaults: SlaPolicy }
+
+export async function getSlaSettings(orgId: string): Promise<SlaSettings> {
+  return (await apiFetch<{ data: SlaSettings }>('/support-tickets/sla', orgId)).data;
+}
+export async function updateSlaSettings(
+  orgId: string,
+  input: Partial<{
+    urgentResponseHours: number; urgentResolutionHours: number;
+    highResponseHours: number; highResolutionHours: number;
+    mediumResponseHours: number; mediumResolutionHours: number;
+    lowResponseHours: number; lowResolutionHours: number;
+  }>,
+): Promise<SlaPolicy> {
+  return (await apiFetch<{ data: SlaPolicy }>('/support-tickets/sla', orgId, { method: 'PUT', body: JSON.stringify(input) })).data;
+}
+
 // --- CRM leads -------------------------------------------------------------
 export interface Lead {
   id: string;

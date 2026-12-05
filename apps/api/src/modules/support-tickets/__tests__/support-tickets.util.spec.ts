@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeSla,
+  DEFAULT_SLA_POLICY,
   requiresResolution,
   shouldStampFirstResponse,
+  slaPolicyFromRow,
   slaTargets,
   transitionError,
   visibleComments,
@@ -67,6 +69,47 @@ describe('support-tickets.util', () => {
       expect(slaTargets('low')).toEqual({ responseHours: 24, resolutionHours: 168 });
       expect(slaTargets('nonsense')).toEqual(slaTargets('medium'));
     });
+    it('honours a supplied policy over the defaults', () => {
+      const policy = { ...DEFAULT_SLA_POLICY, urgent: { responseHours: 2, resolutionHours: 4 } };
+      expect(slaTargets('urgent', policy)).toEqual({ responseHours: 2, resolutionHours: 4 });
+      expect(slaTargets('high', policy)).toEqual(DEFAULT_SLA_POLICY.high); // untouched
+    });
+  });
+
+  describe('slaPolicyFromRow', () => {
+    it('returns the defaults when no row is stored', () => {
+      expect(slaPolicyFromRow(null)).toEqual(DEFAULT_SLA_POLICY);
+    });
+    it('reads a stored row and coerces string numbers', () => {
+      const p = slaPolicyFromRow({
+        urgent_response_hours: '2', urgent_resolution_hours: 6,
+        high_response_hours: 3, high_resolution_hours: 12,
+        medium_response_hours: 10, medium_resolution_hours: 48,
+        low_response_hours: 20, low_resolution_hours: 200,
+      });
+      expect(p.urgent).toEqual({ responseHours: 2, resolutionHours: 6 });
+      expect(p.low).toEqual({ responseHours: 20, resolutionHours: 200 });
+    });
+    it('falls back per field on an out-of-bounds or unparseable value', () => {
+      const p = slaPolicyFromRow({
+        urgent_response_hours: 0, // < min → default 1
+        urgent_resolution_hours: 99999, // > max → default 8
+        high_response_hours: 'x', // unparseable → default 4
+        high_resolution_hours: 24,
+        medium_response_hours: 8, medium_resolution_hours: 72,
+        low_response_hours: 24, low_resolution_hours: 168,
+      });
+      expect(p.urgent).toEqual({ responseHours: 1, resolutionHours: 8 });
+      expect(p.high.responseHours).toBe(4);
+    });
+  });
+
+  it('computeSla uses a supplied policy window', () => {
+    // medium default response is 8h; override to 2h and it breaches at 3h in.
+    const policy = { ...DEFAULT_SLA_POLICY, medium: { responseHours: 2, resolutionHours: 72 } };
+    const t = { priority: 'medium', created_at: '2026-01-01T00:00:00Z', first_response_at: null, resolved_at: null, closed_at: null, status: 'open' };
+    expect(computeSla(t, '2026-01-01T03:00:00Z').responseBreached).toBe(false); // default 8h not breached
+    expect(computeSla(t, '2026-01-01T03:00:00Z', policy).responseBreached).toBe(true); // 2h window breached
   });
 
   describe('computeSla', () => {

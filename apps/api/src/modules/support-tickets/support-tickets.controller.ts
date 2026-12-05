@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
-import { AddCommentDto, CreateTicketDto, UpdateTicketDto } from './dto/support-tickets.dto';
+import { AddCommentDto, CreateTicketDto, UpdateSlaSettingsDto, UpdateTicketDto } from './dto/support-tickets.dto';
 import { SupportTicketsService } from './support-tickets.service';
 
 @Controller('support-tickets')
@@ -24,6 +24,19 @@ export class SupportTicketsController {
   @RequirePermission('ticket:create')
   async create(@CurrentContext() ctx: RequestContext, @Body() dto: CreateTicketDto) {
     return { data: await this.tickets.create(ctx, dto) };
+  }
+
+  // SLA policy — static paths declared before ':id' so they are not read as an id.
+  @Get('sla')
+  @RequirePermission('ticket:manage')
+  async getSla(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.tickets.getSlaSettings(ctx) };
+  }
+
+  @Put('sla')
+  @RequirePermission('ticket:manage')
+  async putSla(@CurrentContext() ctx: RequestContext, @Body() dto: UpdateSlaSettingsDto) {
+    return { data: await this.tickets.updateSlaSettings(ctx, dto) };
   }
 
   @Get(':id')

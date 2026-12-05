@@ -5,9 +5,12 @@ import { useOrg } from '../OrgProvider';
 import {
   addTicketComment,
   createTicket,
+  getSlaSettings,
   getTicket,
   listTickets,
+  updateSlaSettings,
   updateTicket,
+  type SlaSettings,
   type Ticket,
   type TicketComment,
   type TicketSla,
@@ -88,6 +91,9 @@ export default function SupportPage() {
   const [internal, setInternal] = useState(false);
   const [resolution, setResolution] = useState('');
 
+  // SLA policy (only loads for ticket:manage holders; a 403 just hides the card)
+  const [sla, setSla] = useState<SlaSettings | null>(null);
+
   const load = useCallback(async () => {
     if (!activeOrg) return;
     try { setTickets(await listTickets(activeOrg.id, filter ? { status: filter } : undefined)); setError(null); }
@@ -95,6 +101,11 @@ export default function SupportPage() {
   }, [activeOrg, filter]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!activeOrg) return;
+    getSlaSettings(activeOrg.id).then(setSla).catch(() => setSla(null));
+  }, [activeOrg]);
 
   const refreshDetail = useCallback(async (id: string) => {
     if (!activeOrg) return;
@@ -113,6 +124,16 @@ export default function SupportPage() {
     if (openId === id) { setOpenId(null); setDetail(null); return; }
     try { await refreshDetail(id); setOpenId(id); setResolution(''); }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load ticket'); }
+  }
+
+  async function saveSla(field: string, value: number) {
+    if (!activeOrg || !Number.isFinite(value) || value < 1) return;
+    try {
+      const policy = await updateSlaSettings(activeOrg.id, { [field]: Math.round(value) });
+      setSla((s) => (s ? { ...s, policy } : s));
+      await load(); // refresh the on-screen timers under the new windows
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to save SLA'); }
   }
 
   if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
@@ -143,6 +164,42 @@ export default function SupportPage() {
           </div>
         </div>
       </div>
+
+      {/* SLA policy (agents only) */}
+      {sla && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>SLA windows (hours)</div>
+          <p className="bc-muted" style={{ marginTop: 0, fontSize: 12 }}>
+            First-response and resolution targets per priority. Blank falls back to the default. Changes re-time the tickets above.
+          </p>
+          <table style={{ borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ textAlign: 'left' }}>
+                <th style={{ padding: '2px 10px 2px 0' }}>Priority</th>
+                <th style={{ padding: '2px 10px' }}>Response</th>
+                <th style={{ padding: '2px 10px' }}>Resolution</th>
+              </tr>
+            </thead>
+            <tbody>
+              {PRIORITIES.map((p) => (
+                <tr key={p}>
+                  <td style={{ padding: '3px 10px 3px 0', textTransform: 'capitalize' }}>{p}</td>
+                  <td style={{ padding: '3px 10px' }}>
+                    <input className="bc-input" type="number" min={1} max={8760} style={{ width: 80 }} disabled={busy}
+                      defaultValue={sla.policy[p].responseHours}
+                      onBlur={(e) => void saveSla(`${p}ResponseHours`, Number(e.target.value))} />
+                  </td>
+                  <td style={{ padding: '3px 10px' }}>
+                    <input className="bc-input" type="number" min={1} max={8760} style={{ width: 80 }} disabled={busy}
+                      defaultValue={sla.policy[p].resolutionHours}
+                      onBlur={(e) => void saveSla(`${p}ResolutionHours`, Number(e.target.value))} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Filter */}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>

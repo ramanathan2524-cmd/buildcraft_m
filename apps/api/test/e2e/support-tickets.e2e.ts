@@ -24,7 +24,8 @@ const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 
 interface Sla {
-  responseHours: number; resolutionHours: number;
+  responseHours: number;
+  resolutionHours: number;
   responded: boolean; resolved: boolean;
   responseBreached: boolean; resolutionBreached: boolean;
   responseRemainingMs: number | null; resolutionRemainingMs: number | null;
@@ -149,6 +150,40 @@ d('HTTP e2e — support tickets', () => {
     const after = await json<Detail>(await h.call(`/support-tickets/${t.id}`, { tok: engineer, org: ACME }));
     expect(after.ticket.sla.responded).toBe(true);
     expect(after.ticket.sla.responseBreached).toBe(false);
+  });
+
+  it('configures per-org SLA windows and re-times tickets', async () => {
+    const owner = await h.token(OWNER);
+    const worker = await h.token(WORKER);
+
+    // ticket:manage gates the SLA surface — a Worker is refused.
+    expect((await h.call('/support-tickets/sla', { tok: worker, org: ACME })).status).toBe(403);
+    expect((await h.call('/support-tickets/sla', {
+      tok: worker, org: ACME, method: 'PUT', body: { urgentResponseHours: 3 },
+    })).status).toBe(403);
+
+    // The Owner reads the effective policy — defaults until configured.
+    interface Policy { urgent: { responseHours: number; resolutionHours: number } }
+    const before = await json<{ policy: Policy; defaults: Policy }>(await h.call('/support-tickets/sla', { tok: owner, org: ACME }));
+    expect(before.defaults.urgent.responseHours).toBe(1);
+
+    // A partial PUT changes one window and leaves the rest.
+    const after = await json<Policy>(await h.call('/support-tickets/sla', {
+      tok: owner, org: ACME, method: 'PUT', body: { urgentResponseHours: 2 },
+    }));
+    expect(after.urgent.responseHours).toBe(2);
+    expect(after.urgent.resolutionHours).toBe(8); // unchanged default
+
+    // An out-of-bounds value is rejected.
+    expect((await h.call('/support-tickets/sla', {
+      tok: owner, org: ACME, method: 'PUT', body: { urgentResponseHours: 0 },
+    })).status).toBe(400);
+
+    // A ticket raised now reflects the configured window in its computed SLA.
+    const t = await json<Ticket>(
+      await h.call('/support-tickets', { tok: worker, org: ACME, method: 'POST', body: { subject: 'Conf', body: 'reflects policy', priority: 'urgent' } }),
+    );
+    expect(t.sla.responseHours).toBe(2);
   });
 
   it('isolates tenants', async () => {
