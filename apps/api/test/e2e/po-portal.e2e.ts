@@ -95,8 +95,18 @@ d('HTTP e2e — vendor portal (PO share links)', () => {
       body: { projectId: PROJECT, vendorId: vendor.id, items: [{ description: desc, quantity: 1, unit: 'nos', unitPrice: 10 }] },
     }));
     const a = await mk('Visible order');
-    await mk('Hidden draft');
+    const draft = await mk('Hidden draft');
     await h.call(`/purchase-orders/${a.id}/issue`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(a.version) } });
+
+    // A second vendor with its own issued PO — the first vendor's link must never reach it.
+    const other = await json<Vendor>(await h.call('/vendors', {
+      tok: owner, org: ACME, method: 'POST', body: { name: `Other Supplier ${Date.now()}` },
+    }));
+    const otherPo = await json<Po>(await h.call('/purchase-orders', {
+      tok: owner, org: ACME, method: 'POST',
+      body: { projectId: PROJECT, vendorId: other.id, items: [{ description: 'Not yours', quantity: 1, unit: 'nos', unitPrice: 10 }] },
+    }));
+    await h.call(`/purchase-orders/${otherPo.id}/issue`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(otherPo.version) } });
 
     // vendor:manage gates the portal link — an engineer cannot mint it.
     expect((await h.call(`/vendors/${vendor.id}/share`, { tok: await h.token(ENGINEER), org: ACME, method: 'POST' })).status).toBe(403);
@@ -110,13 +120,27 @@ d('HTTP e2e — vendor portal (PO share links)', () => {
     expect(view.purchaseOrders[0].number).toBe(a.number);
     expect(view.branding.brandColor).toMatch(/^#[0-9a-f]{6}$/);
 
-    // Revoke stops the portal resolving.
+    // Drill into the issued PO from the vendor link → the full order with line items.
+    const poView = (await (await h.call(`/public/vendors/${token}/purchase-orders/${a.id}`)).json()).data as {
+      number: string; items: { description: string; amount: number }[]; branding: { brandColor: string };
+    };
+    expect(poView.number).toBe(a.number);
+    expect(poView.items).toHaveLength(1);
+    expect(poView.items[0].description).toBe('Visible order');
+    expect(poView.branding.brandColor).toMatch(/^#[0-9a-f]{6}$/);
+    // The same link cannot drill into the vendor's own DRAFT PO, nor another vendor's PO.
+    expect((await h.call(`/public/vendors/${token}/purchase-orders/${draft.id}`)).status).toBe(404);
+    expect((await h.call(`/public/vendors/${token}/purchase-orders/${otherPo.id}`)).status).toBe(404);
+
+    // Revoke stops the portal resolving — the list and the drill-down both 404.
     expect((await h.call(`/vendors/${vendor.id}/share`, { tok: owner, org: ACME, method: 'DELETE' })).status).toBe(200);
     expect((await h.call(`/public/vendors/${token}`)).status).toBe(404);
+    expect((await h.call(`/public/vendors/${token}/purchase-orders/${a.id}`)).status).toBe(404);
   });
 
   it('404s an invalid token', async () => {
     expect((await h.call('/public/purchase-orders/not-a-real-token')).status).toBe(404);
     expect((await h.call('/public/vendors/not-a-real-token')).status).toBe(404);
+    expect((await h.call('/public/vendors/not-a-real-token/purchase-orders/00000000-0000-0000-0000-000000000000')).status).toBe(404);
   });
 });

@@ -37,4 +37,11 @@ export class PublicVendorController {
   async view(@Param('token') token: string) {
     return { data: await this.inventory.publicVendorView(token) };
   }
+
+  // Drill into one of this vendor's POs for the full order (line items).
+  @Public()
+  @Get(':token/purchase-orders/:poId')
+  async viewPo(@Param('token') token: string, @Param('poId') poId: string) {
+    return { data: await this.inventory.publicVendorPoView(token, poId) };
+  }
 }

@@ -230,17 +230,28 @@ export class InventoryService {
     ).rows[0] as BrandingRow | undefined;
   }
 
-  private async readPublicPo(client: PoolClient, poId: string): Promise<PublicPoView> {
+  /**
+   * Read a PO as a safe public projection. With `vendorScope` set (the
+   * vendor-wide portal drill-down) the row must belong to that vendor and be
+   * in a vendor-visible state, so one vendor's link can never reach another
+   * vendor's PO or a draft/cancelled order — an out-of-scope id resolves to the
+   * same 404 as a missing one. `canSharePo` re-asserts the state in JS as a
+   * belt-and-suspenders check over the SQL filter.
+   */
+  private async readPublicPo(client: PoolClient, poId: string, vendorScope?: string): Promise<PublicPoView> {
+    const scoped = vendorScope !== undefined;
     const po = (
       await client.query(
         `select po.number, po.status, po.total, po.issued_at,
                 po.vendor_ack_at, po.vendor_ack_name, po.vendor_ack_note, v.name as vendor_name
            from purchase_orders po left join vendors v on v.id = po.vendor_id
-          where po.id = $1`,
-        [poId],
+          where po.id = $1${scoped ? " and po.vendor_id = $2 and po.status in ('issued','received')" : ''}`,
+        scoped ? [poId, vendorScope] : [poId],
       )
     ).rows[0] as (PoShareRow & { vendor_name: string | null }) | undefined;
-    if (!po) throw new NotFoundException('This purchase-order link is invalid or has expired');
+    if (!po || (scoped && !canSharePo(po.status))) {
+      throw new NotFoundException('This purchase-order link is invalid or has expired');
+    }
     const items = (
       await client.query(
         'select description, quantity, unit, unit_price, received_qty from purchase_order_items where po_id = $1 order by created_at',
@@ -334,14 +345,19 @@ export class InventoryService {
     });
   }
 
-  /** Unauthenticated: a vendor views all their issued/received POs under one link. */
-  async publicVendorView(token: string): Promise<PublicVendorView> {
+  /** Resolve a raw vendor-portal token to its (org, vendor) via the SECURITY DEFINER function. */
+  private async resolveVendorToken(token: string): Promise<{ orgId: string; vendorId: string }> {
     const rows = await this.db.query<{ org_id: string; vendor_id: string }>(
       'select org_id, vendor_id from resolve_vendor_token($1)',
       [hashToken(token)],
     );
     if (rows.length === 0) throw new NotFoundException('This vendor link is invalid or has expired');
-    const { org_id: orgId, vendor_id: vendorId } = rows[0];
+    return { orgId: rows[0].org_id, vendorId: rows[0].vendor_id };
+  }
+
+  /** Unauthenticated: a vendor views all their issued/received POs under one link. */
+  async publicVendorView(token: string): Promise<PublicVendorView> {
+    const { orgId, vendorId } = await this.resolveVendorToken(token);
     return this.db.withSettings({ 'app.current_org': orgId }, async (client) => {
       const vendor = (await client.query('select name from vendors where id = $1', [vendorId]))
         .rows[0] as { name: string } | undefined;
@@ -358,6 +374,17 @@ export class InventoryService {
       ).rows as VendorPoSummaryRow[];
       return toPublicVendorView(vendor.name, pos, await this.loadBranding(client));
     });
+  }
+
+  /**
+   * Unauthenticated: drill into one of a vendor's POs from the vendor-wide
+   * portal — the full order (line items, delivery progress). Scoped to the
+   * token's vendor and the vendor-visible states, so the link reaches only
+   * that vendor's issued/received orders (any other id → 404).
+   */
+  async publicVendorPoView(token: string, poId: string): Promise<PublicPoView> {
+    const { orgId, vendorId } = await this.resolveVendorToken(token);
+    return this.db.withSettings({ 'app.current_org': orgId }, (client) => this.readPublicPo(client, poId, vendorId));
   }
 
   // --- Goods receipt → stock ledger (append-only) --------------------------
