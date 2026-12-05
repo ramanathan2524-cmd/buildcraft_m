@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
-import { AddActivityDto, ConvertLeadDto, CreateLeadDto, UpdateLeadDto } from './dto/leads.dto';
+import { AddActivityDto, ConvertLeadDto, CreateLeadDto, SetFollowUpDto, UpdateLeadDto } from './dto/leads.dto';
 import { LeadsService } from './leads.service';
 
 @Controller('leads')
@@ -14,6 +14,12 @@ export class LeadsController {
   @RequirePermission('lead:read')
   async pipeline(@CurrentContext() ctx: RequestContext) {
     return { data: await this.leads.pipeline(ctx) };
+  }
+
+  @Get('follow-ups')
+  @RequirePermission('lead:read')
+  async followUps(@CurrentContext() ctx: RequestContext, @Query('scope') scope?: string) {
+    return { data: await this.leads.followUps(ctx, { scope }) };
   }
 
   @Get()
@@ -53,6 +59,17 @@ export class LeadsController {
   @RequirePermission('lead:manage')
   async addActivity(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Body() dto: AddActivityDto) {
     return { data: await this.leads.addActivity(ctx, id, dto) };
+  }
+
+  @Put(':id/follow-up')
+  @RequirePermission('lead:manage')
+  async setFollowUp(
+    @CurrentContext() ctx: RequestContext,
+    @Param('id') id: string,
+    @Body() dto: SetFollowUpDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: await this.leads.setFollowUp(ctx, id, dto, Number(ifMatch)) };
   }
 
   @Post(':id/convert')

@@ -70,3 +70,8 @@ export class ConvertLeadDto {
   @IsOptional() @IsString() @Length(2, 200) name?: string;
   @IsOptional() @IsString() @Length(2, 60) type?: string;
 }
+
+export class SetFollowUpDto {
+  /** The next follow-up instant (ISO). Omit to clear the reminder. */
+  @IsOptional() @IsDateString() nextFollowUpAt?: string;
+}

@@ -7,11 +7,14 @@ import {
   convertLead,
   createLead,
   getLead,
+  leadFollowUps,
   leadPipeline,
   listLeads,
+  setLeadFollowUp,
   updateLead,
   type Lead,
   type LeadActivity,
+  type LeadFollowUp,
   type Pipeline,
 } from '@/lib/api';
 
@@ -29,6 +32,7 @@ const NEXT: Record<string, string[]> = {
 const STAGE_COLOR: Record<string, string> = {
   new: '#666', qualified: '#1f5fa8', proposal: '#8a6d1f', won: '#1f7a4d', lost: '#b23b3b',
 };
+const FOLLOWUP_COLOR: Record<string, string> = { overdue: '#b23b3b', due: '#8a6d1f', upcoming: '#1f5fa8', none: '#666' };
 
 function money(v: string | number) {
   return Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 });
@@ -39,6 +43,8 @@ export default function LeadsPage() {
   const { activeOrg } = useOrg();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
+  const [dueFollowUps, setDueFollowUps] = useState<LeadFollowUp[]>([]);
+  const [followUpAt, setFollowUpAt] = useState('');
   const [filter, setFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,8 +64,12 @@ export default function LeadsPage() {
   const load = useCallback(async () => {
     if (!activeOrg) return;
     try {
-      const [ls, pipe] = await Promise.all([listLeads(activeOrg.id, filter ? { stage: filter } : undefined), leadPipeline(activeOrg.id)]);
-      setLeads(ls); setPipeline(pipe); setError(null);
+      const [ls, pipe, due] = await Promise.all([
+        listLeads(activeOrg.id, filter ? { stage: filter } : undefined),
+        leadPipeline(activeOrg.id),
+        leadFollowUps(activeOrg.id, 'due'),
+      ]);
+      setLeads(ls); setPipeline(pipe); setDueFollowUps(due); setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, filter]);
 
@@ -80,8 +90,11 @@ export default function LeadsPage() {
 
   async function openLead(id: string) {
     if (openId === id) { setOpenId(null); setDetail(null); return; }
-    try { await refreshDetail(id); setOpenId(id); setLostReason(''); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Failed to load lead'); }
+    try {
+      const d = await getLead(activeOrg!.id, id);
+      setDetail(d); setOpenId(id); setLostReason('');
+      setFollowUpAt(d.lead.next_follow_up_at ? d.lead.next_follow_up_at.slice(0, 16) : '');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load lead'); }
   }
 
   if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
@@ -112,6 +125,24 @@ export default function LeadsPage() {
             <div style={{ fontWeight: 700 }}>Pipeline</div>
             <div style={{ marginTop: 6 }}>value {money(pipeline.totalValue)}</div>
             <div className="bc-muted" style={{ fontSize: 13 }}>weighted {money(pipeline.totalWeighted)}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Follow-ups due */}
+      {dueFollowUps.length > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16, borderLeft: '4px solid #8a6d1f' }}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>Follow-ups due ({dueFollowUps.length})</div>
+          <div style={{ display: 'grid', gap: 6 }}>
+            {dueFollowUps.map((f) => (
+              <div key={f.lead.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span className="bc-chip" style={{ background: FOLLOWUP_COLOR[f.state], color: '#fff' }}>{f.state}</span>
+                <span className="bc-muted" style={{ fontSize: 13 }}>{f.lead.number}</span>
+                <span style={{ fontWeight: 600 }}>{f.lead.title}</span>
+                <span className="bc-muted" style={{ fontSize: 12 }}>· {fmt(f.lead.next_follow_up_at)}</span>
+                <button className="bc-btn" style={{ background: 'var(--bc-secondary)', padding: '2px 10px' }} disabled={busy} onClick={() => void openLead(f.lead.id)}>Open</button>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -188,6 +219,22 @@ export default function LeadsPage() {
                 </div>
                 {(NEXT[detail.lead.stage] ?? []).includes('lost') && (
                   <input className="bc-input" placeholder="Reason (required to mark lost)" value={lostReason} onChange={(e) => setLostReason(e.target.value)} disabled={busy} style={{ marginBottom: 8 }} />
+                )}
+
+                {/* Follow-up reminder (open leads only) */}
+                {['new', 'qualified', 'proposal'].includes(detail.lead.stage) && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+                    <span className="bc-muted" style={{ fontSize: 13 }}>Next follow-up:</span>
+                    <input className="bc-input" type="datetime-local" value={followUpAt} onChange={(e) => setFollowUpAt(e.target.value)} disabled={busy} />
+                    <button className="bc-btn" disabled={busy || !followUpAt} onClick={() => run(
+                      () => setLeadFollowUp(activeOrg.id, l.id, detail.lead.version, new Date(followUpAt).toISOString()), l.id,
+                    )}>Set</button>
+                    {detail.lead.next_follow_up_at && (
+                      <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => run(
+                        () => setLeadFollowUp(activeOrg.id, l.id, detail.lead.version, null), l.id,
+                      )}>Clear</button>
+                    )}
+                  </div>
                 )}
 
                 {/* Activity timeline */}

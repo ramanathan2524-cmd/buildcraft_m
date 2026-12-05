@@ -40,3 +40,44 @@ export const STAGE_PROBABILITY: Record<string, number> = {
 export function weightedValue(stage: string, value: number): number {
   return Math.round(value * (STAGE_PROBABILITY[stage] ?? 0) * 100) / 100;
 }
+
+// ── Follow-up reminders (0071) ──────────────────────────────────────────────
+
+/** A lead is still being pursued (not won/lost) in these stages. */
+export const ACTIVE_LEAD_STAGES = ['new', 'qualified', 'proposal'] as const;
+
+export function isActiveLeadStage(stage: string): boolean {
+  return (ACTIVE_LEAD_STAGES as readonly string[]).includes(stage);
+}
+
+/**
+ * Whether a follow-up may be scheduled on a lead: only while it is still being
+ * pursued (a won/lost lead is closed). Returns a reason when it may not, else null.
+ */
+export function followUpError(stage: string): string | null {
+  return isActiveLeadStage(stage) ? null : 'A follow-up can be scheduled only on an open lead';
+}
+
+export type FollowUpState = 'none' | 'overdue' | 'due' | 'upcoming';
+
+/**
+ * Classify a lead's next-follow-up instant relative to `now` (both ISO). A
+ * follow-up on the same calendar day as `now` is `due`, an earlier day is
+ * `overdue`, a later day is `upcoming`, and a missing one is `none`. Day
+ * granularity so a follow-up set for "today" reads as due all day, not overdue
+ * the moment its time passes.
+ */
+export function followUpState(nextFollowUpAt: string | null, now: string): FollowUpState {
+  if (!nextFollowUpAt) return 'none';
+  const day = nextFollowUpAt.slice(0, 10);
+  const today = now.slice(0, 10);
+  if (day < today) return 'overdue';
+  if (day > today) return 'upcoming';
+  return 'due';
+}
+
+/** True when a follow-up is due or overdue (it belongs on the "due now" worklist). */
+export function isFollowUpDue(nextFollowUpAt: string | null, now: string): boolean {
+  const s = followUpState(nextFollowUpAt, now);
+  return s === 'due' || s === 'overdue';
+}

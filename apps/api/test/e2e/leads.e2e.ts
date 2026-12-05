@@ -24,7 +24,8 @@ const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
 const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 
-interface Lead { id: string; number: string; stage: string; version: number; converted_project_id: string | null }
+interface Lead { id: string; number: string; stage: string; version: number; converted_project_id: string | null; next_follow_up_at: string | null }
+interface FollowUp { lead: Lead; state: string }
 interface Pipeline { stages: { stage: string; count: number; value: number; weighted: number }[]; totalValue: number; totalWeighted: number }
 
 d('HTTP e2e — CRM leads', () => {
@@ -89,6 +90,52 @@ d('HTTP e2e — CRM leads', () => {
     const pipe = await json<Pipeline>(await h.call('/leads/pipeline', { tok: owner, org: ACME }));
     expect(pipe.stages.find((s) => s.stage === 'won')!.count).toBeGreaterThanOrEqual(1);
     expect(pipe.totalWeighted).toBeGreaterThanOrEqual(0);
+  });
+
+  it('schedules follow-ups and lists the due worklist', async () => {
+    const owner = await h.token(OWNER);
+    const ifm = (v: number) => ({ 'if-match': String(v) });
+    const day = (offset: number) => { const d2 = new Date(); d2.setUTCDate(d2.getUTCDate() + offset); return d2.toISOString(); };
+
+    const lead = await json<Lead>(await create(owner, { title: 'Follow me up', estimatedValue: 1000 }));
+
+    // Schedule an overdue follow-up (yesterday).
+    const withDue = await json<Lead>(await h.call(`/leads/${lead.id}/follow-up`, {
+      tok: owner, org: ACME, method: 'PUT', headers: ifm(lead.version), body: { nextFollowUpAt: day(-1) },
+    }));
+    expect(withDue.next_follow_up_at).not.toBeNull();
+
+    // It appears on the worklist as overdue, and in the due-only scope.
+    const all = await json<FollowUp[]>(await h.call('/leads/follow-ups', { tok: owner, org: ACME }));
+    const mine = all.find((f) => f.lead.id === lead.id);
+    expect(mine?.state).toBe('overdue');
+    const due = await json<FollowUp[]>(await h.call('/leads/follow-ups?scope=due', { tok: owner, org: ACME }));
+    expect(due.some((f) => f.lead.id === lead.id)).toBe(true);
+
+    // Reschedule to next week → still listed, but no longer in the due scope.
+    const future = await json<Lead>(await h.call(`/leads/${lead.id}/follow-up`, {
+      tok: owner, org: ACME, method: 'PUT', headers: ifm(withDue.version), body: { nextFollowUpAt: day(7) },
+    }));
+    const dueAfter = await json<FollowUp[]>(await h.call('/leads/follow-ups?scope=due', { tok: owner, org: ACME }));
+    expect(dueAfter.some((f) => f.lead.id === lead.id)).toBe(false);
+    const allAfter = await json<FollowUp[]>(await h.call('/leads/follow-ups', { tok: owner, org: ACME }));
+    expect(allAfter.find((f) => f.lead.id === lead.id)?.state).toBe('upcoming');
+
+    // Clearing the reminder drops it from the worklist.
+    const cleared = await json<Lead>(await h.call(`/leads/${lead.id}/follow-up`, {
+      tok: owner, org: ACME, method: 'PUT', headers: ifm(future.version), body: {},
+    }));
+    expect(cleared.next_follow_up_at).toBeNull();
+    const allCleared = await json<FollowUp[]>(await h.call('/leads/follow-ups', { tok: owner, org: ACME }));
+    expect(allCleared.some((f) => f.lead.id === lead.id)).toBe(false);
+
+    // A closed (lost) lead cannot carry a follow-up.
+    const lost = await json<Lead>(await h.call(`/leads/${lead.id}`, {
+      tok: owner, org: ACME, method: 'PATCH', headers: ifm(cleared.version), body: { stage: 'lost', lostReason: 'No budget' },
+    }));
+    expect((await h.call(`/leads/${lead.id}/follow-up`, {
+      tok: owner, org: ACME, method: 'PUT', headers: ifm(lost.version), body: { nextFollowUpAt: day(1) },
+    })).status).toBe(400);
   });
 
   it('isolates tenants', async () => {

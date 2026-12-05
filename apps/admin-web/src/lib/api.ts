@@ -1792,8 +1792,13 @@ export interface Lead {
   notes: string | null;
   lost_reason: string | null;
   converted_project_id: string | null;
+  next_follow_up_at: string | null;
   version: number;
   created_at: string;
+}
+export interface LeadFollowUp {
+  lead: Lead;
+  state: 'none' | 'overdue' | 'due' | 'upcoming';
 }
 export interface LeadActivity {
   id: string;
@@ -1865,6 +1870,21 @@ export async function convertLead(
       body: JSON.stringify(input),
     })
   ).data;
+}
+
+export async function setLeadFollowUp(orgId: string, id: string, version: number, nextFollowUpAt: string | null): Promise<Lead> {
+  return (
+    await apiFetch<{ data: Lead }>(`/leads/${id}/follow-up`, orgId, {
+      method: 'PUT',
+      headers: { 'if-match': String(version) },
+      body: JSON.stringify(nextFollowUpAt ? { nextFollowUpAt } : {}),
+    })
+  ).data;
+}
+
+export async function leadFollowUps(orgId: string, scope?: 'mine' | 'due'): Promise<LeadFollowUp[]> {
+  const qs = scope ? `?scope=${scope}` : '';
+  return (await apiFetch<{ data: LeadFollowUp[] }>(`/leads/follow-ups${qs}`, orgId)).data;
 }
 
 // --- Proposals -------------------------------------------------------------

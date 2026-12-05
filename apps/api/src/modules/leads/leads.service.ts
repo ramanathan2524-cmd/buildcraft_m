@@ -8,8 +8,8 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
-import { AddActivityDto, ConvertLeadDto, CreateLeadDto, UpdateLeadDto } from './dto/leads.dto';
-import { canConvertFrom, stageTransitionError } from './leads.util';
+import { AddActivityDto, ConvertLeadDto, CreateLeadDto, SetFollowUpDto, UpdateLeadDto } from './dto/leads.dto';
+import { canConvertFrom, type FollowUpState, followUpError, followUpState, stageTransitionError } from './leads.util';
 
 export interface Lead {
   id: string;
@@ -28,6 +28,7 @@ export interface Lead {
   notes: string | null;
   lost_reason: string | null;
   converted_project_id: string | null;
+  next_follow_up_at: string | null;
   version: number;
   created_at: string;
 }
@@ -50,7 +51,7 @@ export interface PipelineStage {
 
 const COLS = `id, number, title, company, contact_name, contact_email, contact_phone, source, stage,
   estimated_value, currency, owner_id, expected_close_date, notes, lost_reason, converted_project_id,
-  version, created_at`;
+  next_follow_up_at, version, created_at`;
 
 interface Ctx {
   orgId: string | null;
@@ -307,6 +308,55 @@ export class LeadsService {
       const totalValue = Math.round(stages.reduce((s, r) => s + r.value, 0) * 100) / 100;
       const totalWeighted = Math.round(stages.reduce((s, r) => s + r.weighted, 0) * 100) / 100;
       return { stages, totalValue, totalWeighted };
+    });
+  }
+
+  /**
+   * Schedule (or clear) a lead's next follow-up. Allowed only while the lead is
+   * open (new/qualified/proposal) — a won/lost lead is closed. If-Match guarded.
+   * Omitting the instant clears the reminder.
+   */
+  async setFollowUp(ctx: Ctx, id: string, dto: SetFollowUpDto, expectedVersion: number): Promise<Lead> {
+    const orgId = this.requireOrg(ctx);
+    if (Number.isNaN(expectedVersion)) throw new BadRequestException('If-Match version is required');
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const current = (await client.query(`select ${COLS} from leads where id = $1 for update`, [id])).rows[0] as
+        | Lead
+        | undefined;
+      if (!current) throw new NotFoundException('Lead not found');
+      if (current.version !== expectedVersion) throw new ConflictException('Lead changed — refetch and retry');
+      const err = followUpError(current.stage);
+      if (err) throw new BadRequestException(err);
+      const updated = (
+        await client.query(
+          `update leads set next_follow_up_at = $2, version = version + 1 where id = $1 returning ${COLS}`,
+          [id, dto.nextFollowUpAt ?? null],
+        )
+      ).rows[0] as Lead;
+      await this.audit(client, dto.nextFollowUpAt ? 'lead.followup.set' : 'lead.followup.clear', id);
+      return updated;
+    });
+  }
+
+  /**
+   * The follow-up worklist: open leads carrying a reminder, ordered by due time.
+   * `scope` 'due' keeps only those due or overdue (by the server's day); 'mine'
+   * keeps only leads the caller owns. Each lead is tagged with its follow-up
+   * state (overdue / due / upcoming).
+   */
+  async followUps(ctx: Ctx, opts: { scope?: string }): Promise<{ lead: Lead; state: FollowUpState }[]> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const where = [`next_follow_up_at is not null`, `stage in ('new','qualified','proposal')`];
+      if (opts.scope === 'mine') where.push(`owner_id = current_user_id()`);
+      const rows = (
+        await client.query(
+          `select ${COLS} from leads where ${where.join(' and ')} order by next_follow_up_at asc`,
+        )
+      ).rows as Lead[];
+      const now = new Date().toISOString();
+      const tagged = rows.map((lead) => ({ lead, state: followUpState(lead.next_follow_up_at, now) }));
+      return opts.scope === 'due' ? tagged.filter((t) => t.state === 'due' || t.state === 'overdue') : tagged;
     });
   }
 
