@@ -8,6 +8,7 @@ import {
   dispatchWebhooks,
   getWebhook,
   listWebhooks,
+  pingWebhook,
   redeliverWebhook,
   rotateWebhookSecret,
   updateWebhook,
@@ -141,6 +142,10 @@ export default function WebhooksPage() {
                 {e.enabled
                   ? <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => run(() => updateWebhook(activeOrg.id, e.id, e.version, { enabled: false }))}>Pause</button>
                   : <button className="bc-btn" disabled={busy} onClick={() => run(() => updateWebhook(activeOrg.id, e.id, e.version, { enabled: true }))}>Enable</button>}
+                <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => run(async () => {
+                  const r = await pingWebhook(activeOrg.id, e.id);
+                  setNote(r.ok ? `Ping delivered (HTTP ${r.statusCode}).` : `Ping failed: ${r.error ?? 'no response'}.`);
+                })}>Ping</button>
                 <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => run(async () => { const r = await rotateWebhookSecret(activeOrg.id, e.id); setSecret(r.secret); })}>Rotate secret</button>
                 <button className="bc-btn" style={{ background: '#b23b3b' }} disabled={busy} onClick={() => { if (confirm('Delete this endpoint and its delivery history?')) void run(() => deleteWebhook(activeOrg.id, e.id)); }}>Delete</button>
               </div>

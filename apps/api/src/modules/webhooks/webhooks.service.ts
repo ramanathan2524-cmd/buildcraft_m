@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { DbService } from '../../db/db.service';
 import { CreateEndpointDto, UpdateEndpointDto } from './dto/webhooks.dto';
 import {
@@ -260,6 +261,43 @@ export class WebhooksService {
       await this.audit(client, 'webhook.delivery.redeliver', deliveryId);
       return row;
     });
+  }
+
+  /**
+   * Send a synthetic `webhook.ping` event to an endpoint right now to verify
+   * connectivity and signature, WITHOUT creating a delivery row or touching the
+   * cursor. Returns the HTTP outcome. Works even on a disabled endpoint so it
+   * can be tested before enabling.
+   */
+  async ping(ctx: Ctx, id: string): Promise<SendOutcome & { event: string }> {
+    const orgId = this.requireOrg(ctx);
+    const ep = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select id, url, secret from webhook_endpoints where id = $1`, [id])
+        .then((r) => r.rows[0] as { id: string; url: string; secret: string } | undefined),
+    );
+    if (!ep) throw new NotFoundException('Webhook endpoint not found');
+
+    const payload = buildPayload(orgId, {
+      id: randomUUID(),
+      action: 'webhook.ping',
+      resource_type: 'webhook_endpoint',
+      resource_id: id,
+      actor_id: ctx.userId,
+      created_at: new Date().toISOString(),
+    });
+    const body = JSON.stringify(payload);
+    const outcome = await this.sender(ep.url, body, {
+      'content-type': 'application/json',
+      'user-agent': 'BuildCraft-Webhooks/1',
+      'x-buildcraft-event': 'webhook.ping',
+      'x-buildcraft-signature': signBody(ep.secret, body),
+    });
+
+    await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      this.audit(client, 'webhook.endpoint.ping', id),
+    );
+    return { ...outcome, event: 'webhook.ping' };
   }
 
   // --- Dispatch --------------------------------------------------------------

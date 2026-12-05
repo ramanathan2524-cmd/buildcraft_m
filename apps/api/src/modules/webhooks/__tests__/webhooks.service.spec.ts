@@ -25,6 +25,7 @@ interface Insert {
 
 interface FakeOpts {
   endpoints?: Record<string, unknown>[];
+  byId?: Record<string, unknown>[];
   events?: Record<string, unknown>[];
   claim?: Record<string, unknown>[];
   inserts?: Insert[];
@@ -38,6 +39,7 @@ function fakeDb(opts: FakeOpts): DbService {
   const client = {
     query: async (sql: string, params: unknown[] = []) => {
       if (sql.includes('from webhook_endpoints where enabled')) return { rows: opts.endpoints ?? [] };
+      if (sql.includes('from webhook_endpoints where id =')) return { rows: opts.byId ?? [] };
       if (sql.includes('from audit_log')) return { rows: opts.events ?? [] };
       if (sql.includes('insert into webhook_deliveries')) {
         const key = `${params[0]}:${params[1]}`;
@@ -100,6 +102,33 @@ describe('WebhooksService.dispatch — fan-out', () => {
     const e2 = inserts.filter((i) => i.endpointId === 'e2');
     expect(e2).toHaveLength(1);
     expect(e2[0].eventType).toBe('asset.created');
+  });
+});
+
+describe('WebhooksService.ping', () => {
+  it('signs and sends a synthetic webhook.ping without persisting a delivery', async () => {
+    const inserts: Insert[] = [];
+    const deliveryUpdates: DeliveryUpdate[] = [];
+    const db = fakeDb({ byId: [{ id: 'e1', url: 'https://hooks.example.com/in', secret: 'whsec_test' }], inserts, deliveryUpdates });
+    const svc = new WebhooksService(db);
+    let sent: { url: string; body: string; headers: Record<string, string> } | null = null;
+    svc.sender = async (url, body, headers) => { sent = { url, body, headers }; return okSender(); };
+
+    const out = await svc.ping(CTX, 'e1');
+
+    expect(out).toMatchObject({ ok: true, statusCode: 200, event: 'webhook.ping' });
+    expect(sent!.url).toBe('https://hooks.example.com/in');
+    expect(sent!.headers['x-buildcraft-event']).toBe('webhook.ping');
+    expect(sent!.headers['x-buildcraft-signature']).toMatch(/^sha256=[0-9a-f]{64}$/);
+    expect(JSON.parse(sent!.body).event).toBe('webhook.ping');
+    // A ping neither creates a delivery nor records a delivery outcome.
+    expect(inserts).toHaveLength(0);
+    expect(deliveryUpdates).toHaveLength(0);
+  });
+
+  it('is a 404 when the endpoint does not exist', async () => {
+    const svc = new WebhooksService(fakeDb({ byId: [] }));
+    await expect(svc.ping(CTX, 'nope')).rejects.toThrow();
   });
 });
 

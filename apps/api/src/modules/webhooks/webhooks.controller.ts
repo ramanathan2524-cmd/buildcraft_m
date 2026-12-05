@@ -51,6 +51,12 @@ export class WebhooksController {
     return { data: await this.webhooks.rotateSecret(ctx, id) };
   }
 
+  @Post(':id/ping')
+  @RequirePermission('webhook:manage')
+  async ping(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.webhooks.ping(ctx, id) };
+  }
+
   @Post(':id/deliveries/:deliveryId/redeliver')
   @RequirePermission('webhook:manage')
   async redeliver(

@@ -119,6 +119,36 @@ d('HTTP e2e — outbound webhooks', () => {
     expect(assetEvents()).toHaveLength(0);
   });
 
+  it('pings an endpoint with a signed synthetic event', async () => {
+    const owner = await h.token(OWNER);
+    const created = (
+      (await h
+        .call('/webhooks', { tok: owner, org: ACME, method: 'POST', body: { url: target(), eventTypes: ['asset.create'] } })
+        .then((r) => r.json())) as { data: { id: string; secret: string } }
+    ).data;
+
+    received.length = 0;
+    const out = (
+      (await h.call(`/webhooks/${created.id}/ping`, { tok: owner, org: ACME, method: 'POST' }).then((r) => r.json())) as {
+        data: { ok: boolean; statusCode: number; event: string };
+      }
+    ).data;
+    expect(out).toMatchObject({ ok: true, statusCode: 200, event: 'webhook.ping' });
+
+    const pings = received.filter((r) => JSON.parse(r.body).event === 'webhook.ping');
+    expect(pings).toHaveLength(1);
+    const expectedSig = 'sha256=' + createHmac('sha256', created.secret).update(pings[0].body, 'utf8').digest('hex');
+    expect(pings[0].headers['x-buildcraft-signature']).toBe(expectedSig);
+
+    // A ping does not create a delivery row.
+    const detail = (
+      (await h.call(`/webhooks/${created.id}`, { tok: owner, org: ACME }).then((r) => r.json())) as {
+        data: { deliveries: unknown[] };
+      }
+    ).data;
+    expect(detail.deliveries).toHaveLength(0);
+  });
+
   it('requeues a settled delivery for redelivery', async () => {
     const owner = await h.token(OWNER);
 

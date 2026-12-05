@@ -1628,6 +1628,10 @@ export async function redeliverWebhook(orgId: string, endpointId: string, delive
   return (await apiFetch<{ data: WebhookDelivery }>(`/webhooks/${endpointId}/deliveries/${deliveryId}/redeliver`, orgId, { method: 'POST' })).data;
 }
 
+export async function pingWebhook(orgId: string, id: string): Promise<{ ok: boolean; statusCode: number | null; error: string | null; event: string }> {
+  return (await apiFetch<{ data: { ok: boolean; statusCode: number | null; error: string | null; event: string } }>(`/webhooks/${id}/ping`, orgId, { method: 'POST' })).data;
+}
+
 // --- Support tickets -------------------------------------------------------
 export interface Ticket {
   id: string;
