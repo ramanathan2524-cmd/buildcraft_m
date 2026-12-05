@@ -31,7 +31,9 @@ echo "postgres ready"
 psqlc() { docker exec -i "$CN" psql -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 
 echo "== migrations + seed =="
-for f in 0001_core 0002_platform 0003_rls 0004_invitations 0005_attendance 0006_task_details 0007_media 0008_issues 0009_safety 0010_inspections 0011_daily_reports 0012_notifications 0013_chat 0014_drawings 0015_rfis 0016_procurement 0017_inventory 0018_finance 0019_billing 0020_contracts 0021_ra_bills 0022_receipts 0023_estimates 0024_tax 0025_ra_bill_tax 0026_contractor_bills 0027_contractor_bill_payments 0028_planning 0029_submittals 0030_ncrs 0031_transmittals 0032_equipment 0033_rfqs 0034_invoice_reconciliation 0035_assets 0036_maintenance 0037_handover 0038_notification_dedupe 0039_project_scope 0040_scheduled_jobs 0041_client_scope_field 0042_handover_share 0043_meetings; do psqlc < "$REPO/supabase/migrations/$f.sql" >/dev/null; done
+# Apply every migration in sorted (zero-padded ⇒ numeric) order, so new
+# migrations are picked up automatically and the list can never drift.
+for f in "$REPO"/supabase/migrations/*.sql; do psqlc < "$f" >/dev/null; done
 psqlc < "$REPO/supabase/seed.sql" >/dev/null
 psqlc -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
 
