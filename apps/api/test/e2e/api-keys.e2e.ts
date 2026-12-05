@@ -84,4 +84,35 @@ d('HTTP e2e — scoped API keys', () => {
     expect((await h.call(`/api-keys/${created.id}`, { tok: owner, org: ACME, method: 'DELETE' })).status).toBe(200);
     expect((await h.call('/projects', { tok: secret })).status).toBe(401);
   });
+
+  it('enforces a per-minute rate limit with standard headers', async () => {
+    const owner = await h.token(OWNER);
+
+    const created = await json<KeyRow>(await h.call('/api-keys', {
+      tok: owner, org: ACME, method: 'POST',
+      body: { name: 'throttled', scopes: ['project:read'], rateLimitPerMin: 2 },
+    }));
+    const secret = created.secret!;
+
+    // First request within budget: 200 with rate-limit headers.
+    const r1 = await h.call('/projects', { tok: secret });
+    expect(r1.status).toBe(200);
+    expect(r1.headers.get('x-ratelimit-limit')).toBe('2');
+    expect(r1.headers.get('x-ratelimit-remaining')).toBe('1');
+
+    // Second reaches the budget.
+    const r2 = await h.call('/projects', { tok: secret });
+    expect(r2.status).toBe(200);
+    expect(r2.headers.get('x-ratelimit-remaining')).toBe('0');
+
+    // Third exceeds it: 429 with Retry-After.
+    const r3 = await h.call('/projects', { tok: secret });
+    expect(r3.status).toBe(429);
+    expect(Number(r3.headers.get('retry-after'))).toBeGreaterThan(0);
+
+    // The usage shows up in the listing for the current window.
+    const list = await json<Array<KeyRow & { used_this_min: number }>>(await h.call('/api-keys', { tok: owner, org: ACME }));
+    const mine = list.find((k) => k.id === created.id)!;
+    expect(mine.used_this_min).toBeGreaterThanOrEqual(3);
+  });
 });

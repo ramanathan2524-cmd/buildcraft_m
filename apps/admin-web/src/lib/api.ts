@@ -1860,10 +1860,12 @@ export interface ApiKey {
   name: string;
   prefix: string;
   scopes: string[];
+  rate_limit_per_min: number | null;
   last_used_at: string | null;
   expires_at: string | null;
   revoked_at: string | null;
   created_at: string;
+  used_this_min?: number;
 }
 
 export async function listApiKeys(orgId: string): Promise<ApiKey[]> {
@@ -1873,7 +1875,7 @@ export async function listApiKeys(orgId: string): Promise<ApiKey[]> {
 /** Returns the key metadata plus the raw `secret`, which is shown only once. */
 export async function createApiKey(
   orgId: string,
-  input: { name: string; scopes: string[]; expiresAt?: string },
+  input: { name: string; scopes: string[]; expiresAt?: string; rateLimitPerMin?: number },
 ): Promise<ApiKey & { secret: string }> {
   return (
     await apiFetch<{ data: ApiKey & { secret: string } }>('/api-keys', orgId, {

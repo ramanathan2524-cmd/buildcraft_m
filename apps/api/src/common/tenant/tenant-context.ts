@@ -15,11 +15,15 @@ export interface RequestContext {
   // scope set. PermissionsGuard checks required permissions against this set
   // directly rather than the user's full role-derived permissions.
   apiKeyScopes?: Set<string>;
+  apiKeyId?: string; // the key's id, for rate-limit metering
+  apiKeyRateLimitPerMin?: number | null; // the key's budget (null => default)
 }
 
 export interface ApiKeyAuth {
+  id: string; // the key's id
   orgId: string; // the org the key is bound to (no X-Org-Id needed)
   scopes: string[];
+  rateLimitPerMin: number | null;
 }
 
 export interface AuthInfo {

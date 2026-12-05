@@ -66,10 +66,12 @@ export interface ApiKeyRow {
   name: string;
   prefix: string;
   scopes: string[];
+  rate_limit_per_min: number | null;
   last_used_at: string | null;
   expires_at: string | null;
   revoked_at: string | null;
   created_at: string;
+  used_this_min?: number; // only populated by list()
 }
 
 /** A key is usable only while it is neither revoked nor past its expiry. */

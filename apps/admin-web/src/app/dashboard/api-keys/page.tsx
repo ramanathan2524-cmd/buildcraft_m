@@ -31,6 +31,7 @@ export default function ApiKeysPage() {
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
+  const [rateLimit, setRateLimit] = useState('');
 
   const load = useCallback(async () => {
     if (!activeOrg) return;
@@ -96,20 +97,28 @@ export default function ApiKeysPage() {
               <button key={s} type="button" className="bc-chip" style={{ cursor: 'pointer', border: 'none' }} disabled={busy} onClick={() => addScope(s)}>+ {s}</button>
             ))}
           </div>
-          <label className="bc-muted" style={{ fontSize: 13 }}>
-            Expires (optional){' '}
-            <input className="bc-input" type="datetime-local" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} disabled={busy} />
-          </label>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            <label className="bc-muted" style={{ fontSize: 13 }}>
+              Expires (optional){' '}
+              <input className="bc-input" type="datetime-local" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} disabled={busy} />
+            </label>
+            <label className="bc-muted" style={{ fontSize: 13 }}>
+              Rate limit / min (optional){' '}
+              <input className="bc-input" type="number" min={1} placeholder="default 120" style={{ width: 120 }} value={rateLimit} onChange={(e) => setRateLimit(e.target.value)} disabled={busy} />
+            </label>
+          </div>
           <div>
             <button className="bc-btn" disabled={busy || !name.trim() || !scopes.trim()} onClick={() => run(async () => {
               const scopeList = scopes.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+              const rl = Number(rateLimit);
               const created = await createApiKey(activeOrg.id, {
                 name: name.trim(),
                 scopes: scopeList,
                 expiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
+                rateLimitPerMin: rateLimit.trim() && rl > 0 ? rl : undefined,
               });
               setSecret(created.secret);
-              setName(''); setScopes(''); setExpiresAt('');
+              setName(''); setScopes(''); setExpiresAt(''); setRateLimit('');
             })}>Mint key</button>
           </div>
         </div>
@@ -130,6 +139,10 @@ export default function ApiKeysPage() {
                   </div>
                   <div className="bc-muted" style={{ fontSize: 12, marginTop: 4 }}>
                     <code>{k.prefix}</code> · scopes: {k.scopes.join(', ') || '—'}
+                  </div>
+                  <div className="bc-muted" style={{ fontSize: 12, marginTop: 2 }}>
+                    rate limit {k.rate_limit_per_min ?? 120}/min
+                    {typeof k.used_this_min === 'number' ? ` · ${k.used_this_min} used this minute` : ''}
                   </div>
                   <div className="bc-muted" style={{ fontSize: 12, marginTop: 2 }}>
                     created {fmt(k.created_at)} · last used {fmt(k.last_used_at)}

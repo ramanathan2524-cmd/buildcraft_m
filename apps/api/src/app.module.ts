@@ -4,6 +4,7 @@ import { DbModule } from './db/db.module';
 import { SupabaseAuthGuard } from './common/guards/supabase-auth.guard';
 import { TenantGuard } from './common/guards/tenant.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
+import { ApiKeyRateLimitGuard } from './common/guards/api-key-rate-limit.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
@@ -105,9 +106,11 @@ import { ApiKeysModule } from './modules/api-keys/api-keys.module';
   ],
   providers: [
     // Guard chain runs in this order:
-    // 1) verify token  2) resolve+verify tenant membership  3) enforce permission
+    // 1) verify token  2) resolve+verify tenant membership
+    // 3) meter API-key rate limit  4) enforce permission
     { provide: APP_GUARD, useClass: SupabaseAuthGuard },
     { provide: APP_GUARD, useClass: TenantGuard },
+    { provide: APP_GUARD, useClass: ApiKeyRateLimitGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })

@@ -1,4 +1,16 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsISO8601, IsOptional, IsString, Length, Matches } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsISO8601,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class CreateApiKeyDto {
   @IsString()
@@ -17,4 +29,11 @@ export class CreateApiKeyDto {
   @IsOptional()
   @IsISO8601()
   expiresAt?: string;
+
+  /** Optional per-minute request budget; omit for the application default. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100000)
+  rateLimitPerMin?: number;
 }

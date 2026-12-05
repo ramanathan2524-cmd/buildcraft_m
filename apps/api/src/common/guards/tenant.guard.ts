@@ -29,6 +29,8 @@ export class TenantGuard implements CanActivate {
         orgId: auth.apiKey.orgId,
         token: auth.token,
         apiKeyScopes: new Set(auth.apiKey.scopes),
+        apiKeyId: auth.apiKey.id,
+        apiKeyRateLimitPerMin: auth.apiKey.rateLimitPerMin,
       };
       return true;
     }

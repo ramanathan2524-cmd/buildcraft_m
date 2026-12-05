@@ -10,6 +10,7 @@ import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { CreateApiKeyDto } from './dto/api-keys.dto';
 import { generateApiKey, hashToken, scopeError, type ApiKeyRow } from './api-keys.util';
+import { windowStart } from './rate-limit.util';
 
 interface Ctx {
   orgId: string | null;
@@ -22,9 +23,10 @@ export interface ResolvedApiKey {
   orgId: string;
   userId: string; // the key's creator — the identity it acts as
   scopes: string[];
+  rateLimitPerMin: number | null;
 }
 
-const LIST_COLS = `id, name, prefix, scopes, last_used_at, expires_at, revoked_at, created_at`;
+const LIST_COLS = `id, name, prefix, scopes, rate_limit_per_min, last_used_at, expires_at, revoked_at, created_at`;
 
 @Injectable()
 export class ApiKeysService {
@@ -50,19 +52,57 @@ export class ApiKeysService {
       org_id: string;
       created_by: string | null;
       scopes: string[];
-    }>('select id, org_id, created_by, scopes from resolve_api_key($1)', [hashToken(rawToken)]);
+      rate_limit_per_min: number | null;
+    }>('select id, org_id, created_by, scopes, rate_limit_per_min from resolve_api_key($1)', [hashToken(rawToken)]);
     const row = rows[0];
     if (!row || !row.created_by) return null;
     // Throttled recency stamp; never block auth on it.
     await this.db.query('select touch_api_key($1)', [row.id]).catch(() => undefined);
-    return { id: row.id, orgId: row.org_id, userId: row.created_by, scopes: row.scopes ?? [] };
+    return {
+      id: row.id,
+      orgId: row.org_id,
+      userId: row.created_by,
+      scopes: row.scopes ?? [],
+      rateLimitPerMin: row.rate_limit_per_min,
+    };
+  }
+
+  /**
+   * Atomically count one request against a key's current fixed-minute window
+   * and return the post-increment count. The unique (api_key_id, window_start)
+   * upsert makes the increment safe under concurrency and across instances.
+   */
+  async meter(keyCtx: { orgId: string; userId: string }, keyId: string, windowStartIso: string): Promise<number> {
+    return this.db.withTenant(keyCtx, async (client) => {
+      const row = (
+        await client.query(
+          `insert into api_key_usage (org_id, api_key_id, window_start, count)
+             values (current_org_id(), $1, $2, 1)
+           on conflict (api_key_id, window_start)
+             do update set count = api_key_usage.count + 1
+           returning count`,
+          [keyId, windowStartIso],
+        )
+      ).rows[0] as { count: number };
+      return Number(row.count);
+    });
   }
 
   async list(ctx: Ctx): Promise<ApiKeyRow[]> {
     const orgId = this.requireOrg(ctx);
+    const window = windowStart();
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client
-        .query(`select ${LIST_COLS} from api_keys order by created_at desc`)
+        .query(
+          `select k.id, k.name, k.prefix, k.scopes, k.rate_limit_per_min,
+                  k.last_used_at, k.expires_at, k.revoked_at, k.created_at,
+                  coalesce(u.count, 0) as used_this_min
+             from api_keys k
+             left join api_key_usage u
+               on u.api_key_id = k.id and u.window_start = $1
+            order by k.created_at desc`,
+          [window],
+        )
         .then((r) => r.rows as ApiKeyRow[]),
     );
   }
@@ -87,10 +127,10 @@ export class ApiKeysService {
     const row = await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const inserted = (
         await client.query(
-          `insert into api_keys (org_id, name, prefix, token_hash, scopes, expires_at, created_by)
-             values (current_org_id(), $1, $2, $3, $4, $5, current_user_id())
+          `insert into api_keys (org_id, name, prefix, token_hash, scopes, rate_limit_per_min, expires_at, created_by)
+             values (current_org_id(), $1, $2, $3, $4, $5, $6, current_user_id())
            returning ${LIST_COLS}`,
-          [dto.name, gen.prefix, gen.hash, dto.scopes, dto.expiresAt ?? null],
+          [dto.name, gen.prefix, gen.hash, dto.scopes, dto.rateLimitPerMin ?? null, dto.expiresAt ?? null],
         )
       ).rows[0] as ApiKeyRow;
       await this.audit(client, 'apikey.create', inserted.id);

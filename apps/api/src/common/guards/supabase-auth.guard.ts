@@ -58,7 +58,12 @@ export class SupabaseAuthGuard implements CanActivate {
       req.auth = {
         userId: resolved.userId,
         token,
-        apiKey: { orgId: resolved.orgId, scopes: resolved.scopes },
+        apiKey: {
+          id: resolved.id,
+          orgId: resolved.orgId,
+          scopes: resolved.scopes,
+          rateLimitPerMin: resolved.rateLimitPerMin,
+        },
       };
       return true;
     }
