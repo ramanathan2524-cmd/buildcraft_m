@@ -43,6 +43,7 @@ export default function WebhooksPage() {
   // expanded deliveries
   const [openId, setOpenId] = useState<string | null>(null);
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
+  const [statusFilter, setStatusFilter] = useState('');
 
   const load = useCallback(async () => {
     if (!activeOrg) return;
@@ -60,11 +61,17 @@ export default function WebhooksPage() {
     finally { setBusy(false); }
   }
 
-  async function toggleOpen(id: string) {
+  const loadDeliveries = useCallback(async (id: string, status: string) => {
     if (!activeOrg) return;
-    if (openId === id) { setOpenId(null); return; }
-    try { const d = await getWebhook(activeOrg.id, id); setDeliveries(d.deliveries); setOpenId(id); }
+    try { setDeliveries((await getWebhook(activeOrg.id, id, status || undefined)).deliveries); }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load deliveries'); }
+  }, [activeOrg]);
+
+  async function toggleOpen(id: string) {
+    if (openId === id) { setOpenId(null); return; }
+    setStatusFilter('');
+    await loadDeliveries(id, '');
+    setOpenId(id);
   }
 
   if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
@@ -153,6 +160,17 @@ export default function WebhooksPage() {
 
             {openId === e.id && (
               <div style={{ marginTop: 12, borderTop: '1px solid rgba(0,0,0,0.06)', paddingTop: 8 }}>
+                <label className="bc-muted" style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+                  Filter status
+                  <select className="bc-input" value={statusFilter} disabled={busy}
+                    onChange={(ev) => { const v = ev.target.value; setStatusFilter(v); void loadDeliveries(e.id, v); }}>
+                    <option value="">All</option>
+                    <option value="pending">Pending</option>
+                    <option value="success">Success</option>
+                    <option value="failed">Failed</option>
+                    <option value="exhausted">Exhausted</option>
+                  </select>
+                </label>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
                     <tr style={{ textAlign: 'left', background: 'rgba(0,0,0,0.03)' }}>
@@ -163,7 +181,7 @@ export default function WebhooksPage() {
                   </thead>
                   <tbody>
                     {deliveries.length === 0
-                      ? <tr><td colSpan={6} className="bc-muted" style={{ padding: 8 }}>No deliveries yet.</td></tr>
+                      ? <tr><td colSpan={6} className="bc-muted" style={{ padding: 8 }}>{statusFilter ? `No ${statusFilter} deliveries.` : 'No deliveries yet.'}</td></tr>
                       : deliveries.map((d) => (
                         <tr key={d.id} style={{ borderTop: '1px solid rgba(0,0,0,0.06)' }}>
                           <td style={{ padding: '6px 8px' }}>{d.event_type}</td>
@@ -176,7 +194,7 @@ export default function WebhooksPage() {
                               <button className="bc-btn" style={{ background: 'var(--bc-secondary)', fontSize: 12, padding: '2px 8px' }} disabled={busy}
                                 onClick={() => run(async () => {
                                   await redeliverWebhook(activeOrg.id, openId, d.id);
-                                  setDeliveries((await getWebhook(activeOrg.id, openId)).deliveries);
+                                  await loadDeliveries(openId, statusFilter);
                                 })}>Redeliver</button>
                             )}
                           </td>

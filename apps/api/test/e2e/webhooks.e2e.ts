@@ -190,6 +190,35 @@ d('HTTP e2e — outbound webhooks', () => {
     })).status).toBe(404);
   });
 
+  it('filters the delivery log by status', async () => {
+    const owner = await h.token(OWNER);
+
+    const ep = (
+      (await h
+        .call('/webhooks', { tok: owner, org: ACME, method: 'POST', body: { url: target(), eventTypes: ['asset.create'] } })
+        .then((r) => r.json())) as { data: { id: string } }
+    ).data;
+
+    await h.call('/assets', { tok: owner, org: ACME, method: 'POST', body: { projectId: PROJECT, name: 'Filter asset', category: 'hvac' } });
+    await h.call('/webhooks/dispatch', { tok: owner, org: ACME, method: 'POST' });
+
+    const byStatus = async (status?: string) =>
+      (
+        (await h.call(`/webhooks/${ep.id}${status ? `?status=${status}` : ''}`, { tok: owner, org: ACME }).then((r) => r.json())) as {
+          data: { deliveries: { status: string }[] };
+        }
+      ).data.deliveries;
+
+    // The delivery settled success; the success filter shows it, pending shows none.
+    const success = await byStatus('success');
+    expect(success.length).toBeGreaterThanOrEqual(1);
+    expect(success.every((d) => d.status === 'success')).toBe(true);
+    expect(await byStatus('pending')).toHaveLength(0);
+
+    // An unknown status is a 400.
+    expect((await h.call(`/webhooks/${ep.id}?status=bogus`, { tok: owner, org: ACME })).status).toBe(400);
+  });
+
   it('enforces If-Match on update and rejects a non-http URL', async () => {
     const owner = await h.token(OWNER);
     const ep = (

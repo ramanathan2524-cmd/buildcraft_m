@@ -4,6 +4,7 @@ import {
   backoffSeconds,
   buildPayload,
   canRedeliver,
+  deliveryStatusFilter,
   eventMatches,
   generateSecret,
   isPrivateHost,
@@ -81,6 +82,24 @@ describe('webhooks.util', () => {
     expect(canRedeliver('exhausted')).toBe(true);
     expect(canRedeliver('failed')).toBe(true);
     expect(canRedeliver('pending')).toBe(false);
+  });
+
+  describe('deliveryStatusFilter', () => {
+    it('treats empty/absent as no filter', () => {
+      expect(deliveryStatusFilter(undefined)).toEqual({ status: null });
+      expect(deliveryStatusFilter(null)).toEqual({ status: null });
+      expect(deliveryStatusFilter('  ')).toEqual({ status: null });
+    });
+    it('accepts a known status case/space-insensitively', () => {
+      expect(deliveryStatusFilter('pending')).toEqual({ status: 'pending' });
+      expect(deliveryStatusFilter(' SUCCESS ')).toEqual({ status: 'success' });
+      expect(deliveryStatusFilter('Exhausted')).toEqual({ status: 'exhausted' });
+    });
+    it('rejects an unknown status with a message', () => {
+      const r = deliveryStatusFilter('bogus');
+      expect(r.status).toBeNull();
+      expect(r.error).toMatch(/must be one of/);
+    });
   });
 
   it('builds a payload from an audit event', () => {

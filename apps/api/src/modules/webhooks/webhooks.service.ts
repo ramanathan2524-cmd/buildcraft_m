@@ -13,6 +13,7 @@ import {
   backoffSeconds,
   buildPayload,
   canRedeliver,
+  deliveryStatusFilter,
   eventMatches,
   generateSecret,
   secretHint,
@@ -144,17 +145,22 @@ export class WebhooksService {
     });
   }
 
-  async get(ctx: Ctx, id: string): Promise<{ endpoint: WebhookEndpoint; deliveries: WebhookDelivery[] }> {
+  async get(ctx: Ctx, id: string, status?: string): Promise<{ endpoint: WebhookEndpoint; deliveries: WebhookDelivery[] }> {
     const orgId = this.requireOrg(ctx);
+    const filter = deliveryStatusFilter(status);
+    if (filter.error) throw new BadRequestException(filter.error);
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const row = (await client.query(`select * from webhook_endpoints where id = $1`, [id])).rows[0];
       if (!row) throw new NotFoundException('Webhook endpoint not found');
+      const params: unknown[] = [id];
+      let clause = '';
+      if (filter.status) { params.push(filter.status); clause = ` and status = $2`; }
       const deliveries = (
         await client.query(
           `select id, event_type, resource_type, resource_id, status, attempts,
                   last_status_code, last_error, next_attempt_at, created_at, delivered_at
-             from webhook_deliveries where endpoint_id = $1 order by created_at desc limit 50`,
-          [id],
+             from webhook_deliveries where endpoint_id = $1${clause} order by created_at desc limit 50`,
+          params,
         )
       ).rows as WebhookDelivery[];
       return { endpoint: this.toPublic(row), deliveries };

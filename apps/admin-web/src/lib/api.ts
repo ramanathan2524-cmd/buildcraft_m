@@ -1586,8 +1586,10 @@ export async function listWebhooks(orgId: string): Promise<WebhookEndpoint[]> {
 export async function getWebhook(
   orgId: string,
   id: string,
+  status?: string,
 ): Promise<{ endpoint: WebhookEndpoint; deliveries: WebhookDelivery[] }> {
-  return (await apiFetch<{ data: { endpoint: WebhookEndpoint; deliveries: WebhookDelivery[] } }>(`/webhooks/${id}`, orgId)).data;
+  const q = status ? `?status=${encodeURIComponent(status)}` : '';
+  return (await apiFetch<{ data: { endpoint: WebhookEndpoint; deliveries: WebhookDelivery[] } }>(`/webhooks/${id}${q}`, orgId)).data;
 }
 
 export async function createWebhook(

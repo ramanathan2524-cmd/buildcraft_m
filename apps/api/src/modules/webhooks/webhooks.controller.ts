@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
@@ -30,8 +30,8 @@ export class WebhooksController {
 
   @Get(':id')
   @RequirePermission('webhook:manage')
-  async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
-    return { data: await this.webhooks.get(ctx, id) };
+  async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Query('status') status?: string) {
+    return { data: await this.webhooks.get(ctx, id, status) };
   }
 
   @Patch(':id')

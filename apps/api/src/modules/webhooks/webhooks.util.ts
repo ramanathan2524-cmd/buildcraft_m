@@ -96,6 +96,22 @@ export function canRedeliver(status: string): boolean {
   return status === 'success' || status === 'exhausted' || status === 'failed';
 }
 
+/** The states a delivery can be in. */
+export const DELIVERY_STATUSES = ['pending', 'success', 'failed', 'exhausted'] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+/**
+ * Validate a delivery-status filter. An empty/absent value means "no filter"
+ * (returns null, not an error); a known status is returned as-is; anything else
+ * returns an error message for a 400. Case- and whitespace-insensitive.
+ */
+export function deliveryStatusFilter(raw: string | undefined | null): { status: DeliveryStatus | null; error?: string } {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (!v) return { status: null };
+  if ((DELIVERY_STATUSES as readonly string[]).includes(v)) return { status: v as DeliveryStatus };
+  return { status: null, error: `status must be one of ${DELIVERY_STATUSES.join(', ')}` };
+}
+
 export interface AuditEvent {
   id: string;
   action: string;
