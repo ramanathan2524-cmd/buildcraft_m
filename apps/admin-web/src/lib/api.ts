@@ -1667,6 +1667,8 @@ export interface TicketSla {
   resolutionBreached: boolean;
   responseRemainingMs: number | null;
   resolutionRemainingMs: number | null;
+  /** Milliseconds the resolution clock has been paused (time spent waiting on the requester). */
+  pausedMs: number;
 }
 export interface TicketComment {
   id: string;

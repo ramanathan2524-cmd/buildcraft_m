@@ -150,13 +150,14 @@ export class AlertsService {
       // still unanswered, a resolution breach while still unresolved.
       const openTickets = (
         await client.query(
-          `select id, number, priority, status, first_response_at, resolved_at, closed_at, created_at, assignee_id
+          `select id, number, priority, status, first_response_at, resolved_at, closed_at, created_at,
+                  waiting_ms, waiting_since, assignee_id
              from support_tickets where status not in ('resolved','closed')`,
         )
       ).rows as {
         id: string; number: string; priority: string; status: string;
         first_response_at: string | null; resolved_at: string | null; closed_at: string | null;
-        created_at: string; assignee_id: string | null;
+        created_at: string; waiting_ms: number | string; waiting_since: string | null; assignee_id: string | null;
       }[];
       const slaRow = (
         await client.query(

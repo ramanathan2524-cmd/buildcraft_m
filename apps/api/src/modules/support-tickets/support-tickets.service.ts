@@ -39,6 +39,8 @@ export interface Ticket {
   resolved_at: string | null;
   closed_by: string | null;
   closed_at: string | null;
+  waiting_ms: number | string;
+  waiting_since: string | null;
   version: number;
   created_at: string;
 }
@@ -55,7 +57,8 @@ export interface TicketComment {
 }
 
 const COLS = `id, project_id, number, subject, body, category, priority, status, requester_id,
-  assignee_id, resolution, first_response_at, resolved_by, resolved_at, closed_by, closed_at, version, created_at`;
+  assignee_id, resolution, first_response_at, resolved_by, resolved_at, closed_by, closed_at,
+  waiting_ms, waiting_since, version, created_at`;
 
 const SLA_COLS = `urgent_response_hours, urgent_resolution_hours, high_response_hours, high_resolution_hours,
   medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours`;
@@ -102,11 +105,13 @@ export class SupportTicketsService {
     );
   }
 
-  async create(ctx: Ctx, dto: CreateTicketDto): Promise<Ticket> {
+  async create(ctx: Ctx, dto: CreateTicketDto): Promise<TicketWithSla> {
     const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
         return await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+          const policy = await this.loadSlaPolicy(client);
           if (dto.projectId) {
             const ok = (await client.query('select 1 from projects where id = $1', [dto.projectId])).rows.length;
             if (!ok) throw new BadRequestException('projectId not found in this organization');
@@ -132,7 +137,7 @@ export class SupportTicketsService {
             )
           ).rows[0] as Ticket;
           await this.audit(client, 'ticket.create', ticket.id);
-          return ticket;
+          return withSla(ticket, now, policy);
         });
       } catch (e) {
         if ((e as { code?: string }).code === '23505') continue;
@@ -244,11 +249,13 @@ export class SupportTicketsService {
   }
 
   /** Triage: agents (ticket:manage) edit fields, reassign and drive the status. */
-  async update(ctx: Ctx, id: string, dto: UpdateTicketDto, expectedVersion: number): Promise<Ticket> {
+  async update(ctx: Ctx, id: string, dto: UpdateTicketDto, expectedVersion: number): Promise<TicketWithSla> {
     const orgId = this.requireOrg(ctx);
     if (Number.isNaN(expectedVersion)) throw new BadRequestException('If-Match version is required');
+    const now = new Date().toISOString();
 
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const policy = await this.loadSlaPolicy(client);
       const current = (
         await client.query(`select ${COLS} from support_tickets where id = $1 for update`, [id])
       ).rows[0] as Ticket | undefined;
@@ -282,6 +289,18 @@ export class SupportTicketsService {
              resolved_at = case when $5 = 'resolved' then now() else resolved_at end,
              closed_by = case when $5 = 'closed' then current_user_id() else closed_by end,
              closed_at = case when $5 = 'closed' then now() else closed_at end,
+             -- SLA pause bookkeeping: stamp waiting_since on entering waiting,
+             -- and on leaving it bank the just-ended segment into waiting_ms.
+             -- (The right-hand sides read the OLD row, so status/waiting_since
+             -- here are the pre-update values.)
+             waiting_since = case
+               when $5 = 'waiting' then now()
+               when $5 is not null and $5 <> 'waiting' then null
+               else waiting_since end,
+             waiting_ms = case
+               when $5 is not null and $5 <> 'waiting' and status = 'waiting' and waiting_since is not null
+                 then waiting_ms + (extract(epoch from (now() - waiting_since)) * 1000)::bigint
+               else waiting_ms end,
              version = version + 1
            where id = $1 and version = $9 returning ${COLS}`,
           [
@@ -292,7 +311,7 @@ export class SupportTicketsService {
       ).rows[0] as Ticket | undefined;
       if (!updated) throw new ConflictException('Concurrent modification');
       await this.audit(client, target ? `ticket.${target}` : 'ticket.update', id);
-      return updated;
+      return withSla(updated, now, policy);
     });
   }
 

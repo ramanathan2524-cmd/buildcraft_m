@@ -118,6 +118,8 @@ export interface SlaStatus {
    *  target, the slack between the actual time and the due time. */
   responseRemainingMs: number | null;
   resolutionRemainingMs: number | null;
+  /** Milliseconds the resolution clock has been paused (time spent `waiting`). */
+  pausedMs: number;
 }
 
 export interface SlaInput {
@@ -127,6 +129,28 @@ export interface SlaInput {
   resolved_at: string | null;
   closed_at: string | null;
   status: string;
+  /** Accumulated ms of COMPLETED `waiting` segments (may arrive as a pg string). */
+  waiting_ms?: number | string | null;
+  /** When the ticket entered `waiting` (null unless currently waiting). */
+  waiting_since?: string | null;
+}
+
+/**
+ * Total time the resolution SLA clock has been paused for a ticket: the banked
+ * `waiting_ms` (completed segments) plus, if the ticket is `waiting` right now,
+ * the still-open segment since `waiting_since`. Defensive against pg string
+ * numbers, negatives, an unparseable timestamp and a non-finite `now`.
+ */
+export function pausedResolutionMs(
+  t: Pick<SlaInput, 'waiting_ms' | 'waiting_since' | 'status'>,
+  nowMs: number,
+): number {
+  const base = Math.max(0, Number(t.waiting_ms) || 0);
+  if (t.status === 'waiting' && t.waiting_since && Number.isFinite(nowMs)) {
+    const since = Date.parse(t.waiting_since);
+    if (Number.isFinite(since)) return base + Math.max(0, nowMs - since);
+  }
+  return base;
 }
 
 /**
@@ -147,10 +171,14 @@ export function computeSla(t: SlaInput, nowIso: string, policy: SlaPolicy = DEFA
       responded: t.first_response_at !== null, resolved: t.resolved_at !== null,
       responseBreached: false, resolutionBreached: false,
       responseRemainingMs: null, resolutionRemainingMs: null,
+      pausedMs: 0,
     };
   }
+  const paused = pausedResolutionMs(t, now);
   const responseDue = created + responseHours * 3_600_000;
-  const resolutionDue = created + resolutionHours * 3_600_000;
+  // The resolution window is extended by the time the ticket spent `waiting` on
+  // the requester, so the clock is effectively paused across those spans.
+  const resolutionDue = created + resolutionHours * 3_600_000 + paused;
 
   const respAt = t.first_response_at ? Date.parse(t.first_response_at) : null;
   const doneAt = t.resolved_at
@@ -173,5 +201,6 @@ export function computeSla(t: SlaInput, nowIso: string, policy: SlaPolicy = DEFA
     resolutionBreached: doneMark > resolutionDue,
     responseRemainingMs: responseDue - respMark,
     resolutionRemainingMs: resolutionDue - doneMark,
+    pausedMs: paused,
   };
 }

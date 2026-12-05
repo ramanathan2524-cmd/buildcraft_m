@@ -29,6 +29,7 @@ interface Sla {
   responded: boolean; resolved: boolean;
   responseBreached: boolean; resolutionBreached: boolean;
   responseRemainingMs: number | null; resolutionRemainingMs: number | null;
+  resolutionDueAt: string | null; pausedMs: number;
 }
 interface Ticket { id: string; number: string; status: string; version: number; first_response_at: string | null; assignee_id: string | null; sla: Sla }
 interface Comment { id: string; internal: boolean; body: string }
@@ -150,6 +151,36 @@ d('HTTP e2e — support tickets', () => {
     const after = await json<Detail>(await h.call(`/support-tickets/${t.id}`, { tok: engineer, org: ACME }));
     expect(after.ticket.sla.responded).toBe(true);
     expect(after.ticket.sla.responseBreached).toBe(false);
+  });
+
+  it('pauses the resolution clock while waiting on the requester', async () => {
+    const worker = await h.token(WORKER);
+    const engineer = await h.token(ENGINEER);
+
+    // Raise a ticket and note its resolution due-time before any waiting.
+    const t0 = await json<Ticket>(
+      await h.call('/support-tickets', { tok: worker, org: ACME, method: 'POST', body: { subject: 'Awaiting info', body: 'Need the asset tag from the requester.', priority: 'medium' } }),
+    );
+    expect(t0.sla.pausedMs).toBe(0);
+    const baselineDue = Date.parse(t0.sla.resolutionDueAt!);
+
+    const patch = (id: string, version: number, body: Record<string, unknown>) =>
+      h.call(`/support-tickets/${id}`, { tok: engineer, org: ACME, method: 'PATCH', headers: { 'if-match': String(version) }, body });
+
+    // Triage into progress, then park it on the requester (waiting).
+    const t1 = await json<Ticket>(await patch(t0.id, t0.version, { status: 'in_progress', assigneeId: ENGINEER }));
+    const t2 = await json<Ticket>(await patch(t1.id, t1.version, { status: 'waiting' }));
+    expect(t2.status).toBe('waiting');
+    // While waiting the clock is paused: pausedMs is reported and the due-time
+    // never moves earlier than the pre-waiting baseline.
+    expect(t2.sla.pausedMs).toBeGreaterThanOrEqual(0);
+    expect(Date.parse(t2.sla.resolutionDueAt!)).toBeGreaterThanOrEqual(baselineDue);
+
+    // Leaving waiting banks the segment; the due-time stays pushed out.
+    const t3 = await json<Ticket>(await patch(t2.id, t2.version, { status: 'in_progress' }));
+    expect(t3.status).toBe('in_progress');
+    expect(t3.sla.pausedMs).toBeGreaterThanOrEqual(t2.sla.pausedMs);
+    expect(Date.parse(t3.sla.resolutionDueAt!)).toBeGreaterThanOrEqual(baselineDue);
   });
 
   it('configures per-org SLA windows and re-times tickets', async () => {

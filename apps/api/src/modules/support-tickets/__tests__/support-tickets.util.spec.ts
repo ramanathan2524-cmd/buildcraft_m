@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   computeSla,
   DEFAULT_SLA_POLICY,
+  pausedResolutionMs,
   requiresResolution,
   shouldStampFirstResponse,
   slaPolicyFromRow,
@@ -9,6 +10,8 @@ import {
   transitionError,
   visibleComments,
 } from '../support-tickets.util';
+
+const HOUR = 3_600_000;
 
 describe('support-tickets.util', () => {
   describe('transitionError', () => {
@@ -169,6 +172,78 @@ describe('support-tickets.util', () => {
       const s = computeSla({ ...base, created_at: 'nope' }, '2026-01-01T00:00:00Z');
       expect(s.responseDueAt).toBeNull();
       expect(s.responseBreached).toBe(false);
+      expect(s.pausedMs).toBe(0);
+    });
+  });
+
+  describe('pausedResolutionMs', () => {
+    const now = Date.parse('2026-01-01T10:00:00Z');
+    it('is the banked total when not currently waiting', () => {
+      expect(pausedResolutionMs({ waiting_ms: 2 * HOUR, waiting_since: null, status: 'in_progress' }, now)).toBe(2 * HOUR);
+    });
+    it('adds the open segment while waiting', () => {
+      // entered waiting 3h ago, 1h already banked → 1h + 3h
+      const r = pausedResolutionMs({ waiting_ms: HOUR, waiting_since: '2026-01-01T07:00:00Z', status: 'waiting' }, now);
+      expect(r).toBe(4 * HOUR);
+    });
+    it('coerces a pg string and clamps a negative bank to 0', () => {
+      expect(pausedResolutionMs({ waiting_ms: '5400000', waiting_since: null, status: 'open' }, now)).toBe(1.5 * HOUR);
+      expect(pausedResolutionMs({ waiting_ms: -999, waiting_since: null, status: 'open' }, now)).toBe(0);
+    });
+    it('ignores waiting_since unless the status is waiting', () => {
+      expect(pausedResolutionMs({ waiting_ms: HOUR, waiting_since: '2026-01-01T07:00:00Z', status: 'in_progress' }, now)).toBe(HOUR);
+    });
+    it('is safe on an unparseable waiting_since or non-finite now', () => {
+      expect(pausedResolutionMs({ waiting_ms: HOUR, waiting_since: 'nope', status: 'waiting' }, now)).toBe(HOUR);
+      expect(pausedResolutionMs({ waiting_ms: HOUR, waiting_since: '2026-01-01T07:00:00Z', status: 'waiting' }, NaN)).toBe(HOUR);
+    });
+  });
+
+  describe('computeSla — resolution clock pauses while waiting', () => {
+    // high: resolution 24h, created at midnight.
+    const base = {
+      priority: 'high', created_at: '2026-01-01T00:00:00Z',
+      first_response_at: '2026-01-01T00:30:00Z', resolved_at: null, closed_at: null,
+    };
+
+    it('pushes the resolution due-time out by the paused span while waiting', () => {
+      // entered waiting at 1h, now 5h in → 4h paused. Due = 24h + 4h = 28h.
+      const s = computeSla(
+        { ...base, status: 'waiting', waiting_ms: 0, waiting_since: '2026-01-01T01:00:00Z' },
+        '2026-01-01T05:00:00Z',
+      );
+      expect(s.pausedMs).toBe(4 * HOUR);
+      expect(s.resolutionDueAt).toBe('2026-01-02T04:00:00.000Z'); // 28h after midnight
+      expect(s.resolutionBreached).toBe(false);
+      // While waiting the remaining time is frozen: 24h window − 5h elapsed + 4h paused.
+      expect(s.resolutionRemainingMs).toBe(23 * HOUR);
+    });
+
+    it('banks waiting time so a resolve that would otherwise breach stays met', () => {
+      // 10h banked waiting; resolved at 30h. Due = 24h + 10h = 34h ⇒ 30h < 34h, met.
+      const s = computeSla(
+        { ...base, status: 'resolved', resolved_at: '2026-01-02T06:00:00Z', waiting_ms: 10 * HOUR, waiting_since: null },
+        '2026-01-05T00:00:00Z',
+      );
+      expect(s.pausedMs).toBe(10 * HOUR);
+      expect(s.resolved).toBe(true);
+      expect(s.resolutionBreached).toBe(false);
+      // Without the pause the same 30h resolution would have breached the 24h window.
+      const noPause = computeSla(
+        { ...base, status: 'resolved', resolved_at: '2026-01-02T06:00:00Z', waiting_ms: 0, waiting_since: null },
+        '2026-01-05T00:00:00Z',
+      );
+      expect(noPause.resolutionBreached).toBe(true);
+    });
+
+    it('leaves the first-response window unaffected by pausing', () => {
+      const s = computeSla(
+        { ...base, status: 'waiting', waiting_ms: 100 * HOUR, waiting_since: '2026-01-01T01:00:00Z' },
+        '2026-01-01T05:00:00Z',
+      );
+      // response due stays created + 4h regardless of the (huge) pause.
+      expect(s.responseDueAt).toBe('2026-01-01T04:00:00.000Z');
+      expect(s.responded).toBe(true); // first_response_at at 0.5h
     });
   });
 });

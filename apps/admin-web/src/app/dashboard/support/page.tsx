@@ -49,24 +49,30 @@ function humanSpan(ms: number): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-/** An SLA badge: red if breached, green if met in time, amber if due soon, grey otherwise. */
-function SlaBadge({ label, breached, done, remainingMs }: { label: string; breached: boolean; done: boolean; remainingMs: number | null }) {
+/** An SLA badge: red if breached, green if met in time, amber if due soon, grey otherwise.
+ *  While `paused` (ticket waiting on the requester) the countdown is frozen, shown in blue. */
+function SlaBadge({ label, breached, done, remainingMs, paused }: { label: string; breached: boolean; done: boolean; remainingMs: number | null; paused?: boolean }) {
   const soon = !done && remainingMs !== null && remainingMs >= 0 && remainingMs < 6 * 3_600_000;
-  const bg = breached ? '#b23b3b' : done ? '#1f7a4d' : soon ? '#8a6d1f' : 'rgba(0,0,0,0.12)';
-  const fg = breached || done || soon ? '#fff' : 'var(--bc-text)';
+  const showPaused = !!paused && !done && !breached;
+  const bg = breached ? '#b23b3b' : done ? '#1f7a4d' : showPaused ? '#1f5fa8' : soon ? '#8a6d1f' : 'rgba(0,0,0,0.12)';
+  const fg = breached || done || soon || showPaused ? '#fff' : 'var(--bc-text)';
   const detail = remainingMs === null ? '' : breached
     ? ` ${humanSpan(remainingMs)} over`
     : done
       ? ' met'
-      : ` ${humanSpan(remainingMs)} left`;
+      : showPaused
+        ? ` ${humanSpan(remainingMs)} left · paused`
+        : ` ${humanSpan(remainingMs)} left`;
   return <span className="bc-chip" style={{ background: bg, color: fg }}>{label}{detail}</span>;
 }
 
-function SlaBadges({ sla }: { sla: TicketSla }) {
+function SlaBadges({ sla, status }: { sla: TicketSla; status: string }) {
+  // The resolution clock is paused while the requester owes a response.
+  const paused = status === 'waiting';
   return (
     <>
       <SlaBadge label="resp" breached={sla.responseBreached} done={sla.responded} remainingMs={sla.responseRemainingMs} />
-      <SlaBadge label="resol" breached={sla.resolutionBreached} done={sla.resolved} remainingMs={sla.resolutionRemainingMs} />
+      <SlaBadge label="resol" breached={sla.resolutionBreached} done={sla.resolved} remainingMs={sla.resolutionRemainingMs} paused={paused} />
     </>
   );
 }
@@ -223,7 +229,7 @@ export default function SupportPage() {
                   <span className="bc-chip" style={{ background: STATUS_COLOR[t.status], color: '#fff' }}>{t.status}</span>
                   <span className="bc-chip" style={{ background: PRIORITY_COLOR[t.priority], color: '#fff' }}>{t.priority}</span>
                   <span className="bc-chip">{t.category}</span>
-                  <SlaBadges sla={t.sla} />
+                  <SlaBadges sla={t.sla} status={t.status} />
                   <span className="bc-muted" style={{ fontSize: 12, alignSelf: 'center' }}>raised {fmt(t.created_at)}</span>
                 </div>
               </div>
