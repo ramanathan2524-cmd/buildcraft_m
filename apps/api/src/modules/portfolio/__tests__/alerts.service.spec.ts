@@ -30,11 +30,13 @@ function rowsFor(spec: {
   asset?: string[];
   ppm?: string[];
   apikey?: string[];
+  ticketmgr?: string[];
   warranty?: Record<string, unknown>[];
   dlp?: Record<string, unknown>[];
   wo?: Record<string, unknown>[];
   sched?: Record<string, unknown>[];
   keys?: Record<string, unknown>[];
+  tickets?: Record<string, unknown>[];
 }) {
   return (sql: string, params: unknown[]): Record<string, unknown>[] => {
     if (sql.includes('from memberships')) {
@@ -42,6 +44,7 @@ function rowsFor(spec: {
       const ids = key === 'asset:manage' ? spec.asset ?? []
         : key === 'maintenance:plan' ? spec.ppm ?? []
         : key === 'apikey:manage' ? spec.apikey ?? []
+        : key === 'ticket:manage' ? spec.ticketmgr ?? []
         : [];
       return ids.map((user_id) => ({ user_id }));
     }
@@ -50,6 +53,7 @@ function rowsFor(spec: {
     if (sql.includes('from maintenance_work_orders')) return spec.wo ?? [];
     if (sql.includes('from maintenance_schedules')) return spec.sched ?? [];
     if (sql.includes('from api_keys')) return spec.keys ?? [];
+    if (sql.includes('from support_tickets')) return spec.tickets ?? [];
     return [];
   };
 }
@@ -65,8 +69,8 @@ describe('AlertsService.run', () => {
     }));
     const out = await new AlertsService(db, svc).run(CTX);
 
-    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0 });
-    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0 });
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0 });
     expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
 
     const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');
@@ -95,6 +99,31 @@ describe('AlertsService.run', () => {
     expect(key[0].userId).toBe('K1');
     expect(key[0].key).toMatch(/^apikey_expiring:KEY1:\d{4}-\d{2}-\d{2}$/);
     expect(key[0].payload.daysLeft).toBe(30);
+  });
+
+  it('fans SLA-breach alerts to ticket managers for actionable breaches only', async () => {
+    const { svc, calls } = fakeNotifs();
+    const old = new Date(Date.now() - 1000 * 3_600_000).toISOString(); // 1000h ago → every window breached
+    const db = fakeDb(rowsFor({
+      ticketmgr: ['T1'],
+      tickets: [
+        // Open & unanswered urgent ticket → both response and resolution breached.
+        { id: 'TK1', number: 'TKT-001', priority: 'urgent', status: 'open', first_response_at: null, resolved_at: null, closed_at: null, created_at: old, assignee_id: null },
+        // Answered long ago but still open → response NOT actionable (responded), resolution breached.
+        { id: 'TK2', number: 'TKT-002', priority: 'low', status: 'in_progress', first_response_at: old, resolved_at: null, closed_at: null, created_at: old, assignee_id: null },
+      ],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.recipients.ticketManagers).toBe(1);
+    expect(out.subjects.ticketsBreaching).toBe(2); // TK1 and TK2 both breach something
+
+    const breaches = calls.filter((c) => c.type === 'ticket.sla_breach');
+    const kinds = breaches.map((c) => `${(c.payload.ticketId as string)}:${c.payload.kind as string}`).sort();
+    expect(kinds).toEqual(['TK1:resolution', 'TK1:response', 'TK2:resolution']); // not TK2:response (already responded)
+    expect(breaches.every((c) => c.userId === 'T1')).toBe(true);
+    expect(breaches.find((c) => c.payload.ticketId === 'TK1' && c.payload.kind === 'response')!.key)
+      .toMatch(/^ticket_sla_response:TK1:\d{4}-\d{2}-\d{2}$/);
   });
 
   it('does not count a notification that already existed (idempotent re-run)', async () => {

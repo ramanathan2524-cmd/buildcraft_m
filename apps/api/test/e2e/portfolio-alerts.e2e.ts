@@ -23,7 +23,7 @@ const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 interface Notification { type: string; payload: Record<string, unknown> }
-interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number }; notificationsCreated: number }
+interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number }; notificationsCreated: number }
 
 d('HTTP e2e — portfolio alerts sweep', () => {
   let h: E2EHarness;
@@ -61,6 +61,10 @@ d('HTTP e2e — portfolio alerts sweep', () => {
     expect(first.subjects.warrantyExpiring).toBeGreaterThanOrEqual(1);
     expect(first.subjects.schedulesOverdue).toBeGreaterThanOrEqual(1);
     expect(first.subjects.apiKeysExpiring).toBeGreaterThanOrEqual(1);
+    // The sweep also reports SLA-breaching tickets; the count is a number (a
+    // fresh ticket can't breach since created_at can't be backdated via the API,
+    // so the breach fan-out itself is proven in the unit test).
+    expect(typeof first.subjects.ticketsBreaching).toBe('number');
     expect(first.notificationsCreated).toBeGreaterThanOrEqual(2); // warranty + schedule, to the owner
 
     // The owner received the warranty alert for this very asset.

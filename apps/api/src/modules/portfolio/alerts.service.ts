@@ -2,19 +2,21 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { computeSla } from '../support-tickets/support-tickets.util';
 
 /** Horizon for "expiring soon" warranty / DLP alerts, in days. */
 const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
     workOrdersOverdue: number;
     schedulesOverdue: number;
     apiKeysExpiring: number;
+    ticketsBreaching: number;
   };
   notificationsCreated: number;
 }
@@ -50,6 +52,7 @@ export class AlertsService {
       const assetManagers = await this.membersWithPermission(client, 'asset:manage');
       const ppmPlanners = await this.membersWithPermission(client, 'maintenance:plan');
       const apiKeyManagers = await this.membersWithPermission(client, 'apikey:manage');
+      const ticketManagers = await this.membersWithPermission(client, 'ticket:manage');
 
       let created = 0;
       const fanOut = async (
@@ -141,15 +144,47 @@ export class AlertsService {
         });
       }
 
+      // Open support tickets breaching their SLA. The breach is computed in app
+      // code with the same policy the ticket module serves, so there is one
+      // source of truth; only actionable breaches fire — a response breach while
+      // still unanswered, a resolution breach while still unresolved.
+      const openTickets = (
+        await client.query(
+          `select id, number, priority, status, first_response_at, resolved_at, closed_at, created_at, assignee_id
+             from support_tickets where status not in ('resolved','closed')`,
+        )
+      ).rows as {
+        id: string; number: string; priority: string; status: string;
+        first_response_at: string | null; resolved_at: string | null; closed_at: string | null;
+        created_at: string; assignee_id: string | null;
+      }[];
+      const breaching = new Set<string>();
+      for (const t of openTickets) {
+        const sla = computeSla(t, new Date().toISOString());
+        if (sla.responseBreached && !sla.responded) {
+          breaching.add(t.id);
+          await fanOut(ticketManagers, 'ticket.sla_breach', `ticket_sla_response:${t.id}`, {
+            ticketId: t.id, number: t.number, priority: t.priority, kind: 'response', dueAt: sla.responseDueAt,
+          });
+        }
+        if (sla.resolutionBreached && !sla.resolved) {
+          breaching.add(t.id);
+          await fanOut(ticketManagers, 'ticket.sla_breach', `ticket_sla_resolution:${t.id}`, {
+            ticketId: t.id, number: t.number, priority: t.priority, kind: 'resolution', dueAt: sla.resolutionDueAt,
+          });
+        }
+      }
+
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
           workOrdersOverdue: woOverdue.length,
           schedulesOverdue: schedOverdue.length,
           apiKeysExpiring: keysExpiring.length,
+          ticketsBreaching: breaching.size,
         },
         notificationsCreated: created,
       };
