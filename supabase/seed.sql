@@ -275,3 +275,10 @@ on conflict do nothing;
 insert into tasks (org_id, project_id, title, assignee_id, created_by) values
   ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','Pour foundation — Block A','aaaaaaa1-0000-0000-0000-000000000002','aaaaaaa1-0000-0000-0000-000000000001'),
   ('22222222-2222-2222-2222-222222222222','bbbb0003-0000-0000-0000-000000000001','Site survey — Villa 1',null,'bbbbbbb2-0000-0000-0000-000000000001');
+
+-- Sample public holidays for Acme (phase 7 — 0055). Dates chosen to avoid the
+-- ranges the leave e2e exercises.
+insert into holidays (org_id, holiday_date, name, created_by) values
+  ('11111111-1111-1111-1111-111111111111','2026-01-01','New Year''s Day','aaaaaaa1-0000-0000-0000-000000000001'),
+  ('11111111-1111-1111-1111-111111111111','2026-12-25','Year-end Holiday','aaaaaaa1-0000-0000-0000-000000000001')
+on conflict do nothing;

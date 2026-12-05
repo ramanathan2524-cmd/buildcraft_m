@@ -5,14 +5,18 @@ import { useOrg } from '../OrgProvider';
 import {
   approveLeaveRequest,
   cancelLeaveRequest,
+  createHoliday,
   createLeaveRequest,
   createLeaveType,
+  deleteHoliday,
+  listHolidays,
   listLeaveRequests,
   listLeaveTypes,
   listMembers,
   listMyLeave,
   myLeaveBalance,
   rejectLeaveRequest,
+  type Holiday,
   type LeaveBalance,
   type LeaveRequest,
   type LeaveType,
@@ -30,6 +34,7 @@ export default function LeavePage() {
   const [mine, setMine] = useState<LeaveRequest[]>([]);
   const [balance, setBalance] = useState<LeaveBalance[]>([]);
   const [all, setAll] = useState<LeaveRequest[]>([]);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,6 +49,10 @@ export default function LeavePage() {
   const [tName, setTName] = useState('');
   const [tQuota, setTQuota] = useState('');
 
+  // new holiday form
+  const [hDate, setHDate] = useState('');
+  const [hName, setHName] = useState('');
+
   const load = useCallback(async () => {
     if (!activeOrg) return;
     const results = await Promise.allSettled([
@@ -52,12 +61,14 @@ export default function LeavePage() {
       myLeaveBalance(activeOrg.id),
       listLeaveRequests(activeOrg.id, { status: 'pending' }),
       listMembers(activeOrg.id),
+      listHolidays(activeOrg.id, new Date().getUTCFullYear()),
     ]);
     if (results[0].status === 'fulfilled') setTypes(results[0].value);
     if (results[1].status === 'fulfilled') setMine(results[1].value);
     if (results[2].status === 'fulfilled') setBalance(results[2].value);
     if (results[3].status === 'fulfilled') setAll(results[3].value); // may 403 for non-managers
     if (results[4].status === 'fulfilled') setMembers(results[4].value);
+    if (results[5].status === 'fulfilled') setHolidays(results[5].value);
     setError(null);
   }, [activeOrg]);
 
@@ -81,7 +92,7 @@ export default function LeavePage() {
       <h1 style={{ marginTop: 0 }}>Leave</h1>
       <p className="bc-muted" style={{ marginTop: 0 }}>
         Request time off against the organization&apos;s leave types; a manager approves or rejects. Working days
-        exclude weekends. Balances are quota minus approved days this year.
+        exclude weekends and the public holidays below. Balances are quota minus approved days this year.
       </p>
       {error && <p className="bc-error">{error}</p>}
 
@@ -179,6 +190,32 @@ export default function LeavePage() {
           {types.map((t) => (
             <div key={t.id} className="bc-muted">
               {t.name} ({t.code}) · {t.paid ? 'paid' : 'unpaid'} · quota {Number(t.annual_quota_days)}/yr {t.active ? '' : '· inactive'}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Public holidays */}
+      <div className="bc-card" style={{ marginTop: 16 }}>
+        <div style={{ fontWeight: 700, marginBottom: 4 }}>Public holidays ({new Date().getUTCFullYear()})</div>
+        <p className="bc-muted" style={{ marginTop: 0, fontSize: 12 }}>
+          A holiday on a weekday is not counted as a working day in new requests. Existing requests keep the count
+          they were created with.
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end', marginBottom: 10 }}>
+          <input className="bc-input" type="date" style={{ width: 170 }} value={hDate} onChange={(e) => setHDate(e.target.value)} disabled={busy} />
+          <input className="bc-input" placeholder="Name (e.g. Republic Day)" value={hName} onChange={(e) => setHName(e.target.value)} disabled={busy} />
+          <button className="bc-btn" disabled={busy || !hDate || !hName} onClick={() => run(async () => {
+            await createHoliday(activeOrg.id, { date: hDate, name: hName.trim() });
+            setHDate(''); setHName('');
+          })}>Add holiday</button>
+        </div>
+        <div style={{ display: 'grid', gap: 6 }}>
+          {holidays.length === 0 && <p className="bc-muted" style={{ fontSize: 13 }}>No holidays defined for this year.</p>}
+          {holidays.map((h) => (
+            <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
+              <span className="bc-muted">{h.holiday_date} · {h.name}</span>
+              <button className="bc-btn" style={{ background: 'var(--bc-secondary)', fontSize: 12, padding: '2px 8px' }} disabled={busy} onClick={() => run(() => deleteHoliday(activeOrg.id, h.id))}>Remove</button>
             </div>
           ))}
         </div>

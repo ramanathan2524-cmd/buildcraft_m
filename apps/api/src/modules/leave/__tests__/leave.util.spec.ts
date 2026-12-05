@@ -23,6 +23,15 @@ describe('leave.util', () => {
       expect(workingDaysBetween('2026-06-05', '2026-06-01')).toBe(0);
       expect(workingDaysBetween('nope', '2026-06-01')).toBe(0);
     });
+    it('excludes public holidays that fall on weekdays', () => {
+      // Mon–Fri with 2026-06-03 (a Wednesday) a holiday => 4
+      expect(workingDaysBetween('2026-06-01', '2026-06-05', new Set(['2026-06-03']))).toBe(4);
+      // a holiday on a Saturday is already excluded — no double subtraction
+      expect(workingDaysBetween('2026-06-01', '2026-06-07', new Set(['2026-06-06']))).toBe(5);
+      // every weekday a holiday => 0
+      expect(workingDaysBetween('2026-06-01', '2026-06-05',
+        new Set(['2026-06-01', '2026-06-02', '2026-06-03', '2026-06-04', '2026-06-05']))).toBe(0);
+    });
   });
 
   describe('rangesOverlap', () => {

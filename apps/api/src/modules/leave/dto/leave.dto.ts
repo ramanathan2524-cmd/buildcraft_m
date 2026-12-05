@@ -64,3 +64,12 @@ export class RejectLeaveDto {
   @Length(1, 2000)
   note!: string;
 }
+
+export class CreateHolidayDto {
+  @IsISO8601()
+  date!: string;
+
+  @IsString()
+  @Length(2, 120)
+  name!: string;
+}

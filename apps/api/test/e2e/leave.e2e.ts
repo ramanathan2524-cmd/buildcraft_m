@@ -10,6 +10,10 @@
  *     the Worker's balance "used";
  *   • reject needs a note; the requester cancels their own pending request;
  *   • cross-tenant isolation.
+ *
+ * A second case covers the public-holiday calendar (0055): leave:approve gates
+ * holiday management, and a weekday holiday inside a request's range drops the
+ * stored working-day count by one.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHarness, type E2EHarness } from './harness';
@@ -26,6 +30,7 @@ const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 interface LeaveType { id: string; code: string }
 interface Request { id: string; status: string; version: number; working_days: string }
 interface Bal { leave_type_id: string; used: number; remaining: number; quota: number }
+interface Holiday { id: string; holiday_date: string; name: string }
 
 d('HTTP e2e — time-off / leave', () => {
   let h: E2EHarness;
@@ -103,5 +108,50 @@ d('HTTP e2e — time-off / leave', () => {
     // Cross-tenant: Globex's owner sees none of Acme's requests.
     const globexReqs = await json<Request[]>(await h.call('/leave/requests', { tok: await h.token(GLOBEX_OWNER), org: GLOBEX }));
     expect(globexReqs.every((r) => r.id !== req.id)).toBe(true);
+  });
+
+  it('excludes public holidays from a request working-day count', async () => {
+    const owner = await h.token(OWNER);
+    const worker = await h.token(WORKER);
+
+    const type = await json<LeaveType>(await h.call('/leave/types', {
+      tok: owner, org: ACME, method: 'POST', body: { code: 'sick', name: 'Sick leave', annualQuotaDays: 10 },
+    }));
+
+    // leave:approve gates holiday management — a Worker cannot add one.
+    expect((await h.call('/leave/holidays', {
+      tok: worker, org: ACME, method: 'POST', body: { date: '2026-09-16', name: 'X' },
+    })).status).toBe(403);
+
+    // The Owner adds a holiday on Wed 2026-09-16 (inside the Mon–Fri window below).
+    const holiday = await json<Holiday>(await h.call('/leave/holidays', {
+      tok: owner, org: ACME, method: 'POST', body: { date: '2026-09-16', name: 'Founders Day' },
+    }));
+    expect(holiday.holiday_date).toBe('2026-09-16');
+
+    // A duplicate date is refused.
+    expect((await h.call('/leave/holidays', {
+      tok: owner, org: ACME, method: 'POST', body: { date: '2026-09-16', name: 'Dup' },
+    })).status).toBe(409);
+
+    // The Worker can see it.
+    const list = await json<Holiday[]>(await h.call('/leave/holidays?year=2026', { tok: worker, org: ACME }));
+    expect(list.some((x) => x.id === holiday.id)).toBe(true);
+
+    // Mon 2026-09-14 → Fri 2026-09-18 is 5 weekdays; the holiday drops it to 4.
+    const req = await json<Request>(await h.call('/leave/requests', {
+      tok: worker, org: ACME, method: 'POST',
+      body: { leaveTypeId: type.id, startDate: '2026-09-14', endDate: '2026-09-18' },
+    }));
+    expect(Number(req.working_days)).toBe(4);
+
+    // Remove the holiday; a fresh (non-overlapping) request over a holiday-free
+    // week now counts the full 5 weekdays.
+    expect((await h.call(`/leave/holidays/${holiday.id}`, { tok: owner, org: ACME, method: 'DELETE' })).status).toBe(200);
+    const req2 = await json<Request>(await h.call('/leave/requests', {
+      tok: worker, org: ACME, method: 'POST',
+      body: { leaveTypeId: type.id, startDate: '2026-09-21', endDate: '2026-09-25' },
+    }));
+    expect(Number(req2.working_days)).toBe(5);
   });
 });

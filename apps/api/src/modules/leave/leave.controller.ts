@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
 import {
+  CreateHolidayDto,
   CreateLeaveRequestDto,
   CreateLeaveTypeDto,
   RejectLeaveDto,
@@ -31,6 +32,26 @@ export class LeaveController {
   @RequirePermission('leave:approve')
   async updateType(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Body() dto: UpdateLeaveTypeDto) {
     return { data: await this.leave.updateType(ctx, id, dto) };
+  }
+
+  // Public holidays — anyone who can request may list them (they affect the
+  // working-day count); managers add and remove them.
+  @Get('holidays')
+  @RequirePermission('leave:request')
+  async listHolidays(@CurrentContext() ctx: RequestContext, @Query('year') year?: string) {
+    return { data: await this.leave.listHolidays(ctx, year ? Number(year) : undefined) };
+  }
+
+  @Post('holidays')
+  @RequirePermission('leave:approve')
+  async createHoliday(@CurrentContext() ctx: RequestContext, @Body() dto: CreateHolidayDto) {
+    return { data: await this.leave.createHoliday(ctx, dto) };
+  }
+
+  @Delete('holidays/:id')
+  @RequirePermission('leave:approve')
+  async deleteHoliday(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.leave.deleteHoliday(ctx, id) };
   }
 
   // Requests.

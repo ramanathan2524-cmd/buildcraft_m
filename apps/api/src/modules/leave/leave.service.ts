@@ -8,6 +8,7 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import {
+  CreateHolidayDto,
   CreateLeaveRequestDto,
   CreateLeaveTypeDto,
   RejectLeaveDto,
@@ -38,6 +39,13 @@ export interface LeaveType {
   version: number;
 }
 
+export interface Holiday {
+  id: string;
+  holiday_date: string;
+  name: string;
+  version: number;
+}
+
 export interface LeaveRequest {
   id: string;
   user_id: string;
@@ -55,6 +63,7 @@ export interface LeaveRequest {
 }
 
 const TYPE_COLS = `id, code, name, paid, annual_quota_days, active, version`;
+const HOLIDAY_COLS = `id, to_char(holiday_date, 'YYYY-MM-DD') as holiday_date, name, version`;
 const REQ_COLS = `id, user_id, leave_type_id, start_date, end_date, working_days, reason,
   status, decided_by, decided_at, decision_note, version, created_at`;
 
@@ -118,6 +127,67 @@ export class LeaveService {
     });
   }
 
+  // ── Public holidays ─────────────────────────────────────────────────────────
+
+  async listHolidays(ctx: Ctx, year?: number): Promise<Holiday[]> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, (client) => {
+      const params: unknown[] = [];
+      let clause = '';
+      if (year && Number.isFinite(year)) {
+        params.push(year);
+        clause = `where extract(year from holiday_date) = $1`;
+      }
+      return client
+        .query(`select ${HOLIDAY_COLS} from holidays ${clause} order by holiday_date`, params)
+        .then((r) => r.rows as Holiday[]);
+    });
+  }
+
+  async createHoliday(ctx: Ctx, dto: CreateHolidayDto): Promise<Holiday> {
+    const orgId = this.requireOrg(ctx);
+    try {
+      return await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+        const row = (
+          await client.query(
+            `insert into holidays (org_id, holiday_date, name, created_by)
+               values (current_org_id(), $1, $2, current_user_id()) returning ${HOLIDAY_COLS}`,
+            [dto.date.slice(0, 10), dto.name],
+          )
+        ).rows[0] as Holiday;
+        await this.audit(client, 'holiday.create', row.id);
+        return row;
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') throw new ConflictException('A holiday already exists on that date');
+      throw e;
+    }
+  }
+
+  async deleteHoliday(ctx: Ctx, id: string): Promise<{ id: string }> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const row = (await client.query(`delete from holidays where id = $1 returning id`, [id])).rows[0] as
+        | { id: string }
+        | undefined;
+      if (!row) throw new NotFoundException('Holiday not found');
+      await this.audit(client, 'holiday.delete', id);
+      return row;
+    });
+  }
+
+  /** Holiday dates (YYYY-MM-DD) within an inclusive range, for working-day maths. */
+  private async holidaySet(client: PoolClient, startDate: string, endDate: string): Promise<Set<string>> {
+    const rows = (
+      await client.query(
+        `select to_char(holiday_date, 'YYYY-MM-DD') as d from holidays
+           where holiday_date between $1 and $2`,
+        [startDate, endDate],
+      )
+    ).rows as { d: string }[];
+    return new Set(rows.map((r) => r.d));
+  }
+
   // ── Requests ──────────────────────────────────────────────────────────────
 
   async listRequests(ctx: Ctx, filter: { status?: string; userId?: string }): Promise<LeaveRequest[]> {
@@ -147,8 +217,9 @@ export class LeaveService {
     const orgId = this.requireOrg(ctx);
     const startDate = dto.startDate.slice(0, 10);
     const endDate = dto.endDate.slice(0, 10);
-    const days = workingDaysBetween(startDate, endDate);
-    if (days <= 0) throw new BadRequestException('The range must contain at least one working day (weekends excluded)');
+    if (workingDaysBetween(startDate, endDate) <= 0) {
+      throw new BadRequestException('The range must contain at least one working day (weekends excluded)');
+    }
 
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const type = (await client.query(`select id, active from leave_types where id = $1`, [dto.leaveTypeId])).rows[0] as
@@ -156,6 +227,10 @@ export class LeaveService {
         | undefined;
       if (!type) throw new BadRequestException('leaveTypeId not found in this organization');
       if (!type.active) throw new BadRequestException('That leave type is not active');
+
+      // Exclude weekends and the org's public holidays falling in the range.
+      const days = workingDaysBetween(startDate, endDate, await this.holidaySet(client, startDate, endDate));
+      if (days <= 0) throw new BadRequestException('The range is entirely weekends and public holidays');
 
       // Reject a request overlapping an existing live (pending/approved) one.
       const existing = (

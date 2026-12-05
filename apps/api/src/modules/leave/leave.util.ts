@@ -1,8 +1,8 @@
 /**
  * Pure leave logic: working-day counting over an inclusive date range, the
  * request state machine, cancellation eligibility, and balance maths. No
- * NestJS/DB so it is fully unit-testable. Public holidays are out of scope
- * (only weekends are excluded) — a documented limitation.
+ * NestJS/DB so it is fully unit-testable. Working days exclude weekends and
+ * any org-defined public holidays passed in (see 0055_holidays.sql).
  */
 
 export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -14,18 +14,26 @@ function parseDay(iso: string): number {
   return Date.parse(`${iso.slice(0, 10)}T00:00:00.000Z`);
 }
 
+/** Format a UTC timestamp back to a YYYY-MM-DD key. */
+function dayKey(t: number): string {
+  return new Date(t).toISOString().slice(0, 10);
+}
+
 /**
- * Count Mon–Fri days in [start, end] inclusive. Returns 0 if the range is
- * invalid (end before start) or unparseable.
+ * Count Mon–Fri days in [start, end] inclusive, excluding any date present in
+ * `holidays` (a set of YYYY-MM-DD keys). Returns 0 if the range is invalid
+ * (end before start) or unparseable.
  */
-export function workingDaysBetween(startIso: string, endIso: string): number {
+export function workingDaysBetween(startIso: string, endIso: string, holidays?: ReadonlySet<string>): number {
   const start = parseDay(startIso);
   const end = parseDay(endIso);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return 0;
   let days = 0;
   for (let t = start; t <= end; t += DAY_MS) {
     const dow = new Date(t).getUTCDay(); // 0 Sun … 6 Sat
-    if (dow !== 0 && dow !== 6) days += 1;
+    if (dow === 0 || dow === 6) continue;
+    if (holidays?.has(dayKey(t))) continue;
+    days += 1;
   }
   return days;
 }

@@ -2129,3 +2129,20 @@ export const cancelLeaveRequest = (orgId: string, id: string, version: number) =
 export async function myLeaveBalance(orgId: string): Promise<LeaveBalance[]> {
   return (await apiFetch<{ data: LeaveBalance[] }>('/leave/balance/mine', orgId)).data;
 }
+
+export interface Holiday {
+  id: string;
+  holiday_date: string;
+  name: string;
+  version: number;
+}
+export async function listHolidays(orgId: string, year?: number): Promise<Holiday[]> {
+  const q = year ? `?year=${year}` : '';
+  return (await apiFetch<{ data: Holiday[] }>(`/leave/holidays${q}`, orgId)).data;
+}
+export async function createHoliday(orgId: string, input: { date: string; name: string }): Promise<Holiday> {
+  return (await apiFetch<{ data: Holiday }>('/leave/holidays', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function deleteHoliday(orgId: string, id: string): Promise<{ id: string }> {
+  return (await apiFetch<{ data: { id: string } }>(`/leave/holidays/${id}`, orgId, { method: 'DELETE' })).data;
+}
