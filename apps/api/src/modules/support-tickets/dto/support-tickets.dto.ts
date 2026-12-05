@@ -65,6 +65,9 @@ export class UpdateSlaSettingsDto {
   @IsOptional() @IsInt() @Min(1) @Max(8760) mediumResolutionHours?: number;
   @IsOptional() @IsInt() @Min(1) @Max(8760) lowResponseHours?: number;
   @IsOptional() @IsInt() @Min(1) @Max(8760) lowResolutionHours?: number;
+
+  /** Hours after an actionable breach before it escalates; 0 disables escalation. */
+  @IsOptional() @IsInt() @Min(0) @Max(8760) escalationHours?: number;
 }
 
 export class AddCommentDto {

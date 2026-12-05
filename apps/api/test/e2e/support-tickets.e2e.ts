@@ -195,8 +195,16 @@ d('HTTP e2e — support tickets', () => {
 
     // The Owner reads the effective policy — defaults until configured.
     interface Policy { urgent: { responseHours: number; resolutionHours: number } }
-    const before = await json<{ policy: Policy; defaults: Policy }>(await h.call('/support-tickets/sla', { tok: owner, org: ACME }));
+    interface Settings { policy: Policy; defaults: Policy; escalationHours: number | null }
+    const before = await json<Settings>(await h.call('/support-tickets/sla', { tok: owner, org: ACME }));
     expect(before.defaults.urgent.responseHours).toBe(1);
+    expect(before.escalationHours).toBeNull(); // escalation off by default
+
+    // Configure an escalation grace, then disable it with 0.
+    await h.call('/support-tickets/sla', { tok: owner, org: ACME, method: 'PUT', body: { escalationHours: 6 } });
+    expect((await json<Settings>(await h.call('/support-tickets/sla', { tok: owner, org: ACME }))).escalationHours).toBe(6);
+    await h.call('/support-tickets/sla', { tok: owner, org: ACME, method: 'PUT', body: { escalationHours: 0 } });
+    expect((await json<Settings>(await h.call('/support-tickets/sla', { tok: owner, org: ACME }))).escalationHours).toBeNull();
 
     // A partial PUT changes one window and leaves the rest.
     const after = await json<Policy>(await h.call('/support-tickets/sla', {

@@ -130,6 +130,7 @@ insert into permissions (key, description) values
   ('ticket:create','Raise a support ticket'),
   ('ticket:comment','Comment on a support ticket'),
   ('ticket:manage','Triage, assign, resolve & close support tickets; post internal notes'),
+  ('ticket:escalation','Receive escalation alerts for support tickets overdue past the SLA grace period'),
   ('lead:read','View CRM leads & the sales pipeline'),
   ('lead:manage','Create, edit, progress, log activity on & convert CRM leads'),
   ('proposal:read','View proposals / quotations'),

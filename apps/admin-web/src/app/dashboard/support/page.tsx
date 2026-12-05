@@ -142,6 +142,16 @@ export default function SupportPage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to save SLA'); }
   }
 
+  /** Escalation grace, in hours; 0 (or blank) disables escalation. */
+  async function saveEscalation(value: number) {
+    if (!activeOrg || !Number.isFinite(value) || value < 0) return;
+    try {
+      await updateSlaSettings(activeOrg.id, { escalationHours: Math.round(value) });
+      setSla(await getSlaSettings(activeOrg.id)); // refresh escalationHours
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to save escalation'); }
+  }
+
   if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
 
   return (
@@ -204,6 +214,17 @@ export default function SupportPage() {
               ))}
             </tbody>
           </table>
+          <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>Escalation grace (hours)</span>
+            <input className="bc-input" type="number" min={0} max={8760} style={{ width: 90 }} disabled={busy}
+              defaultValue={sla.escalationHours ?? 0}
+              onBlur={(e) => void saveEscalation(Number(e.target.value))} />
+            <span className="bc-muted" style={{ fontSize: 12 }}>
+              {sla.escalationHours
+                ? `A breach overdue by ${sla.escalationHours}h escalates to the owners.`
+                : 'Escalation disabled (0). Set hours to alert owners on a stale breach.'}
+            </span>
+          </div>
         </div>
       )}
 

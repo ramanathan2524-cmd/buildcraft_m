@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   computeSla,
   DEFAULT_SLA_POLICY,
+  escalationDue,
+  escalationHoursFromRow,
   pausedResolutionMs,
   requiresResolution,
   shouldStampFirstResponse,
@@ -196,6 +198,33 @@ describe('support-tickets.util', () => {
     it('is safe on an unparseable waiting_since or non-finite now', () => {
       expect(pausedResolutionMs({ waiting_ms: HOUR, waiting_since: 'nope', status: 'waiting' }, now)).toBe(HOUR);
       expect(pausedResolutionMs({ waiting_ms: HOUR, waiting_since: '2026-01-01T07:00:00Z', status: 'waiting' }, NaN)).toBe(HOUR);
+    });
+  });
+
+  describe('escalationHoursFromRow', () => {
+    it('is null when absent, disabled or out of bounds', () => {
+      expect(escalationHoursFromRow(null)).toBeNull();
+      expect(escalationHoursFromRow(undefined)).toBeNull();
+      expect(escalationHoursFromRow(0)).toBeNull();
+      expect(escalationHoursFromRow(99999)).toBeNull();
+      expect(escalationHoursFromRow('nope')).toBeNull();
+    });
+    it('reads an in-bounds value and coerces a pg string', () => {
+      expect(escalationHoursFromRow(4)).toBe(4);
+      expect(escalationHoursFromRow('12')).toBe(12);
+    });
+  });
+
+  describe('escalationDue', () => {
+    it('never escalates when the grace is null (disabled) or the remaining is unknown', () => {
+      expect(escalationDue(-100 * HOUR, null)).toBe(false);
+      expect(escalationDue(null, 4)).toBe(false);
+    });
+    it('escalates only once overdue by at least the grace period', () => {
+      expect(escalationDue(1 * HOUR, 4)).toBe(false); // not even breached
+      expect(escalationDue(-1 * HOUR, 4)).toBe(false); // breached but within grace
+      expect(escalationDue(-4 * HOUR, 4)).toBe(true); // exactly at the grace
+      expect(escalationDue(-10 * HOUR, 4)).toBe(true); // well past
     });
   });
 

@@ -12,6 +12,7 @@ import { AddCommentDto, CreateTicketDto, UpdateSlaSettingsDto, UpdateTicketDto }
 import {
   computeSla,
   DEFAULT_SLA_POLICY,
+  escalationHoursFromRow,
   requiresResolution,
   shouldStampFirstResponse,
   slaPolicyFromRow,
@@ -61,7 +62,7 @@ const COLS = `id, project_id, number, subject, body, category, priority, status,
   waiting_ms, waiting_since, version, created_at`;
 
 const SLA_COLS = `urgent_response_hours, urgent_resolution_hours, high_response_hours, high_resolution_hours,
-  medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours`;
+  medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours, escalation_hours`;
 
 /** Attach the computed SLA state (first-response + resolution timers) to a ticket. */
 function withSla(ticket: Ticket, nowIso: string, policy: SlaPolicy): TicketWithSla {
@@ -91,11 +92,14 @@ export class SupportTicketsService {
     return ctx.orgId;
   }
 
-  private async loadSlaPolicy(client: PoolClient): Promise<SlaPolicy> {
-    const row = (await client.query(`select ${SLA_COLS} from sla_settings limit 1`)).rows[0] as
-      | SlaSettingsRow
+  private async loadSlaRow(client: PoolClient): Promise<(SlaSettingsRow & { escalation_hours: number | string | null }) | undefined> {
+    return (await client.query(`select ${SLA_COLS} from sla_settings limit 1`)).rows[0] as
+      | (SlaSettingsRow & { escalation_hours: number | string | null })
       | undefined;
-    return slaPolicyFromRow(row);
+  }
+
+  private async loadSlaPolicy(client: PoolClient): Promise<SlaPolicy> {
+    return slaPolicyFromRow(await this.loadSlaRow(client));
   }
 
   private async isOrgMember(client: PoolClient, userId: string): Promise<boolean> {
@@ -197,21 +201,30 @@ export class SupportTicketsService {
   // ── SLA policy ────────────────────────────────────────────────────────────
 
   /** The org's effective SLA policy — its stored row, falling back to the code defaults per field. */
-  async getSlaSettings(ctx: Ctx): Promise<{ policy: SlaPolicy; defaults: SlaPolicy }> {
+  async getSlaSettings(ctx: Ctx): Promise<{ policy: SlaPolicy; defaults: SlaPolicy; escalationHours: number | null }> {
     const orgId = this.requireOrg(ctx);
-    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => ({
-      policy: await this.loadSlaPolicy(client),
-      defaults: {
-        urgent: { ...DEFAULT_SLA_POLICY.urgent }, high: { ...DEFAULT_SLA_POLICY.high },
-        medium: { ...DEFAULT_SLA_POLICY.medium }, low: { ...DEFAULT_SLA_POLICY.low },
-      },
-    }));
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const row = await this.loadSlaRow(client);
+      return {
+        policy: slaPolicyFromRow(row),
+        defaults: {
+          urgent: { ...DEFAULT_SLA_POLICY.urgent }, high: { ...DEFAULT_SLA_POLICY.high },
+          medium: { ...DEFAULT_SLA_POLICY.medium }, low: { ...DEFAULT_SLA_POLICY.low },
+        },
+        escalationHours: escalationHoursFromRow(row?.escalation_hours),
+      };
+    });
   }
 
   async updateSlaSettings(ctx: Ctx, dto: UpdateSlaSettingsDto): Promise<SlaPolicy> {
     const orgId = this.requireOrg(ctx);
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
-      const cur = await this.loadSlaPolicy(client);
+      const curRow = await this.loadSlaRow(client);
+      const cur = slaPolicyFromRow(curRow);
+      // Escalation grace: unspecified keeps the current value; 0 disables (NULL).
+      const curEscalation = escalationHoursFromRow(curRow?.escalation_hours);
+      const nextEscalation =
+        dto.escalationHours === undefined ? curEscalation : dto.escalationHours === 0 ? null : dto.escalationHours;
       const next: SlaPolicy = {
         urgent: { responseHours: dto.urgentResponseHours ?? cur.urgent.responseHours, resolutionHours: dto.urgentResolutionHours ?? cur.urgent.resolutionHours },
         high: { responseHours: dto.highResponseHours ?? cur.high.responseHours, resolutionHours: dto.highResolutionHours ?? cur.high.resolutionHours },
@@ -221,8 +234,9 @@ export class SupportTicketsService {
       await client.query(
         `insert into sla_settings (org_id,
            urgent_response_hours, urgent_resolution_hours, high_response_hours, high_resolution_hours,
-           medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours, updated_by)
-         values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, $8, current_user_id())
+           medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours,
+           escalation_hours, updated_by)
+         values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, current_user_id())
          on conflict (org_id) do update set
            urgent_response_hours = excluded.urgent_response_hours,
            urgent_resolution_hours = excluded.urgent_resolution_hours,
@@ -232,17 +246,19 @@ export class SupportTicketsService {
            medium_resolution_hours = excluded.medium_resolution_hours,
            low_response_hours = excluded.low_response_hours,
            low_resolution_hours = excluded.low_resolution_hours,
+           escalation_hours = excluded.escalation_hours,
            updated_by = current_user_id(),
            version = sla_settings.version + 1`,
         [
           next.urgent.responseHours, next.urgent.resolutionHours, next.high.responseHours, next.high.resolutionHours,
           next.medium.responseHours, next.medium.resolutionHours, next.low.responseHours, next.low.resolutionHours,
+          nextEscalation,
         ],
       );
       await client.query(
         `insert into audit_log (org_id, actor_id, action, resource_type, resource_id, after)
            values (current_org_id(), current_user_id(), 'ticket.sla_configure', 'support_ticket', null, $1::jsonb)`,
-        [JSON.stringify(next)],
+        [JSON.stringify({ ...next, escalationHours: nextEscalation })],
       );
       return next;
     });

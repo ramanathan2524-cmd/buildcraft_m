@@ -104,6 +104,30 @@ export function slaTargets(priority: string, policy: SlaPolicy = DEFAULT_SLA_POL
   return policy[priority] ?? policy.medium ?? DEFAULT_SLA_POLICY.medium;
 }
 
+/**
+ * The org's escalation grace period in hours, or null if escalation is disabled.
+ * NULL/absent/non-positive/out-of-bounds/unparseable → null (disabled).
+ */
+export function escalationHoursFromRow(
+  value: number | string | null | undefined,
+): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < SLA_HOURS_MIN || n > SLA_HOURS_MAX) return null;
+  return Math.round(n);
+}
+
+/**
+ * Whether a breached SLA milestone has been overdue long enough to escalate.
+ * `remainingMs` is the (signed) time to the due instant — negative while overdue
+ * — so escalate once it is overdue by at least the grace period. A null
+ * remaining (unknown) or a null/disabled grace never escalates.
+ */
+export function escalationDue(remainingMs: number | null, escalationHours: number | null): boolean {
+  if (remainingMs === null || escalationHours === null) return false;
+  return remainingMs <= -(escalationHours * 3_600_000);
+}
+
 export interface SlaStatus {
   responseHours: number;
   resolutionHours: number;

@@ -31,6 +31,8 @@ function rowsFor(spec: {
   ppm?: string[];
   apikey?: string[];
   ticketmgr?: string[];
+  ticketesc?: string[];
+  sla?: Record<string, unknown>[];
   warranty?: Record<string, unknown>[];
   dlp?: Record<string, unknown>[];
   wo?: Record<string, unknown>[];
@@ -45,9 +47,11 @@ function rowsFor(spec: {
         : key === 'maintenance:plan' ? spec.ppm ?? []
         : key === 'apikey:manage' ? spec.apikey ?? []
         : key === 'ticket:manage' ? spec.ticketmgr ?? []
+        : key === 'ticket:escalation' ? spec.ticketesc ?? []
         : [];
       return ids.map((user_id) => ({ user_id }));
     }
+    if (sql.includes('from sla_settings')) return spec.sla ?? [];
     if (sql.includes('warranty_end between')) return spec.warranty ?? [];
     if (sql.includes('defect_liability_until between')) return spec.dlp ?? [];
     if (sql.includes('from maintenance_work_orders')) return spec.wo ?? [];
@@ -69,8 +73,8 @@ describe('AlertsService.run', () => {
     }));
     const out = await new AlertsService(db, svc).run(CTX);
 
-    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0 });
-    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0 });
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0 });
     expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
 
     const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');
@@ -124,6 +128,54 @@ describe('AlertsService.run', () => {
     expect(breaches.every((c) => c.userId === 'T1')).toBe(true);
     expect(breaches.find((c) => c.payload.ticketId === 'TK1' && c.payload.kind === 'response')!.key)
       .toMatch(/^ticket_sla_response:TK1:\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('escalates a breach overdue past the grace to ticket:escalation holders', async () => {
+    const { svc, calls } = fakeNotifs();
+    const old = new Date(Date.now() - 1000 * 3_600_000).toISOString(); // 1000h ago → way past any grace
+    const db = fakeDb(rowsFor({
+      ticketmgr: ['T1'],
+      ticketesc: ['OWN1'],
+      sla: [{
+        urgent_response_hours: 1, urgent_resolution_hours: 8, high_response_hours: 4, high_resolution_hours: 24,
+        medium_response_hours: 8, medium_resolution_hours: 72, low_response_hours: 24, low_resolution_hours: 168,
+        escalation_hours: 4,
+      }],
+      tickets: [
+        { id: 'TK1', number: 'TKT-001', priority: 'urgent', status: 'open', first_response_at: null, resolved_at: null, closed_at: null, created_at: old, assignee_id: null },
+      ],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.recipients.ticketEscalators).toBe(1);
+    expect(out.subjects.ticketsEscalating).toBe(1);
+
+    const esc = calls.filter((c) => c.type === 'ticket.sla_escalated');
+    const kinds = esc.map((c) => c.payload.kind as string).sort();
+    expect(kinds).toEqual(['resolution', 'response']); // both milestones escalate
+    expect(esc.every((c) => c.userId === 'OWN1')).toBe(true);
+    expect(esc.every((c) => c.payload.graceHours === 4)).toBe(true);
+    expect(esc.find((c) => c.payload.kind === 'response')!.key).toMatch(/^ticket_escalation_response:TK1:\d{4}-\d{2}-\d{2}$/);
+    // The managers still get the ordinary breach alert alongside the escalation.
+    expect(calls.filter((c) => c.type === 'ticket.sla_breach')).toHaveLength(2);
+  });
+
+  it('does not escalate when escalation is disabled (no grace configured)', async () => {
+    const { svc, calls } = fakeNotifs();
+    const old = new Date(Date.now() - 1000 * 3_600_000).toISOString();
+    const db = fakeDb(rowsFor({
+      ticketmgr: ['T1'],
+      ticketesc: ['OWN1'],
+      // no `sla` row → escalation_hours null → disabled
+      tickets: [
+        { id: 'TK1', number: 'TKT-001', priority: 'urgent', status: 'open', first_response_at: null, resolved_at: null, closed_at: null, created_at: old, assignee_id: null },
+      ],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.subjects.ticketsEscalating).toBe(0);
+    expect(calls.filter((c) => c.type === 'ticket.sla_escalated')).toHaveLength(0);
+    expect(calls.filter((c) => c.type === 'ticket.sla_breach')).toHaveLength(2); // breach still fires
   });
 
   it('does not count a notification that already existed (idempotent re-run)', async () => {

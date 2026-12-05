@@ -1723,7 +1723,7 @@ export async function addTicketComment(
 
 export interface SlaTargets { responseHours: number; resolutionHours: number }
 export interface SlaPolicy { urgent: SlaTargets; high: SlaTargets; medium: SlaTargets; low: SlaTargets }
-export interface SlaSettings { policy: SlaPolicy; defaults: SlaPolicy }
+export interface SlaSettings { policy: SlaPolicy; defaults: SlaPolicy; escalationHours: number | null }
 
 export async function getSlaSettings(orgId: string): Promise<SlaSettings> {
   return (await apiFetch<{ data: SlaSettings }>('/support-tickets/sla', orgId)).data;
@@ -1735,6 +1735,7 @@ export async function updateSlaSettings(
     highResponseHours: number; highResolutionHours: number;
     mediumResponseHours: number; mediumResolutionHours: number;
     lowResponseHours: number; lowResolutionHours: number;
+    escalationHours: number;
   }>,
 ): Promise<SlaPolicy> {
   return (await apiFetch<{ data: SlaPolicy }>('/support-tickets/sla', orgId, { method: 'PUT', body: JSON.stringify(input) })).data;

@@ -2,14 +2,20 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { computeSla, slaPolicyFromRow, type SlaSettingsRow } from '../support-tickets/support-tickets.util';
+import {
+  computeSla,
+  escalationDue,
+  escalationHoursFromRow,
+  slaPolicyFromRow,
+  type SlaSettingsRow,
+} from '../support-tickets/support-tickets.util';
 
 /** Horizon for "expiring soon" warranty / DLP alerts, in days. */
 const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
@@ -17,6 +23,7 @@ export interface AlertsSummary {
     schedulesOverdue: number;
     apiKeysExpiring: number;
     ticketsBreaching: number;
+    ticketsEscalating: number;
   };
   notificationsCreated: number;
 }
@@ -53,6 +60,7 @@ export class AlertsService {
       const ppmPlanners = await this.membersWithPermission(client, 'maintenance:plan');
       const apiKeyManagers = await this.membersWithPermission(client, 'apikey:manage');
       const ticketManagers = await this.membersWithPermission(client, 'ticket:manage');
+      const ticketEscalators = await this.membersWithPermission(client, 'ticket:escalation');
 
       let created = 0;
       const fanOut = async (
@@ -162,31 +170,55 @@ export class AlertsService {
       const slaRow = (
         await client.query(
           `select urgent_response_hours, urgent_resolution_hours, high_response_hours, high_resolution_hours,
-                  medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours
+                  medium_response_hours, medium_resolution_hours, low_response_hours, low_resolution_hours,
+                  escalation_hours
              from sla_settings limit 1`,
         )
       ).rows[0] as SlaSettingsRow | undefined;
       const slaPolicy = slaPolicyFromRow(slaRow);
+      // Escalation grace (null = disabled): an actionable breach overdue past it
+      // also alerts the higher ticket:escalation tier (Owner). Opt-in per org.
+      const escalationHours = escalationHoursFromRow(
+        (slaRow as (SlaSettingsRow & { escalation_hours?: number | string | null }) | undefined)?.escalation_hours,
+      );
       const breaching = new Set<string>();
+      const escalating = new Set<string>();
       for (const t of openTickets) {
         const sla = computeSla(t, new Date().toISOString(), slaPolicy);
-        if (sla.responseBreached && !sla.responded) {
+        const responseActionable = sla.responseBreached && !sla.responded;
+        const resolutionActionable = sla.resolutionBreached && !sla.resolved;
+        if (responseActionable) {
           breaching.add(t.id);
           await fanOut(ticketManagers, 'ticket.sla_breach', `ticket_sla_response:${t.id}`, {
             ticketId: t.id, number: t.number, priority: t.priority, kind: 'response', dueAt: sla.responseDueAt,
           });
         }
-        if (sla.resolutionBreached && !sla.resolved) {
+        if (resolutionActionable) {
           breaching.add(t.id);
           await fanOut(ticketManagers, 'ticket.sla_breach', `ticket_sla_resolution:${t.id}`, {
             ticketId: t.id, number: t.number, priority: t.priority, kind: 'resolution', dueAt: sla.resolutionDueAt,
+          });
+        }
+        // Escalate a breach that has stayed overdue beyond the grace period.
+        if (responseActionable && escalationDue(sla.responseRemainingMs, escalationHours)) {
+          escalating.add(t.id);
+          await fanOut(ticketEscalators, 'ticket.sla_escalated', `ticket_escalation_response:${t.id}`, {
+            ticketId: t.id, number: t.number, priority: t.priority, kind: 'response',
+            dueAt: sla.responseDueAt, overdueMs: -sla.responseRemainingMs!, graceHours: escalationHours,
+          });
+        }
+        if (resolutionActionable && escalationDue(sla.resolutionRemainingMs, escalationHours)) {
+          escalating.add(t.id);
+          await fanOut(ticketEscalators, 'ticket.sla_escalated', `ticket_escalation_resolution:${t.id}`, {
+            ticketId: t.id, number: t.number, priority: t.priority, kind: 'resolution',
+            dueAt: sla.resolutionDueAt, overdueMs: -sla.resolutionRemainingMs!, graceHours: escalationHours,
           });
         }
       }
 
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
@@ -194,6 +226,7 @@ export class AlertsService {
           schedulesOverdue: schedOverdue.length,
           apiKeysExpiring: keysExpiring.length,
           ticketsBreaching: breaching.size,
+          ticketsEscalating: escalating.size,
         },
         notificationsCreated: created,
       };
