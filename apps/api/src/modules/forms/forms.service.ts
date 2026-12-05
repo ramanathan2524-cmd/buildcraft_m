@@ -10,6 +10,7 @@ import { CreateSubmissionDto, CreateTemplateDto, UpdateTemplateDto } from './dto
 import {
   acceptsSubmissions,
   isEditable,
+  submissionsToCsv,
   templateTransitionError,
   validateFieldDefs,
   validateSubmission,
@@ -181,6 +182,24 @@ export class FormsService {
         .query(`select ${S_COLS} from form_submissions where template_id = $1 order by created_at desc`, [templateId])
         .then((r) => r.rows as FormSubmission[]),
     );
+  }
+
+  /**
+   * Export a template's submissions as CSV, keyed by the template's CURRENT
+   * schema (one column per field). A column a given submission has no answer
+   * for (it was filed against an earlier template version) is left blank, so
+   * the file has one stable shape. Staff-only (form:manage).
+   */
+  async exportSubmissionsCsv(ctx: Ctx, templateId: string): Promise<{ filename: string; csv: string }> {
+    const orgId = this.requireOrg(ctx);
+    const tpl = await this.getTemplate(ctx, templateId); // 404 if not in org
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select id, data, created_at from form_submissions where template_id = $1 order by created_at asc`, [templateId])
+        .then((r) => r.rows as { id: string; data: Record<string, unknown>; created_at: string }[]),
+    );
+    const csv = submissionsToCsv(tpl.fields, rows);
+    return { filename: `${tpl.code}_submissions.csv`, csv };
   }
 
   async createSubmission(ctx: Ctx, templateId: string, dto: CreateSubmissionDto): Promise<FormSubmission> {

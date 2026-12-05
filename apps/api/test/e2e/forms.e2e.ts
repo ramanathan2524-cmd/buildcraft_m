@@ -98,6 +98,42 @@ d('HTTP e2e — custom forms', () => {
     expect((await h.call(`/form-templates/${tpl.id}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX })).status).toBe(404);
   });
 
+  it('exports submissions as CSV keyed by the schema (staff only)', async () => {
+    const owner = await h.token(OWNER);
+    const worker = await h.token(WORKER);
+
+    const fields = [
+      { key: 'site', label: 'Site', type: 'text', required: true, max: 40 },
+      { key: 'score', label: 'Score', type: 'number', min: 0, max: 10 },
+      { key: 'agree', label: 'Agreed', type: 'boolean' },
+    ];
+    const tpl = await json<Template>(await h.call('/form-templates', {
+      tok: owner, org: ACME, method: 'POST', body: { title: 'Export me', fields },
+    }));
+    await h.call(`/form-templates/${tpl.id}/publish`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(tpl.version) } });
+
+    await h.call(`/form-templates/${tpl.id}/submissions`, {
+      tok: worker, org: ACME, method: 'POST', body: { data: { site: 'Tower, A', score: '8', agree: true } },
+    });
+    await h.call(`/form-templates/${tpl.id}/submissions`, {
+      tok: worker, org: ACME, method: 'POST', body: { data: { site: 'Tower B' } }, // score/agree omitted
+    });
+
+    // A Worker (submit only) cannot export — form:manage gates it.
+    expect((await h.call(`/form-templates/${tpl.id}/submissions/export`, { tok: worker, org: ACME })).status).toBe(403);
+
+    const out = await json<{ filename: string; csv: string }>(
+      await h.call(`/form-templates/${tpl.id}/submissions/export`, { tok: owner, org: ACME }),
+    );
+    expect(out.filename).toBe(`${tpl.code}_submissions.csv`);
+    const lines = out.csv.split('\r\n');
+    expect(lines[0]).toBe('submission_id,submitted_at,Site,Score,Agreed');
+    // Oldest-first; the comma in "Tower, A" is quoted, the boolean reads yes.
+    expect(lines[1]).toMatch(/,"Tower, A",8,yes$/);
+    expect(lines[2]).toMatch(/,Tower B,,$/); // omitted score/agree are blank
+    expect(lines).toHaveLength(3);
+  });
+
   it('lets an enrolled client see published forms and submit against their project', async () => {
     const owner = await h.token(OWNER);
     const client = await h.token(CLIENT);

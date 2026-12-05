@@ -161,3 +161,59 @@ export function templateTransitionError(from: TemplateStatus, to: TemplateStatus
   };
   return allowed[from].includes(to) ? null : `cannot move a ${from} template to ${to}`;
 }
+
+// ── Submissions → CSV export ────────────────────────────────────────────────
+
+/** RFC-4180 cell: quote when it holds a comma, quote, CR or LF; double inner quotes. */
+export function csvCell(v: string | number | null | undefined): string {
+  if (v == null) return '';
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function toCsv(headers: string[], rows: Array<Array<string | number | null>>): string {
+  const lines = [headers, ...rows].map((r) => r.map(csvCell).join(','));
+  return lines.join('\r\n');
+}
+
+/**
+ * Render one stored answer as a single CSV cell against its field: a boolean
+ * reads yes/no, a multiselect joins its choices with "; ", a missing/blank
+ * answer is empty, everything else is stringified. Pure — no row shape assumed
+ * beyond the field type.
+ */
+export function formatAnswer(field: FieldDef, value: unknown): string {
+  if (value == null || value === '') return '';
+  switch (field.type) {
+    case 'boolean':
+      return value === true ? 'yes' : value === false ? 'no' : String(value);
+    case 'multiselect':
+      return Array.isArray(value) ? value.map((v) => String(v)).join('; ') : String(value);
+    default:
+      return String(value);
+  }
+}
+
+export interface SubmissionRow {
+  id: string;
+  created_at: string;
+  data: Record<string, unknown>;
+}
+
+/**
+ * Flatten submissions into a CSV keyed by the template's ordered schema: two
+ * fixed leading columns (submission id, submitted-at) then one column per
+ * field (its label), each answer rendered by {@link formatAnswer}. A field the
+ * schema defines but a submission omits is a blank cell; an answer whose key is
+ * not in the schema is ignored (schema is the source of truth for columns), so
+ * every row has the same shape even across template versions.
+ */
+export function submissionsToCsv(fields: FieldDef[], submissions: SubmissionRow[]): string {
+  const headers = ['submission_id', 'submitted_at', ...fields.map((f) => f.label)];
+  const rows = submissions.map((s) => [
+    s.id,
+    s.created_at,
+    ...fields.map((f) => formatAnswer(f, s.data?.[f.key])),
+  ]);
+  return toCsv(headers, rows);
+}

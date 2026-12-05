@@ -56,6 +56,14 @@ export class FormsController {
     return { data: await this.forms.listSubmissions(ctx, id) };
   }
 
+  // Export all submissions as CSV (staff-only). Returns { filename, csv } for a
+  // client-side download, mirroring the payroll export.
+  @Get(':id/submissions/export')
+  @RequirePermission('form:manage')
+  async exportSubmissions(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.forms.exportSubmissionsCsv(ctx, id) };
+  }
+
   @Post(':id/submissions')
   @RequirePermission('form:submit')
   async submit(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Body() dto: CreateSubmissionDto) {

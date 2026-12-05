@@ -2111,6 +2111,10 @@ export async function listFormSubmissions(orgId: string, templateId: string): Pr
   return (await apiFetch<{ data: FormSubmission[] }>(`/form-templates/${templateId}/submissions`, orgId)).data;
 }
 
+export async function exportFormSubmissions(orgId: string, templateId: string): Promise<{ filename: string; csv: string }> {
+  return (await apiFetch<{ data: { filename: string; csv: string } }>(`/form-templates/${templateId}/submissions/export`, orgId)).data;
+}
+
 export async function submitForm(
   orgId: string,
   templateId: string,

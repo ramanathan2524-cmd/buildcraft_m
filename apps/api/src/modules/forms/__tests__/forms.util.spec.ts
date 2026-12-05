@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   acceptsSubmissions,
+  csvCell,
+  formatAnswer,
   isEditable,
+  submissionsToCsv,
   templateTransitionError,
   validateFieldDefs,
   validateSubmission,
@@ -115,6 +118,51 @@ describe('forms.util', () => {
       expect(templateTransitionError('published', 'archived')).toBeNull();
       expect(templateTransitionError('published', 'draft')).toMatch(/cannot move/);
       expect(templateTransitionError('archived', 'published')).toMatch(/cannot move/);
+    });
+  });
+
+  describe('CSV export', () => {
+    it('csvCell quotes only when needed and doubles inner quotes', () => {
+      expect(csvCell('plain')).toBe('plain');
+      expect(csvCell(42)).toBe('42');
+      expect(csvCell(null)).toBe('');
+      expect(csvCell('a,b')).toBe('"a,b"');
+      expect(csvCell('line\nbreak')).toBe('"line\nbreak"');
+      expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    });
+
+    it('formatAnswer renders by field type', () => {
+      const bool: FieldDef = { key: 'ok', label: 'OK', type: 'boolean' };
+      const multi: FieldDef = { key: 'tags', label: 'Tags', type: 'multiselect', options: ['a', 'b', 'c'] };
+      const text: FieldDef = { key: 'name', label: 'Name', type: 'text' };
+      expect(formatAnswer(bool, true)).toBe('yes');
+      expect(formatAnswer(bool, false)).toBe('no');
+      expect(formatAnswer(multi, ['a', 'c'])).toBe('a; c');
+      expect(formatAnswer(text, 'Jo')).toBe('Jo');
+      expect(formatAnswer(text, undefined)).toBe('');
+      expect(formatAnswer(text, '')).toBe('');
+    });
+
+    it('submissionsToCsv keys rows by the schema, blanks missing answers, ignores stray keys', () => {
+      const fields: FieldDef[] = [
+        { key: 'name', label: 'Full name', type: 'text' },
+        { key: 'score', label: 'Score', type: 'number' },
+        { key: 'agree', label: 'Agreed', type: 'boolean' },
+      ];
+      const csv = submissionsToCsv(fields, [
+        { id: 's1', created_at: '2026-12-01T10:00:00Z', data: { name: 'Ann, Lee', score: 9, agree: true } },
+        { id: 's2', created_at: '2026-12-02T10:00:00Z', data: { name: 'Bo', stray: 'ignored' } }, // missing score/agree; stray dropped
+      ]);
+      const lines = csv.split('\r\n');
+      expect(lines[0]).toBe('submission_id,submitted_at,Full name,Score,Agreed');
+      expect(lines[1]).toBe('s1,2026-12-01T10:00:00Z,"Ann, Lee",9,yes'); // comma-quoted
+      expect(lines[2]).toBe('s2,2026-12-02T10:00:00Z,Bo,,'); // trailing blanks for the omitted fields
+      expect(lines).toHaveLength(3);
+    });
+
+    it('submissionsToCsv emits just the header when there are no submissions', () => {
+      const csv = submissionsToCsv([{ key: 'x', label: 'X', type: 'text' }], []);
+      expect(csv).toBe('submission_id,submitted_at,X');
     });
   });
 });

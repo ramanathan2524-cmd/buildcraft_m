@@ -5,6 +5,7 @@ import { useOrg } from '../OrgProvider';
 import {
   archiveFormTemplate,
   createFormTemplate,
+  exportFormSubmissions,
   listFormSubmissions,
   listFormTemplates,
   publishFormTemplate,
@@ -76,6 +77,20 @@ export default function FormsPage() {
     setAnswers({});
     try { setSubmissions(await listFormSubmissions(activeOrg.id, t.id)); setOpenId(t.id); }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load submissions'); }
+  }
+
+  async function exportCsv(t: FormTemplate) {
+    if (!activeOrg) return;
+    setBusy(true);
+    try {
+      const { filename, csv } = await exportFormSubmissions(activeOrg.id, t.id);
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Export failed'); }
+    finally { setBusy(false); }
   }
 
   if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
@@ -196,7 +211,12 @@ export default function FormsPage() {
                   </div>
                 </div>
 
-                <div style={{ fontWeight: 600, margin: '16px 0 8px' }}>Submissions ({submissions.length})</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0 8px' }}>
+                  <span style={{ fontWeight: 600 }}>Submissions ({submissions.length})</span>
+                  {submissions.length > 0 && (
+                    <button className="bc-btn" style={{ background: 'var(--bc-secondary)', padding: '2px 10px' }} disabled={busy} onClick={() => void exportCsv(t)}>Export CSV</button>
+                  )}
+                </div>
                 {submissions.length === 0 ? <p className="bc-muted">None yet.</p> : (
                   <div style={{ display: 'grid', gap: 6 }}>
                     {submissions.map((s) => (
