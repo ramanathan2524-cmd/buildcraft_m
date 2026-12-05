@@ -17,6 +17,11 @@ function describe(n: Notification): string {
     case 'approval.approved': return `Your ${rt} request was approved`;
     case 'approval.rejected': return `Your ${rt} request was rejected`;
     case 'approval.revision': return `Your ${rt} request needs revision`;
+    case 'lead.followup_due': {
+      const num = (n.payload.number as string) ?? 'a lead';
+      const title = (n.payload.title as string) ?? '';
+      return `Lead follow-up due: ${num}${title ? ` — ${title}` : ''}`;
+    }
     default: return n.type;
   }
 }

@@ -23,7 +23,7 @@ const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 interface Notification { type: string; payload: Record<string, unknown> }
-interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number }; notificationsCreated: number }
+interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number }; notificationsCreated: number }
 
 d('HTTP e2e — portfolio alerts sweep', () => {
   let h: E2EHarness;
@@ -83,5 +83,34 @@ d('HTTP e2e — portfolio alerts sweep', () => {
       (nn) => nn.type === 'asset.warranty_expiring' && nn.payload.assetId === asset.id,
     );
     expect(afterSecond).toHaveLength(1); // still exactly one — deduped
+  });
+
+  it('nudges the owner when a lead follow-up is due', async () => {
+    const owner = await h.token(OWNER);
+    const yesterday = new Date(Date.now() - 86400000).toISOString();
+
+    // A lead owned by the Owner with an overdue follow-up.
+    const lead = ((await h.call('/leads', {
+      tok: owner, org: ACME, method: 'POST', body: { title: 'Nudge me', ownerId: OWNER },
+    }).then((r) => r.json())) as { data: { id: string; version: number } }).data;
+    await h.call(`/leads/${lead.id}/follow-up`, {
+      tok: owner, org: ACME, method: 'PUT', headers: { 'if-match': String(lead.version) }, body: { nextFollowUpAt: yesterday },
+    });
+
+    const summary = ((await runAlerts(owner).then((r) => r.json())) as { data: Summary }).data;
+    expect(summary.subjects.leadFollowUpsDue).toBeGreaterThanOrEqual(1);
+
+    const nudges = (await feed(owner)).filter(
+      (nn) => nn.type === 'lead.followup_due' && nn.payload.leadId === lead.id,
+    );
+    expect(nudges).toHaveLength(1);
+    expect(nudges[0].payload.number).toMatch(/^LEAD-\d{3}$/);
+
+    // Idempotent per day — a second sweep leaves exactly one.
+    await runAlerts(owner);
+    const after = (await feed(owner)).filter(
+      (nn) => nn.type === 'lead.followup_due' && nn.payload.leadId === lead.id,
+    );
+    expect(after).toHaveLength(1);
   });
 });

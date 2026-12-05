@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { isFollowUpDue } from '../leads/leads.util';
 import {
   computeSla,
   escalationDue,
@@ -15,7 +16,7 @@ const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
@@ -24,6 +25,7 @@ export interface AlertsSummary {
     apiKeysExpiring: number;
     ticketsBreaching: number;
     ticketsEscalating: number;
+    leadFollowUpsDue: number;
   };
   notificationsCreated: number;
 }
@@ -61,6 +63,7 @@ export class AlertsService {
       const apiKeyManagers = await this.membersWithPermission(client, 'apikey:manage');
       const ticketManagers = await this.membersWithPermission(client, 'ticket:manage');
       const ticketEscalators = await this.membersWithPermission(client, 'ticket:escalation');
+      const leadManagers = await this.membersWithPermission(client, 'lead:manage');
 
       let created = 0;
       const fanOut = async (
@@ -216,9 +219,33 @@ export class AlertsService {
         }
       }
 
+      // Open leads whose follow-up is due or overdue — nudge the responsible
+      // owner (or, for an unowned lead, whoever can manage leads) so a pursuit
+      // never goes cold. The worklist and this sweep share the same day-granular
+      // gate (isFollowUpDue), so what the list shows as due is what fires here.
+      const nowIso = new Date().toISOString();
+      const dueLeads = (
+        await client.query(
+          `select id, number, title, owner_id, next_follow_up_at
+             from leads
+            where stage in ('new','qualified','proposal')
+              and next_follow_up_at is not null
+              and next_follow_up_at < current_date + 1`,
+        )
+      ).rows as { id: string; number: string; title: string; owner_id: string | null; next_follow_up_at: string }[];
+      const leadFollowUpsDue = new Set<string>();
+      for (const l of dueLeads) {
+        if (!isFollowUpDue(l.next_follow_up_at, nowIso)) continue; // belt-and-suspenders over the SQL day filter
+        leadFollowUpsDue.add(l.id);
+        const recipients = l.owner_id ? [l.owner_id] : leadManagers;
+        await fanOut(recipients, 'lead.followup_due', `lead_followup:${l.id}`, {
+          leadId: l.id, number: l.number, title: l.title, ownerId: l.owner_id, dueAt: l.next_follow_up_at,
+        });
+      }
+
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
@@ -227,6 +254,7 @@ export class AlertsService {
           apiKeysExpiring: keysExpiring.length,
           ticketsBreaching: breaching.size,
           ticketsEscalating: escalating.size,
+          leadFollowUpsDue: leadFollowUpsDue.size,
         },
         notificationsCreated: created,
       };

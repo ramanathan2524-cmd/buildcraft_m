@@ -32,6 +32,7 @@ function rowsFor(spec: {
   apikey?: string[];
   ticketmgr?: string[];
   ticketesc?: string[];
+  leadmgr?: string[];
   sla?: Record<string, unknown>[];
   warranty?: Record<string, unknown>[];
   dlp?: Record<string, unknown>[];
@@ -39,6 +40,7 @@ function rowsFor(spec: {
   sched?: Record<string, unknown>[];
   keys?: Record<string, unknown>[];
   tickets?: Record<string, unknown>[];
+  leads?: Record<string, unknown>[];
 }) {
   return (sql: string, params: unknown[]): Record<string, unknown>[] => {
     if (sql.includes('from memberships')) {
@@ -48,6 +50,7 @@ function rowsFor(spec: {
         : key === 'apikey:manage' ? spec.apikey ?? []
         : key === 'ticket:manage' ? spec.ticketmgr ?? []
         : key === 'ticket:escalation' ? spec.ticketesc ?? []
+        : key === 'lead:manage' ? spec.leadmgr ?? []
         : [];
       return ids.map((user_id) => ({ user_id }));
     }
@@ -58,6 +61,7 @@ function rowsFor(spec: {
     if (sql.includes('from maintenance_schedules')) return spec.sched ?? [];
     if (sql.includes('from api_keys')) return spec.keys ?? [];
     if (sql.includes('from support_tickets')) return spec.tickets ?? [];
+    if (sql.includes('from leads')) return spec.leads ?? [];
     return [];
   };
 }
@@ -73,8 +77,8 @@ describe('AlertsService.run', () => {
     }));
     const out = await new AlertsService(db, svc).run(CTX);
 
-    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0 });
-    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0 });
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0 });
     expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
 
     const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');
@@ -176,6 +180,29 @@ describe('AlertsService.run', () => {
     expect(out.subjects.ticketsEscalating).toBe(0);
     expect(calls.filter((c) => c.type === 'ticket.sla_escalated')).toHaveLength(0);
     expect(calls.filter((c) => c.type === 'ticket.sla_breach')).toHaveLength(2); // breach still fires
+  });
+
+  it('nudges the owner of a lead whose follow-up is due, and skips a future one', async () => {
+    const { svc, calls } = fakeNotifs();
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+    const nextWeek = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const db = fakeDb(rowsFor({
+      leadmgr: ['M1'],
+      leads: [
+        { id: 'L1', number: 'LEAD-001', title: 'Hot one', owner_id: 'OWN1', next_follow_up_at: yesterday }, // overdue → owner
+        { id: 'L2', number: 'LEAD-002', title: 'Unowned', owner_id: null, next_follow_up_at: yesterday }, // overdue, no owner → managers
+        { id: 'L3', number: 'LEAD-003', title: 'Later', owner_id: 'OWN1', next_follow_up_at: nextWeek }, // upcoming → skipped
+      ],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.recipients.leadManagers).toBe(1);
+    expect(out.subjects.leadFollowUpsDue).toBe(2); // L1 and L2, not L3
+
+    const nudges = calls.filter((c) => c.type === 'lead.followup_due');
+    expect(nudges.map((c) => `${c.payload.leadId as string}→${c.userId}`).sort()).toEqual(['L1→OWN1', 'L2→M1']);
+    expect(nudges.find((c) => c.payload.leadId === 'L1')!.key).toMatch(/^lead_followup:L1:\d{4}-\d{2}-\d{2}$/);
+    expect(nudges.some((c) => c.payload.leadId === 'L3')).toBe(false);
   });
 
   it('does not count a notification that already existed (idempotent re-run)', async () => {
