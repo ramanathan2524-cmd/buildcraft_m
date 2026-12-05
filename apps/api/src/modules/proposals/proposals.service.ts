@@ -5,18 +5,37 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import type { BrandingRow } from '../branding/branding.util';
 import { PermissionsService } from '../auth/permissions.service';
 import {
   ConvertProposalDto,
   CreateProposalDto,
   DecideProposalDto,
   ProposalItemInput,
+  PublicDecideProposalDto,
   ReplaceItemsDto,
   UpdateProposalDto,
 } from './dto/proposals.dto';
-import { canRevise, computeTotals, convertError, decisionTarget, isDraft, isExpired, round4 } from './proposals.util';
+import {
+  canRevise,
+  canShareProposal,
+  computeTotals,
+  convertError,
+  decisionTarget,
+  hashToken,
+  isDraft,
+  isExpired,
+  PROPOSAL_SHARE_TTL_DAYS,
+  type ProposalShareItemRow,
+  type ProposalShareRow,
+  publicDecisionError,
+  type PublicProposalView,
+  round4,
+  toPublicProposalView,
+} from './proposals.util';
 
 export interface Proposal {
   id: string;
@@ -37,6 +56,7 @@ export interface Proposal {
   decided_at: string | null;
   decided_by: string | null;
   decision_note: string | null;
+  client_decided_name: string | null;
   converted_estimate_id: string | null;
   version: number;
   created_at: string;
@@ -55,7 +75,7 @@ export interface ProposalItem {
 
 const P_COLS = `id, number, lead_id, title, client_name, currency, status, tax_percent, subtotal,
   tax_amount, total, valid_until, notes, terms, sent_at, decided_at, decided_by, decision_note,
-  converted_estimate_id, version, created_at`;
+  client_decided_name, converted_estimate_id, version, created_at`;
 const I_COLS = `id, proposal_id, description, unit, quantity, rate, amount, sort_order`;
 
 interface Ctx {
@@ -369,5 +389,108 @@ export class ProposalsService {
          values (current_org_id(), current_user_id(), $1, 'proposal', $2)`,
       [action, resourceId],
     );
+  }
+
+  // --- Client-facing proposal portal (0070) -------------------------------
+
+  /** Mint a client share link for a SENT proposal (30-day). Returns the raw token ONCE. */
+  async createShareLink(ctx: Ctx, id: string): Promise<{ token: string; expiresAt: string }> {
+    const orgId = this.requireOrg(ctx);
+    const token = randomBytes(32).toString('base64url');
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const cur = (await client.query('select status from proposals where id = $1 for update', [id]))
+        .rows[0] as { status: string } | undefined;
+      if (!cur) throw new NotFoundException('Proposal not found');
+      if (!canShareProposal(cur.status)) throw new BadRequestException('Only a sent proposal can be shared with a client');
+      const row = (
+        await client.query(
+          `update proposals
+              set share_token_hash = $2,
+                  share_token_expires_at = now() + make_interval(days => $3)
+            where id = $1
+            returning share_token_expires_at`,
+          [id, hashToken(token), PROPOSAL_SHARE_TTL_DAYS],
+        )
+      ).rows[0] as { share_token_expires_at: string };
+      await this.audit(client, 'proposal.share.create', id);
+      return { token, expiresAt: row.share_token_expires_at };
+    });
+  }
+
+  /** Revoke a proposal's share link (the raw token stops resolving immediately). */
+  async revokeShareLink(ctx: Ctx, id: string): Promise<void> {
+    const orgId = this.requireOrg(ctx);
+    await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const cur = (await client.query('select id from proposals where id = $1 for update', [id]))
+        .rows[0] as { id: string } | undefined;
+      if (!cur) throw new NotFoundException('Proposal not found');
+      await client.query('update proposals set share_token_hash = null, share_token_expires_at = null where id = $1', [id]);
+      await this.audit(client, 'proposal.share.revoke', id);
+    });
+  }
+
+  /** Resolve a raw share token to its (org, proposal) via the SECURITY DEFINER function. */
+  private async resolveToken(token: string): Promise<{ orgId: string; proposalId: string }> {
+    const rows = await this.db.query<{ org_id: string; proposal_id: string }>(
+      'select org_id, proposal_id from resolve_proposal_token($1)',
+      [hashToken(token)],
+    );
+    if (rows.length === 0) throw new NotFoundException('This proposal link is invalid or has expired');
+    return { orgId: rows[0].org_id, proposalId: rows[0].proposal_id };
+  }
+
+  private async loadBranding(client: PoolClient): Promise<BrandingRow | undefined> {
+    return (
+      await client.query('select display_name, brand_color, support_email, support_url from org_branding limit 1')
+    ).rows[0] as BrandingRow | undefined;
+  }
+
+  private async readPublicProposal(client: PoolClient, proposalId: string): Promise<PublicProposalView> {
+    const p = (await client.query(`select ${P_COLS} from proposals where id = $1`, [proposalId])).rows[0] as
+      | (ProposalShareRow & { status: string; valid_until: string | null })
+      | undefined;
+    if (!p) throw new NotFoundException('This proposal link is invalid or has expired');
+    const items = (
+      await client.query(
+        'select description, unit, quantity, rate, amount from proposal_items where proposal_id = $1 order by sort_order, created_at',
+        [proposalId],
+      )
+    ).rows as ProposalShareItemRow[];
+    const today = new Date().toISOString().slice(0, 10);
+    return toPublicProposalView(p, items, isExpired(p.status, p.valid_until, today), await this.loadBranding(client));
+  }
+
+  /** Unauthenticated: view a shared proposal (org context set, no user). */
+  async publicView(token: string): Promise<PublicProposalView> {
+    const { orgId, proposalId } = await this.resolveToken(token);
+    return this.db.withSettings({ 'app.current_org': orgId }, (client) => this.readPublicProposal(client, proposalId));
+  }
+
+  /** Unauthenticated: a client accepts or rejects the proposal online (name captured). */
+  async publicDecide(token: string, dto: PublicDecideProposalDto): Promise<PublicProposalView> {
+    const { orgId, proposalId } = await this.resolveToken(token);
+    return this.db.withSettings({ 'app.current_org': orgId }, async (client) => {
+      const cur = (
+        await client.query('select status, valid_until from proposals where id = $1 for update', [proposalId])
+      ).rows[0] as { status: string; valid_until: string | null } | undefined;
+      if (!cur) throw new NotFoundException('This proposal link is invalid or has expired');
+      const today = new Date().toISOString().slice(0, 10);
+      const err = publicDecisionError(cur.status, dto.decision, isExpired(cur.status, cur.valid_until, today));
+      if (err) throw new BadRequestException(err);
+      const target = dto.decision === 'accept' ? 'accepted' : 'rejected';
+      // A client decision carries no app_user: decided_by stays null, the
+      // external name is recorded instead (the relaxed decider check in 0070).
+      await client.query(
+        `update proposals set status = $2, decided_at = now(), decided_by = null,
+           client_decided_name = $3, decision_note = $4, version = version + 1 where id = $1`,
+        [proposalId, target, dto.name, dto.note ?? null],
+      );
+      await client.query(
+        `insert into audit_log (org_id, actor_id, action, resource_type, resource_id)
+           values (current_org_id(), null, $1, 'proposal', $2)`,
+        [`proposal.${target}.public`, proposalId],
+      );
+      return this.readPublicProposal(client, proposalId);
+    });
   }
 }

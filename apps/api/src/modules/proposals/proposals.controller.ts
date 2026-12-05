@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
@@ -87,5 +87,19 @@ export class ProposalsController {
     @Headers('if-match') ifMatch?: string,
   ) {
     return { data: await this.proposals.convert(ctx, id, dto, Number(ifMatch)) };
+  }
+
+  // Mint a login-free client link for a sent proposal (raw token returned once).
+  @Post(':id/share')
+  @RequirePermission('proposal:manage')
+  async share(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.proposals.createShareLink(ctx, id) };
+  }
+
+  @Delete(':id/share')
+  @RequirePermission('proposal:manage')
+  async revokeShare(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    await this.proposals.revokeShareLink(ctx, id);
+    return { data: { revoked: true as const } };
   }
 }

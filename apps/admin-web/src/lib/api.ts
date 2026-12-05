@@ -1884,6 +1884,7 @@ export interface Proposal {
   notes: string | null;
   terms: string | null;
   decision_note: string | null;
+  client_decided_name: string | null;
   converted_estimate_id: string | null;
   version: number;
   created_at: string;
@@ -1964,6 +1965,14 @@ export async function convertProposal(
       body: JSON.stringify(input),
     })
   ).data;
+}
+
+export async function shareProposal(orgId: string, id: string): Promise<{ token: string; expiresAt: string }> {
+  return (await apiFetch<{ data: { token: string; expiresAt: string } }>(`/proposals/${id}/share`, orgId, { method: 'POST' })).data;
+}
+
+export async function revokeProposalShare(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/proposals/${id}/share`, orgId, { method: 'DELETE' });
 }
 
 // ── Scoped API keys ────────────────────────────────────────────────────────

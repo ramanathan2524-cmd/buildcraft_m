@@ -82,3 +82,15 @@ export class ConvertProposalDto {
   /** Optional estimate title; defaults to the proposal's title. */
   @IsOptional() @IsString() @Length(1, 200) title?: string;
 }
+
+/** A client's online decision through the public share link (accept/reject only). */
+export class PublicDecideProposalDto {
+  @IsIn(['accept', 'reject'])
+  decision!: 'accept' | 'reject';
+
+  @IsString()
+  @Length(1, 200)
+  name!: string;
+
+  @IsOptional() @IsString() @Length(0, 2000) note?: string;
+}

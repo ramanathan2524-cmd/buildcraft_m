@@ -11,7 +11,9 @@ import {
   listProposals,
   replaceProposalItems,
   reviseProposal,
+  revokeProposalShare,
   sendProposal,
+  shareProposal,
   type Project,
   type Proposal,
   type ProposalItem,
@@ -49,6 +51,9 @@ export default function ProposalsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [convertProjectId, setConvertProjectId] = useState('');
 
+  // client share link (shown once on mint)
+  const [shareLink, setShareLink] = useState<{ id: string; url: string } | null>(null);
+
   const load = useCallback(async () => {
     if (!activeOrg) return;
     try { setProposals(await listProposals(activeOrg.id, filter ? { status: filter } : undefined)); setError(null); }
@@ -78,9 +83,28 @@ export default function ProposalsPage() {
   }
 
   async function openProposal(id: string) {
-    if (openId === id) { setOpenId(null); setDetail(null); return; }
-    try { await refreshDetail(id); setOpenId(id); }
+    if (openId === id) { setOpenId(null); setDetail(null); setShareLink(null); return; }
+    try { await refreshDetail(id); setOpenId(id); setShareLink(null); }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
+  }
+
+  async function share(id: string) {
+    if (!activeOrg) return;
+    setBusy(true);
+    try {
+      const { token } = await shareProposal(activeOrg.id, id);
+      setShareLink({ id, url: `${window.location.origin}/public/proposals/${token}` });
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not mint a link'); }
+    finally { setBusy(false); }
+  }
+
+  async function revokeShare(id: string) {
+    if (!activeOrg) return;
+    setBusy(true);
+    try { await revokeProposalShare(activeOrg.id, id); if (shareLink?.id === id) setShareLink(null); setError(null); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not revoke the link'); }
+    finally { setBusy(false); }
   }
 
   if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
@@ -194,11 +218,28 @@ export default function ProposalsPage() {
                     <button className="bc-btn" style={{ background: '#1f7a4d' }} disabled={busy} onClick={() => run(() => decideProposal(activeOrg.id, p.id, detail.proposal.version, 'accept'), p.id)}>Accept</button>
                     <button className="bc-btn" style={{ background: '#b23b3b' }} disabled={busy} onClick={() => run(() => decideProposal(activeOrg.id, p.id, detail.proposal.version, 'reject'), p.id)}>Reject</button>
                     <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => run(() => decideProposal(activeOrg.id, p.id, detail.proposal.version, 'withdraw'), p.id)}>Withdraw</button>
+                    <button className="bc-btn" disabled={busy} onClick={() => void share(p.id)}>Share to client</button>
                   </>}
                   {['sent', 'rejected', 'withdrawn'].includes(detail.proposal.status) && (
                     <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => run(() => reviseProposal(activeOrg.id, p.id, detail.proposal.version), p.id)}>Revise → draft</button>
                   )}
                 </div>
+
+                {/* Client share link (shown once on mint) */}
+                {detail.proposal.status === 'sent' && shareLink?.id === p.id && (
+                  <div style={{ marginTop: 10, borderTop: '1px solid rgba(0,0,0,0.06)', paddingTop: 10 }}>
+                    <div className="bc-muted" style={{ fontSize: 12, marginBottom: 4 }}>Send this login-free link to the client — they can view and accept/reject it. Shown once.</div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input className="bc-input" readOnly value={shareLink.url} style={{ flex: 1 }} onFocus={(e) => e.target.select()} />
+                      <button className="bc-btn" onClick={() => void navigator.clipboard?.writeText(shareLink.url)}>Copy</button>
+                      <button className="bc-btn" style={{ background: '#b23b3b' }} disabled={busy} onClick={() => void revokeShare(p.id)}>Revoke</button>
+                    </div>
+                  </div>
+                )}
+
+                {detail.proposal.client_decided_name && (
+                  <p className="bc-muted" style={{ fontSize: 12, marginTop: 6 }}>Decided online by {detail.proposal.client_decided_name}</p>
+                )}
 
                 {/* Convert → project estimate (accepted, not yet converted) */}
                 {detail.proposal.status === 'accepted' && (

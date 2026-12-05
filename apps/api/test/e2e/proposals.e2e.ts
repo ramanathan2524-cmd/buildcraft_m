@@ -147,6 +147,63 @@ d('HTTP e2e — proposals', () => {
     })).status).toBe(400);
   });
 
+  it('shares a sent proposal to a client who accepts it login-free', async () => {
+    const owner = await h.token(OWNER);
+
+    const p = await json<Proposal>(await h.call('/proposals', {
+      tok: owner, org: ACME, method: 'POST',
+      body: { title: 'Client portal quote', clientName: 'Zenith Co', taxPercent: 18, items: [{ description: 'All-in', quantity: 1, rate: 50000 }] },
+    }));
+
+    // A draft proposal can't be shared yet.
+    expect((await h.call(`/proposals/${p.id}/share`, { tok: owner, org: ACME, method: 'POST' })).status).toBe(400);
+
+    const sent = await json<Proposal>(await h.call(`/proposals/${p.id}/send`, { tok: owner, org: ACME, method: 'POST', headers: ifm(p.version) }));
+    const { token } = await json<{ token: string }>(await h.call(`/proposals/${p.id}/share`, { tok: owner, org: ACME, method: 'POST' }));
+    expect(sent.status).toBe('sent');
+    expect(typeof token).toBe('string');
+
+    // The PUBLIC view needs no session and leaks no internal column.
+    const view = (await (await h.call(`/public/proposals/${token}`)).json()).data as Record<string, unknown>;
+    expect(view.number).toBe(p.number);
+    expect(view.total).toBe(59000);
+    expect((view.items as unknown[]).length).toBe(1);
+    for (const leaky of ['id', 'org_id', 'lead_id', 'created_by', 'decided_by', 'share_token_hash', 'version']) {
+      expect(Object.keys(view)).not.toContain(leaky);
+    }
+
+    // The client accepts online (name captured); the proposal flips to accepted.
+    const decided = (await (await h.call(`/public/proposals/${token}/decide`, {
+      method: 'POST', body: { decision: 'accept', name: 'Sam Client', note: 'Approved' },
+    })).json()).data as { status: string; decidedByName: string };
+    expect(decided.status).toBe('accepted');
+    expect(decided.decidedByName).toBe('Sam Client');
+
+    // The staff view sees who decided online, and the proposal is now convertible.
+    const staffView = await json<Detail>(await h.call(`/proposals/${p.id}`, { tok: owner, org: ACME }));
+    expect(staffView.proposal.status).toBe('accepted');
+    expect((staffView.proposal as unknown as { client_decided_name: string }).client_decided_name).toBe('Sam Client');
+
+    // A second decision is refused (no longer sent); the link still views.
+    expect((await h.call(`/public/proposals/${token}/decide`, { method: 'POST', body: { decision: 'reject', name: 'Sam Client' } })).status).toBe(400);
+    expect((await h.call(`/public/proposals/${token}`)).status).toBe(200);
+
+    // Revoking stops the link resolving; an invalid token is 404.
+    expect((await h.call(`/proposals/${p.id}/share`, { tok: owner, org: ACME, method: 'DELETE' })).status).toBe(200);
+    expect((await h.call(`/public/proposals/${token}`)).status).toBe(404);
+    expect((await h.call('/public/proposals/not-a-real-token')).status).toBe(404);
+  });
+
+  it('gates proposal sharing by permission', async () => {
+    const owner = await h.token(OWNER);
+    const p = await json<Proposal>(await h.call('/proposals', {
+      tok: owner, org: ACME, method: 'POST', body: { title: 'Gated', items: [{ description: 'x', quantity: 1, rate: 1 }] },
+    }));
+    await h.call(`/proposals/${p.id}/send`, { tok: owner, org: ACME, method: 'POST', headers: ifm(p.version) });
+    // A Worker holds no proposal:manage, so cannot mint a link.
+    expect((await h.call(`/proposals/${p.id}/share`, { tok: await h.token(WORKER), org: ACME, method: 'POST' })).status).toBe(403);
+  });
+
   it('isolates tenants', async () => {
     const p = await json<Proposal>(await h.call('/proposals', { tok: await h.token(OWNER), org: ACME, method: 'POST', body: { title: 'Acme only' } }));
     expect((await h.call(`/proposals/${p.id}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX })).status).toBe(404);
