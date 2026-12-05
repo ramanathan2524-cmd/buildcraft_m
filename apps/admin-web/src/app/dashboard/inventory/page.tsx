@@ -12,6 +12,8 @@ import {
   listPurchaseOrders,
   listVendors,
   receivePurchaseOrder,
+  revokePurchaseOrderShare,
+  sharePurchaseOrder,
   type PurchaseOrder,
   type Project,
   type StockBalance,
@@ -30,6 +32,7 @@ export default function InventoryPage() {
   const [qty, setQty] = useState('1');
   const [price, setPrice] = useState('0');
   const [error, setError] = useState<string | null>(null);
+  const [shareLink, setShareLink] = useState<{ poId: string; url: string } | null>(null);
 
   useEffect(() => {
     if (!activeOrg) return;
@@ -73,6 +76,19 @@ export default function InventoryPage() {
       await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed (needs grn:create)'); await load(); }
   }
+  async function share(po: PurchaseOrder) {
+    if (!activeOrg) return;
+    try {
+      const { token } = await sharePurchaseOrder(activeOrg.id, po.id);
+      setShareLink({ poId: po.id, url: `${window.location.origin}/public/purchase-orders/${token}` });
+      setError(null);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed (needs po:create)'); }
+  }
+  async function revokeShare(po: PurchaseOrder) {
+    if (!activeOrg) return;
+    try { await revokePurchaseOrderShare(activeOrg.id, po.id); if (shareLink?.poId === po.id) setShareLink(null); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Failed'); }
+  }
   async function consume(b: StockBalance) {
     if (!activeOrg) return;
     const q = window.prompt(`Consume how much ${b.item_key}? (available ${b.balance})`);
@@ -113,13 +129,23 @@ export default function InventoryPage() {
           <h2 style={{ fontSize: 16 }}>Purchase orders</h2>
           <div style={{ display: 'grid', gap: 10 }}>
             {pos.length === 0 ? <div className="bc-card"><p className="bc-muted" style={{ margin: 0 }}>No POs.</p></div> : pos.map((po) => (
-              <div key={po.id} className="bc-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div><strong>{po.number}</strong> · ₹{Number(po.total).toLocaleString('en-IN')}</div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <span className="bc-chip">{po.status}</span>
-                  {po.status === 'draft' && <button className="bc-btn" onClick={() => issue(po)}>Issue</button>}
-                  {po.status === 'issued' && <button className="bc-btn" onClick={() => receiveAll(po)}>Receive all</button>}
+              <div key={po.id} className="bc-card" style={{ display: 'grid', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div><strong>{po.number}</strong> · ₹{Number(po.total).toLocaleString('en-IN')}</div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <span className="bc-chip">{po.status}</span>
+                    {po.status === 'draft' && <button className="bc-btn" onClick={() => issue(po)}>Issue</button>}
+                    {po.status === 'issued' && <button className="bc-btn" onClick={() => receiveAll(po)}>Receive all</button>}
+                    {(po.status === 'issued' || po.status === 'received') && <button className="bc-btn" onClick={() => share(po)}>Share to vendor</button>}
+                  </div>
                 </div>
+                {shareLink?.poId === po.id && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
+                    <input className="bc-input" readOnly value={shareLink.url} style={{ flex: 1 }} onFocus={(e) => e.target.select()} />
+                    <button className="bc-btn" onClick={() => void navigator.clipboard?.writeText(shareLink.url)}>Copy</button>
+                    <button className="bc-btn" onClick={() => revokeShare(po)}>Revoke</button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

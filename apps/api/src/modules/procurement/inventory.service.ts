@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -7,7 +8,18 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
-import { ConsumeDto, CreateGrnDto, CreatePoDto } from './dto/inventory.dto';
+import type { BrandingRow } from '../branding/branding.util';
+import { ConsumeDto, CreateGrnDto, CreatePoDto, PoAcknowledgeDto } from './dto/inventory.dto';
+import {
+  acknowledgeError,
+  canSharePo,
+  hashToken,
+  PO_SHARE_TTL_DAYS,
+  type PoShareItemRow,
+  type PoShareRow,
+  type PublicPoView,
+  toPublicPoView,
+} from './po-share.util';
 
 export interface PurchaseOrder {
   id: string;
@@ -155,6 +167,122 @@ export class InventoryService {
       ).rows;
       return { po, items };
     });
+  }
+
+  // --- Vendor portal: tokenized PO share links ----------------------------
+
+  /** Mint a one-off vendor share link for an issued/received PO. Returns the raw token ONCE. */
+  async createPoShareLink(ctx: Ctx, id: string): Promise<{ token: string; expiresAt: string }> {
+    const orgId = this.requireOrg(ctx);
+    const token = randomBytes(32).toString('base64url');
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const cur = (await client.query('select status from purchase_orders where id = $1 for update', [id]))
+        .rows[0] as { status: string } | undefined;
+      if (!cur) throw new NotFoundException('Purchase order not found');
+      if (!canSharePo(cur.status)) throw new BadRequestException('Only an issued purchase order can be shared');
+      const row = (
+        await client.query(
+          `update purchase_orders
+              set share_token_hash = $2,
+                  share_token_expires_at = now() + make_interval(days => $3)
+            where id = $1
+            returning share_token_expires_at`,
+          [id, hashToken(token), PO_SHARE_TTL_DAYS],
+        )
+      ).rows[0] as { share_token_expires_at: string };
+      await this.audit(client, 'po.share.create', id);
+      return { token, expiresAt: row.share_token_expires_at };
+    });
+  }
+
+  /** Revoke a PO's share link (the raw token stops resolving immediately). */
+  async revokePoShareLink(ctx: Ctx, id: string): Promise<void> {
+    const orgId = this.requireOrg(ctx);
+    await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const cur = (await client.query('select id from purchase_orders where id = $1 for update', [id]))
+        .rows[0] as { id: string } | undefined;
+      if (!cur) throw new NotFoundException('Purchase order not found');
+      await client.query(
+        'update purchase_orders set share_token_hash = null, share_token_expires_at = null where id = $1',
+        [id],
+      );
+      await this.audit(client, 'po.share.revoke', id);
+    });
+  }
+
+  /** Resolve a raw share token to its (org, po) via the SECURITY DEFINER function. */
+  private async resolvePoToken(token: string): Promise<{ orgId: string; poId: string }> {
+    const rows = await this.db.query<{ org_id: string; po_id: string }>(
+      'select org_id, po_id from resolve_po_share_token($1)',
+      [hashToken(token)],
+    );
+    if (rows.length === 0) throw new NotFoundException('This purchase-order link is invalid or has expired');
+    return { orgId: rows[0].org_id, poId: rows[0].po_id };
+  }
+
+  private async loadBranding(client: PoolClient): Promise<BrandingRow | undefined> {
+    return (
+      await client.query('select display_name, brand_color, support_email, support_url from org_branding limit 1')
+    ).rows[0] as BrandingRow | undefined;
+  }
+
+  private async readPublicPo(client: PoolClient, poId: string): Promise<PublicPoView> {
+    const po = (
+      await client.query(
+        `select po.number, po.status, po.total, po.issued_at,
+                po.vendor_ack_at, po.vendor_ack_name, po.vendor_ack_note, v.name as vendor_name
+           from purchase_orders po left join vendors v on v.id = po.vendor_id
+          where po.id = $1`,
+        [poId],
+      )
+    ).rows[0] as (PoShareRow & { vendor_name: string | null }) | undefined;
+    if (!po) throw new NotFoundException('This purchase-order link is invalid or has expired');
+    const items = (
+      await client.query(
+        'select description, quantity, unit, unit_price, received_qty from purchase_order_items where po_id = $1 order by created_at',
+        [poId],
+      )
+    ).rows as PoShareItemRow[];
+    return toPublicPoView(po, items, po.vendor_name, await this.loadBranding(client));
+  }
+
+  /** Unauthenticated: view a shared PO (org context set, no user). */
+  async publicPoView(token: string): Promise<PublicPoView> {
+    const { orgId, poId } = await this.resolvePoToken(token);
+    return this.db.withSettings({ 'app.current_org': orgId }, (client) => this.readPublicPo(client, poId));
+  }
+
+  /** Unauthenticated: a vendor acknowledges the order once (name + optional note). */
+  async publicPoAcknowledge(token: string, dto: PoAcknowledgeDto): Promise<PublicPoView> {
+    const { orgId, poId } = await this.resolvePoToken(token);
+    return this.db.withSettings({ 'app.current_org': orgId }, async (client) => {
+      const cur = (
+        await client.query('select status, vendor_ack_at from purchase_orders where id = $1 for update', [poId])
+      ).rows[0] as { status: string; vendor_ack_at: string | null } | undefined;
+      if (!cur) throw new NotFoundException('This purchase-order link is invalid or has expired');
+      const err = acknowledgeError(cur.status, cur.vendor_ack_at !== null);
+      if (err) throw new BadRequestException(err);
+      await client.query(
+        `update purchase_orders
+            set vendor_ack_at = now(), vendor_ack_name = $2, vendor_ack_note = $3
+          where id = $1`,
+        [poId, dto.name, dto.note ?? null],
+      );
+      await client.query(
+        `insert into audit_log (org_id, actor_id, action, resource_type, resource_id)
+           values (current_org_id(), null, 'po.acknowledge.public', 'purchase_order', $1)`,
+        [poId],
+      );
+      return this.readPublicPo(client, poId);
+    });
+  }
+
+  private async audit(client: PoolClient, action: string, resourceId: string): Promise<void> {
+    await client.query(
+      `insert into audit_log (org_id, actor_id, action, resource_type, resource_id)
+         values (current_org_id(), current_user_id(), $1, 'purchase_order', $2)`,
+      [action, resourceId],
+    );
   }
 
   // --- Goods receipt → stock ledger (append-only) --------------------------

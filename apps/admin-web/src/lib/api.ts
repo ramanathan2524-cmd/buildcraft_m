@@ -602,6 +602,12 @@ export async function listInventory(orgId: string, projectId: string): Promise<S
 export async function consumeStock(orgId: string, input: { projectId: string; itemKey: string; quantity: number; unit?: string }): Promise<void> {
   await apiFetch('/inventory/consume', orgId, { method: 'POST', body: JSON.stringify(input) });
 }
+export async function sharePurchaseOrder(orgId: string, id: string): Promise<{ token: string; expiresAt: string }> {
+  return (await apiFetch<{ data: { token: string; expiresAt: string } }>(`/purchase-orders/${id}/share`, orgId, { method: 'POST' })).data;
+}
+export async function revokePurchaseOrderShare(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/purchase-orders/${id}/share`, orgId, { method: 'DELETE' });
+}
 
 // --- Finance (phase 5): cost codes, budgets, expenses --------------------
 export interface CostCode { id: string; code: string; name: string }

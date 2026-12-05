@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Post, Query } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
@@ -39,6 +39,20 @@ export class InventoryController {
   @RequirePermission('grn:create')
   async createGrn(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Body() dto: CreateGrnDto) {
     return { data: await this.inventory.createGrn(ctx, id, dto) };
+  }
+
+  // --- Vendor portal share link (mint/revoke) ---
+  @Post('purchase-orders/:id/share')
+  @RequirePermission('po:create')
+  async sharePo(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.inventory.createPoShareLink(ctx, id) };
+  }
+
+  @Delete('purchase-orders/:id/share')
+  @RequirePermission('po:create')
+  async revokePoShare(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    await this.inventory.revokePoShareLink(ctx, id);
+    return { data: { revoked: true as const } };
   }
 
   // --- Inventory ---

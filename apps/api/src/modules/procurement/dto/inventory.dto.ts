@@ -90,3 +90,15 @@ export class ConsumeDto {
   @Length(1, 20)
   unit?: string;
 }
+
+/** An external vendor acknowledging a shared purchase order (public, no login). */
+export class PoAcknowledgeDto {
+  @IsString()
+  @Length(2, 120)
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 1000)
+  note?: string;
+}
