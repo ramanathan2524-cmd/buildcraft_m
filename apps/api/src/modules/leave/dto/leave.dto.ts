@@ -74,6 +74,10 @@ export class CreateLeaveRequestDto {
   endDate!: string;
 
   @IsOptional()
+  @IsBoolean()
+  halfDay?: boolean;
+
+  @IsOptional()
   @IsString()
   @Length(0, 2000)
   reason?: string;

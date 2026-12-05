@@ -28,7 +28,7 @@ const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 
 interface LeaveType { id: string; code: string }
-interface Request { id: string; status: string; version: number; working_days: string }
+interface Request { id: string; status: string; version: number; working_days: string; half_day: boolean }
 interface Bal { leave_type_id: string; used: number; remaining: number; quota: number; accrued: number; carried_in: number }
 interface Holiday { id: string; holiday_date: string; name: string }
 
@@ -155,5 +155,29 @@ d('HTTP e2e — time-off / leave', () => {
       body: { leaveTypeId: type.id, startDate: '2026-09-21', endDate: '2026-09-25' },
     }));
     expect(Number(req2.working_days)).toBe(5);
+  });
+
+  it('charges a half day as 0.5 and rejects a multi-day half-day request', async () => {
+    const owner = await h.token(OWNER);
+    const worker = await h.token(WORKER);
+
+    const type = await json<LeaveType>(await h.call('/leave/types', {
+      tok: owner, org: ACME, method: 'POST', body: { code: 'half', name: 'Half-day leave', annualQuotaDays: 10 },
+    }));
+
+    // A half day on Mon 2026-11-16 (a working day, clear of the worker's other
+    // requests) counts 0.5 and is flagged.
+    const req = await json<Request>(await h.call('/leave/requests', {
+      tok: worker, org: ACME, method: 'POST',
+      body: { leaveTypeId: type.id, startDate: '2026-11-16', endDate: '2026-11-16', halfDay: true },
+    }));
+    expect(Number(req.working_days)).toBe(0.5);
+    expect(req.half_day).toBe(true);
+
+    // A half day spanning more than one date is refused (the DB check also guards it).
+    expect((await h.call('/leave/requests', {
+      tok: worker, org: ACME, method: 'POST',
+      body: { leaveTypeId: type.id, startDate: '2026-11-23', endDate: '2026-11-24', halfDay: true },
+    })).status).toBe(400);
   });
 });

@@ -42,6 +42,7 @@ export default function LeavePage() {
   const [typeId, setTypeId] = useState('');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
+  const [half, setHalf] = useState(false);
   const [reason, setReason] = useState('');
 
   // new type form
@@ -126,12 +127,16 @@ export default function LeavePage() {
             <input className="bc-input" type="date" value={start} onChange={(e) => setStart(e.target.value)} disabled={busy} />
           </label>
           <label className="bc-muted" style={{ fontSize: 13, display: 'grid', gap: 2 }}>To
-            <input className="bc-input" type="date" value={end} onChange={(e) => setEnd(e.target.value)} disabled={busy} />
+            <input className="bc-input" type="date" value={half ? start : end} onChange={(e) => setEnd(e.target.value)} disabled={busy || half} />
+          </label>
+          <label className="bc-muted" style={{ fontSize: 13, display: 'flex', gap: 4, alignItems: 'center' }}>
+            <input type="checkbox" checked={half} onChange={(e) => setHalf(e.target.checked)} disabled={busy} />
+            Half day
           </label>
           <input className="bc-input" placeholder="Reason (optional)" style={{ flex: 1, minWidth: 160 }} value={reason} onChange={(e) => setReason(e.target.value)} disabled={busy} />
-          <button className="bc-btn" disabled={busy || !typeId || !start || !end} onClick={() => run(async () => {
-            await createLeaveRequest(activeOrg.id, { leaveTypeId: typeId, startDate: start, endDate: end, reason: reason || undefined });
-            setTypeId(''); setStart(''); setEnd(''); setReason('');
+          <button className="bc-btn" disabled={busy || !typeId || !start || (!half && !end)} onClick={() => run(async () => {
+            await createLeaveRequest(activeOrg.id, { leaveTypeId: typeId, startDate: start, endDate: half ? start : end, halfDay: half || undefined, reason: reason || undefined });
+            setTypeId(''); setStart(''); setEnd(''); setHalf(false); setReason('');
           })}>Submit</button>
         </div>
       </div>
@@ -144,7 +149,8 @@ export default function LeavePage() {
           {mine.map((r) => (
             <div key={r.id} className="bc-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <div style={{ fontSize: 13 }}>
-                {r.start_date.slice(0, 10)} → {r.end_date.slice(0, 10)} · {Number(r.working_days)} day(s){' '}
+                {r.start_date.slice(0, 10)} → {r.end_date.slice(0, 10)} · {Number(r.working_days)} day(s)
+                {r.half_day && <span className="bc-chip" style={{ marginLeft: 6 }}>½ day</span>}{' '}
                 <span className="bc-chip" style={{ background: STATUS_COLOR[r.status], color: '#fff' }}>{r.status}</span>
                 {r.decision_note && <span className="bc-muted"> · {r.decision_note}</span>}
               </div>
@@ -165,6 +171,7 @@ export default function LeavePage() {
             <div key={r.id} className="bc-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <div style={{ fontSize: 13 }}>
                 <b>{nameOf(r.user_id)}</b> · {r.start_date.slice(0, 10)} → {r.end_date.slice(0, 10)} · {Number(r.working_days)} day(s)
+                {r.half_day && <span className="bc-chip" style={{ marginLeft: 6 }}>½ day</span>}
                 {r.reason && <span className="bc-muted"> · {r.reason}</span>}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>

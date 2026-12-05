@@ -20,6 +20,18 @@ function dayKey(t: number): string {
 }
 
 /**
+ * A single date is a working day when it is Mon–Fri and not present in
+ * `holidays` (a set of YYYY-MM-DD keys). Unparseable dates are not working days.
+ */
+export function isWorkingDay(dayIso: string, holidays?: ReadonlySet<string>): boolean {
+  const t = parseDay(dayIso);
+  if (!Number.isFinite(t)) return false;
+  const dow = new Date(t).getUTCDay(); // 0 Sun … 6 Sat
+  if (dow === 0 || dow === 6) return false;
+  return !holidays?.has(dayKey(t));
+}
+
+/**
  * Count Mon–Fri days in [start, end] inclusive, excluding any date present in
  * `holidays` (a set of YYYY-MM-DD keys). Returns 0 if the range is invalid
  * (end before start) or unparseable.
@@ -30,12 +42,24 @@ export function workingDaysBetween(startIso: string, endIso: string, holidays?: 
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return 0;
   let days = 0;
   for (let t = start; t <= end; t += DAY_MS) {
-    const dow = new Date(t).getUTCDay(); // 0 Sun … 6 Sat
-    if (dow === 0 || dow === 6) continue;
-    if (holidays?.has(dayKey(t))) continue;
-    days += 1;
+    if (isWorkingDay(dayKey(t), holidays)) days += 1;
   }
   return days;
+}
+
+/**
+ * Working days charged for a request. A half day covers a single date and
+ * counts 0.5 if that date is a working day, else 0. A whole-day request counts
+ * the working days in [start, end] inclusive.
+ */
+export function requestWorkingDays(
+  startIso: string,
+  endIso: string,
+  halfDay: boolean,
+  holidays?: ReadonlySet<string>,
+): number {
+  if (halfDay) return isWorkingDay(startIso, holidays) ? 0.5 : 0;
+  return workingDaysBetween(startIso, endIso, holidays);
 }
 
 /** Two inclusive date ranges overlap on at least one day. */

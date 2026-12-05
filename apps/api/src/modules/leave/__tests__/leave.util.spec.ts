@@ -4,7 +4,9 @@ import {
   canCancel,
   carryForward,
   computeBalance,
+  isWorkingDay,
   rangesOverlap,
+  requestWorkingDays,
   transitionError,
   workingDaysBetween,
 } from '../leave.util';
@@ -33,6 +35,33 @@ describe('leave.util', () => {
       // every weekday a holiday => 0
       expect(workingDaysBetween('2026-06-01', '2026-06-05',
         new Set(['2026-06-01', '2026-06-02', '2026-06-03', '2026-06-04', '2026-06-05']))).toBe(0);
+    });
+  });
+
+  describe('isWorkingDay', () => {
+    it('is true on weekdays and false on weekends', () => {
+      expect(isWorkingDay('2026-06-01')).toBe(true);  // Monday
+      expect(isWorkingDay('2026-06-05')).toBe(true);  // Friday
+      expect(isWorkingDay('2026-06-06')).toBe(false); // Saturday
+      expect(isWorkingDay('2026-06-07')).toBe(false); // Sunday
+    });
+    it('is false on a weekday that is a public holiday, and on an unparseable date', () => {
+      expect(isWorkingDay('2026-06-03', new Set(['2026-06-03']))).toBe(false);
+      expect(isWorkingDay('nope')).toBe(false);
+    });
+  });
+
+  describe('requestWorkingDays', () => {
+    it('counts the full working days for a whole-day request', () => {
+      expect(requestWorkingDays('2026-06-01', '2026-06-05', false)).toBe(5);
+      expect(requestWorkingDays('2026-06-01', '2026-06-05', false, new Set(['2026-06-03']))).toBe(4);
+    });
+    it('counts 0.5 for a half day on a working day', () => {
+      expect(requestWorkingDays('2026-06-01', '2026-06-01', true)).toBe(0.5); // Monday
+    });
+    it('counts 0 for a half day on a weekend or holiday', () => {
+      expect(requestWorkingDays('2026-06-06', '2026-06-06', true)).toBe(0); // Saturday
+      expect(requestWorkingDays('2026-06-03', '2026-06-03', true, new Set(['2026-06-03']))).toBe(0);
     });
   });
 

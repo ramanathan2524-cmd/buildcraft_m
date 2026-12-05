@@ -19,6 +19,7 @@ import {
   canCancel,
   carryForward,
   rangesOverlap,
+  requestWorkingDays,
   transitionError,
   workingDaysBetween,
   type LeaveStatus,
@@ -55,6 +56,7 @@ export interface LeaveRequest {
   start_date: string;
   end_date: string;
   working_days: string;
+  half_day: boolean;
   reason: string | null;
   status: LeaveStatus;
   decided_by: string | null;
@@ -66,7 +68,7 @@ export interface LeaveRequest {
 
 const TYPE_COLS = `id, code, name, paid, annual_quota_days, accrual, carry_forward_cap, active, version`;
 const HOLIDAY_COLS = `id, to_char(holiday_date, 'YYYY-MM-DD') as holiday_date, name, version`;
-const REQ_COLS = `id, user_id, leave_type_id, start_date, end_date, working_days, reason,
+const REQ_COLS = `id, user_id, leave_type_id, start_date, end_date, working_days, half_day, reason,
   status, decided_by, decided_at, decision_note, version, created_at`;
 
 @Injectable()
@@ -221,6 +223,10 @@ export class LeaveService {
     const orgId = this.requireOrg(ctx);
     const startDate = dto.startDate.slice(0, 10);
     const endDate = dto.endDate.slice(0, 10);
+    const halfDay = dto.halfDay === true;
+    if (halfDay && startDate !== endDate) {
+      throw new BadRequestException('A half-day request must cover a single date (start and end must match)');
+    }
     if (workingDaysBetween(startDate, endDate) <= 0) {
       throw new BadRequestException('The range must contain at least one working day (weekends excluded)');
     }
@@ -232,8 +238,8 @@ export class LeaveService {
       if (!type) throw new BadRequestException('leaveTypeId not found in this organization');
       if (!type.active) throw new BadRequestException('That leave type is not active');
 
-      // Exclude weekends and the org's public holidays falling in the range.
-      const days = workingDaysBetween(startDate, endDate, await this.holidaySet(client, startDate, endDate));
+      // Exclude weekends and the org's public holidays; a half day is 0.5 of a working day.
+      const days = requestWorkingDays(startDate, endDate, halfDay, await this.holidaySet(client, startDate, endDate));
       if (days <= 0) throw new BadRequestException('The range is entirely weekends and public holidays');
 
       // Reject a request overlapping an existing live (pending/approved) one.
@@ -252,9 +258,9 @@ export class LeaveService {
 
       const row = (
         await client.query(
-          `insert into leave_requests (org_id, user_id, leave_type_id, start_date, end_date, working_days, reason)
-             values (current_org_id(), current_user_id(), $1, $2, $3, $4, $5) returning ${REQ_COLS}`,
-          [dto.leaveTypeId, startDate, endDate, days, dto.reason ?? null],
+          `insert into leave_requests (org_id, user_id, leave_type_id, start_date, end_date, working_days, half_day, reason)
+             values (current_org_id(), current_user_id(), $1, $2, $3, $4, $5, $6) returning ${REQ_COLS}`,
+          [dto.leaveTypeId, startDate, endDate, days, halfDay, dto.reason ?? null],
         )
       ).rows[0] as LeaveRequest;
       await this.audit(client, 'leave_request.create', row.id);

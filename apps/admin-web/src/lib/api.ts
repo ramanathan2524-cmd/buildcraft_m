@@ -2104,6 +2104,7 @@ export interface LeaveRequest {
   start_date: string;
   end_date: string;
   working_days: string;
+  half_day: boolean;
   reason: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   decided_by: string | null;
@@ -2144,7 +2145,7 @@ export async function listLeaveRequests(orgId: string, filter?: { status?: strin
 export async function listMyLeave(orgId: string): Promise<LeaveRequest[]> {
   return (await apiFetch<{ data: LeaveRequest[] }>('/leave/requests/mine', orgId)).data;
 }
-export async function createLeaveRequest(orgId: string, input: { leaveTypeId: string; startDate: string; endDate: string; reason?: string }): Promise<LeaveRequest> {
+export async function createLeaveRequest(orgId: string, input: { leaveTypeId: string; startDate: string; endDate: string; halfDay?: boolean; reason?: string }): Promise<LeaveRequest> {
   return (await apiFetch<{ data: LeaveRequest }>('/leave/requests', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
 
