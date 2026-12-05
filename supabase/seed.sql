@@ -139,6 +139,9 @@ insert into permissions (key, description) values
   ('form:read','View custom form templates & submissions'),
   ('form:submit','Fill in & submit a published custom form'),
   ('form:manage','Author, publish & archive custom form templates'),
+  ('payroll:read','View wage rates & payroll runs (confidential)'),
+  ('payroll:manage','Set wage rates & generate payroll runs from attendance'),
+  ('payroll:approve','Approve (freeze) a payroll run for export'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 

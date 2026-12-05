@@ -1975,3 +1975,81 @@ export async function submitForm(
 ): Promise<FormSubmission> {
   return (await apiFetch<{ data: FormSubmission }>(`/form-templates/${templateId}/submissions`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
+
+// ── HR / payroll ─────────────────────────────────────────────────────────────
+
+export interface WageRate {
+  id: string;
+  user_id: string;
+  hourly_rate: string;
+  overtime_multiplier: string;
+  standard_daily_hours: string;
+  currency: string;
+  version: number;
+}
+
+export interface PayrollRun {
+  id: string;
+  code: string;
+  period_start: string;
+  period_end: string;
+  status: 'draft' | 'approved';
+  total_regular_hours: string;
+  total_overtime_hours: string;
+  total_gross: string;
+  worker_count: number;
+  approved_at: string | null;
+  version: number;
+  created_at: string;
+}
+
+export interface PayrollLine {
+  id: string;
+  user_id: string;
+  regular_hours: string;
+  overtime_hours: string;
+  days_worked: number;
+  hourly_rate: string;
+  overtime_multiplier: string;
+  gross_pay: string;
+  has_rate: boolean;
+}
+
+export async function listWageRates(orgId: string): Promise<WageRate[]> {
+  return (await apiFetch<{ data: WageRate[] }>('/payroll/wage-rates', orgId)).data;
+}
+
+export async function upsertWageRate(
+  orgId: string,
+  userId: string,
+  input: { hourlyRate: number; overtimeMultiplier?: number; standardDailyHours?: number; currency?: string },
+): Promise<WageRate> {
+  return (await apiFetch<{ data: WageRate }>(`/payroll/wage-rates/${userId}`, orgId, { method: 'PUT', body: JSON.stringify(input) })).data;
+}
+
+export async function listPayrollRuns(orgId: string): Promise<PayrollRun[]> {
+  return (await apiFetch<{ data: PayrollRun[] }>('/payroll-runs', orgId)).data;
+}
+
+export async function getPayrollRun(orgId: string, id: string): Promise<{ run: PayrollRun; lines: PayrollLine[] }> {
+  return (await apiFetch<{ data: { run: PayrollRun; lines: PayrollLine[] } }>(`/payroll-runs/${id}`, orgId)).data;
+}
+
+export async function createPayrollRun(
+  orgId: string,
+  input: { periodStart: string; periodEnd: string },
+): Promise<{ run: PayrollRun; lines: PayrollLine[] }> {
+  return (await apiFetch<{ data: { run: PayrollRun; lines: PayrollLine[] } }>('/payroll-runs', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function regeneratePayrollRun(orgId: string, id: string, version: number): Promise<{ run: PayrollRun; lines: PayrollLine[] }> {
+  return (await apiFetch<{ data: { run: PayrollRun; lines: PayrollLine[] } }>(`/payroll-runs/${id}/regenerate`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function approvePayrollRun(orgId: string, id: string, version: number): Promise<PayrollRun> {
+  return (await apiFetch<{ data: PayrollRun }>(`/payroll-runs/${id}/approve`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+
+export async function exportPayrollRun(orgId: string, id: string): Promise<{ filename: string; csv: string }> {
+  return (await apiFetch<{ data: { filename: string; csv: string } }>(`/payroll-runs/${id}/export`, orgId)).data;
+}

@@ -53,6 +53,7 @@ import { LeadsModule } from './modules/leads/leads.module';
 import { ProposalsModule } from './modules/proposals/proposals.module';
 import { ApiKeysModule } from './modules/api-keys/api-keys.module';
 import { FormsModule } from './modules/forms/forms.module';
+import { PayrollModule } from './modules/payroll/payroll.module';
 
 @Module({
   imports: [
@@ -105,6 +106,7 @@ import { FormsModule } from './modules/forms/forms.module';
     ProposalsModule,
     ApiKeysModule,
     FormsModule,
+    PayrollModule,
   ],
   providers: [
     // Guard chain runs in this order:
