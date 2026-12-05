@@ -21,6 +21,18 @@ export class TenantGuard implements CanActivate {
     const auth = req.auth;
     if (!auth) return true; // public route — no auth attached
 
+    // API-key path: the key is already bound to its org and carries its own
+    // scopes. No X-Org-Id and no membership check — the key is the binding.
+    if (auth.apiKey) {
+      req.ctx = {
+        userId: auth.userId,
+        orgId: auth.apiKey.orgId,
+        token: auth.token,
+        apiKeyScopes: new Set(auth.apiKey.scopes),
+      };
+      return true;
+    }
+
     const requestedOrg = (req.headers['x-org-id'] as string | undefined)?.trim() || null;
     let orgId: string | null = null;
 

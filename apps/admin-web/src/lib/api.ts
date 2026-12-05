@@ -1852,3 +1852,37 @@ export const sendProposal = (orgId: string, id: string, version: number) => prop
 export const reviseProposal = (orgId: string, id: string, version: number) => proposalAction(orgId, id, 'revise', version);
 export const decideProposal = (orgId: string, id: string, version: number, decision: string, note?: string) =>
   proposalAction(orgId, id, 'decide', version, { decision, note });
+
+// ── Scoped API keys ────────────────────────────────────────────────────────
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export async function listApiKeys(orgId: string): Promise<ApiKey[]> {
+  return (await apiFetch<{ data: ApiKey[] }>('/api-keys', orgId)).data;
+}
+
+/** Returns the key metadata plus the raw `secret`, which is shown only once. */
+export async function createApiKey(
+  orgId: string,
+  input: { name: string; scopes: string[]; expiresAt?: string },
+): Promise<ApiKey & { secret: string }> {
+  return (
+    await apiFetch<{ data: ApiKey & { secret: string } }>('/api-keys', orgId, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  ).data;
+}
+
+export async function revokeApiKey(orgId: string, id: string): Promise<ApiKey> {
+  return (await apiFetch<{ data: ApiKey }>(`/api-keys/${id}`, orgId, { method: 'DELETE' })).data;
+}

@@ -11,12 +11,22 @@ export interface RequestContext {
   orgId: string | null; // null => no active org resolved (tenant ops must deny)
   token: string;
   email?: string; // from the verified token's email claim, when present
+  // Present when the caller authenticated with an API key: the key's fixed
+  // scope set. PermissionsGuard checks required permissions against this set
+  // directly rather than the user's full role-derived permissions.
+  apiKeyScopes?: Set<string>;
+}
+
+export interface ApiKeyAuth {
+  orgId: string; // the org the key is bound to (no X-Org-Id needed)
+  scopes: string[];
 }
 
 export interface AuthInfo {
   userId: string;
   token: string;
   email?: string;
+  apiKey?: ApiKeyAuth; // set when the bearer token was an API key, not a JWT
 }
 
 export interface AuthedRequest extends Request {

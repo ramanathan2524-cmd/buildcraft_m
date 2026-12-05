@@ -8,12 +8,17 @@ import { Reflector } from '@nestjs/core';
 import { createRemoteJWKSet, jwtVerify, JWTPayload } from 'jose';
 import { PUBLIC_ROUTE } from '../decorators/public.decorator';
 import type { AuthedRequest } from '../tenant/tenant-context';
+import { ApiKeysService } from '../../modules/api-keys/api-keys.service';
+import { looksLikeApiKey } from '../../modules/api-keys/api-keys.util';
 
 /**
  * Verifies the Supabase access token: signature, issuer, audience, expiry.
  * On success attaches { userId, token } to the request. It does NOT resolve the
  * tenant or trust any org claim — membership is verified separately against the
- * database (TenantContextInterceptor). Routes marked @Public() are skipped.
+ * database (TenantGuard). Routes marked @Public() are skipped.
+ *
+ * A bearer token with the API-key prefix is instead resolved as a scoped API
+ * key: it binds its own org and a fixed scope set, with no JWT verification.
  */
 @Injectable()
 export class SupabaseAuthGuard implements CanActivate {
@@ -21,7 +26,10 @@ export class SupabaseAuthGuard implements CanActivate {
   private readonly issuer: string;
   private readonly audience: string;
 
-  constructor(private readonly reflector: Reflector) {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly apiKeys: ApiKeysService,
+  ) {
     const supabaseUrl = process.env.SUPABASE_URL;
     if (!supabaseUrl) throw new Error('SUPABASE_URL is not set — refusing to start.');
     this.issuer = process.env.AUTH_JWT_ISSUER ?? `${supabaseUrl}/auth/v1`;
@@ -42,6 +50,18 @@ export class SupabaseAuthGuard implements CanActivate {
       throw new UnauthorizedException('Missing bearer token');
     }
     const token = header.slice('Bearer '.length).trim();
+
+    // API-key path: resolve the key to its org + creator + scopes. No JWT.
+    if (looksLikeApiKey(token)) {
+      const resolved = await this.apiKeys.resolve(token);
+      if (!resolved) throw new UnauthorizedException('Invalid or revoked API key');
+      req.auth = {
+        userId: resolved.userId,
+        token,
+        apiKey: { orgId: resolved.orgId, scopes: resolved.scopes },
+      };
+      return true;
+    }
 
     let payload: JWTPayload;
     try {

@@ -134,6 +134,8 @@ insert into permissions (key, description) values
   ('lead:manage','Create, edit, progress, log activity on & convert CRM leads'),
   ('proposal:read','View proposals / quotations'),
   ('proposal:manage','Create, edit, send, revise & decide proposals'),
+  ('apikey:read','View scoped API keys (metadata only — never the secret)'),
+  ('apikey:manage','Mint & revoke scoped API keys for server-to-server access'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 

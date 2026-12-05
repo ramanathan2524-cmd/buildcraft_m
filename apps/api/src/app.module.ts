@@ -50,6 +50,7 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { SupportTicketsModule } from './modules/support-tickets/support-tickets.module';
 import { LeadsModule } from './modules/leads/leads.module';
 import { ProposalsModule } from './modules/proposals/proposals.module';
+import { ApiKeysModule } from './modules/api-keys/api-keys.module';
 
 @Module({
   imports: [
@@ -100,6 +101,7 @@ import { ProposalsModule } from './modules/proposals/proposals.module';
     SupportTicketsModule,
     LeadsModule,
     ProposalsModule,
+    ApiKeysModule,
   ],
   providers: [
     // Guard chain runs in this order:

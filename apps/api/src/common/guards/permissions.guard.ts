@@ -31,6 +31,13 @@ export class PermissionsGuard implements CanActivate {
     if (!ctx || !ctx.orgId) {
       throw new ForbiddenException('No active organization');
     }
+    // API key: authorize against the key's fixed scopes, not role permissions.
+    if (ctx.apiKeyScopes) {
+      if (!ctx.apiKeyScopes.has(required)) {
+        throw new ForbiddenException(`API key is not scoped for: ${required}`);
+      }
+      return true;
+    }
     const ok = await this.permissions.has({ orgId: ctx.orgId, userId: ctx.userId }, required);
     if (!ok) throw new ForbiddenException(`Missing permission: ${required}`);
     return true;

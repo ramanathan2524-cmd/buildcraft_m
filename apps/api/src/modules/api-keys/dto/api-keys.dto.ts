@@ -1,0 +1,20 @@
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsISO8601, IsOptional, IsString, Length, Matches } from 'class-validator';
+
+export class CreateApiKeyDto {
+  @IsString()
+  @Length(2, 120)
+  name!: string;
+
+  /** Permission keys the key may exercise; must be a subset of the creator's. */
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Matches(/^[a-z_]+:[a-z_]+$/, { each: true, message: 'each scope must look like resource:action' })
+  scopes!: string[];
+
+  /** Optional ISO-8601 expiry; omit for a non-expiring key. */
+  @IsOptional()
+  @IsISO8601()
+  expiresAt?: string;
+}

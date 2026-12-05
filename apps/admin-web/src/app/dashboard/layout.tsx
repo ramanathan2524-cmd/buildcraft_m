@@ -92,6 +92,7 @@ function Header() {
     { href: '/dashboard/support', label: 'Support' },
     { href: '/dashboard/leads', label: 'Leads (CRM)' },
     { href: '/dashboard/proposals', label: 'Proposals' },
+    { href: '/dashboard/api-keys', label: 'API keys' },
     { href: '/dashboard/audit', label: 'Audit log' },
   ];
   return (
