@@ -5,6 +5,7 @@ import {
   csvCell,
   hoursBetween,
   inPeriod,
+  leavePay,
   toCsv,
   type AttendanceRecord,
 } from '../payroll.util';
@@ -63,6 +64,20 @@ describe('payroll.util', () => {
       const line = computeLine([8.1], { hourlyRate: 10.1, overtimeMultiplier: 2, standardDailyHours: 8 });
       // reg 8*10.1=80.8 ; ot 0.1*10.1*2=2.02 => 82.82
       expect(line.grossPay).toBe(82.82);
+    });
+  });
+
+  describe('leavePay', () => {
+    it('pays leave days at the flat daily rate (no overtime)', () => {
+      // 3 days × 8h × 100 = 2400
+      expect(leavePay(3, 100, 8)).toBe(2400);
+      // half a day counts proportionally
+      expect(leavePay(0.5, 100, 8)).toBe(400);
+    });
+    it('is zero for no days or no rate, and decimal-safe', () => {
+      expect(leavePay(0, 100, 8)).toBe(0);
+      expect(leavePay(2, 0, 8)).toBe(0);
+      expect(leavePay(1, 10.1, 7.5)).toBe(75.75);
     });
   });
 

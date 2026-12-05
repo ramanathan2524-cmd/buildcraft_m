@@ -96,6 +96,15 @@ export function computeLine(perDayHours: number[], terms: WageTerms): PayLine {
   return { regularHours: regular, overtimeHours: overtime, daysWorked: days, grossPay: gross };
 }
 
+/**
+ * Flat pay for approved paid-leave days in the period: a leave day is paid at
+ * the worker's standard daily hours × hourly rate (no overtime). Decimal-safe.
+ */
+export function leavePay(leaveDays: number, hourlyRate: number, standardDailyHours: number): number {
+  if (leaveDays <= 0 || hourlyRate <= 0) return 0;
+  return round4(leaveDays * standardDailyHours * hourlyRate);
+}
+
 /** RFC-4180-ish CSV: quote a cell only when it contains "," | '"' | newline. */
 export function csvCell(v: string | number | null | undefined): string {
   const s = v == null ? '' : String(v);

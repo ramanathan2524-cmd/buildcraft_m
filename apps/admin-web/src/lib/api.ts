@@ -1996,6 +1996,7 @@ export interface PayrollRun {
   status: 'draft' | 'approved';
   total_regular_hours: string;
   total_overtime_hours: string;
+  total_leave_days: string;
   total_gross: string;
   worker_count: number;
   approved_at: string | null;
@@ -2009,6 +2010,8 @@ export interface PayrollLine {
   regular_hours: string;
   overtime_hours: string;
   days_worked: number;
+  leave_days: string;
+  leave_pay: string;
   hourly_rate: string;
   overtime_multiplier: string;
   gross_pay: string;

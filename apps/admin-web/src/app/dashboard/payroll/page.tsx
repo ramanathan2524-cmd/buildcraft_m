@@ -169,7 +169,7 @@ export default function PayrollPage() {
                   <span className="bc-chip" style={{ background: r.status === 'approved' ? '#1f7a4d' : '#8a6d1f', color: '#fff' }}>{r.status}</span>
                 </div>
                 <div className="bc-muted" style={{ fontSize: 12, marginTop: 4 }}>
-                  {r.worker_count} worker(s) · {Number(r.total_regular_hours)} reg + {Number(r.total_overtime_hours)} OT hrs · gross {fmtMoney(r.total_gross)}
+                  {r.worker_count} worker(s) · {Number(r.total_regular_hours)} reg + {Number(r.total_overtime_hours)} OT hrs · {Number(r.total_leave_days)} leave day(s) · gross {fmtMoney(r.total_gross)}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'end' }}>
@@ -189,18 +189,21 @@ export default function PayrollPage() {
                     <tr style={{ textAlign: 'left', background: 'rgba(0,0,0,0.03)' }}>
                       <th style={{ padding: '6px 8px' }}>Worker</th><th style={{ padding: '6px 8px' }}>Days</th>
                       <th style={{ padding: '6px 8px' }}>Regular</th><th style={{ padding: '6px 8px' }}>OT</th>
+                      <th style={{ padding: '6px 8px' }}>Leave</th><th style={{ padding: '6px 8px' }}>Leave pay</th>
                       <th style={{ padding: '6px 8px' }}>Rate</th><th style={{ padding: '6px 8px' }}>Gross</th>
                     </tr>
                   </thead>
                   <tbody>
                     {lines.length === 0
-                      ? <tr><td colSpan={6} className="bc-muted" style={{ padding: 8 }}>No lines — no closed attendance in this period.</td></tr>
+                      ? <tr><td colSpan={8} className="bc-muted" style={{ padding: 8 }}>No lines — no closed attendance or approved paid leave in this period.</td></tr>
                       : lines.map((l) => (
                         <tr key={l.id} style={{ borderTop: '1px solid rgba(0,0,0,0.06)' }}>
                           <td style={{ padding: '6px 8px' }}>{nameOf(l.user_id)}{!l.has_rate && <span className="bc-chip" style={{ marginLeft: 6, background: '#b23b3b', color: '#fff' }}>no rate</span>}</td>
                           <td style={{ padding: '6px 8px' }}>{l.days_worked}</td>
                           <td style={{ padding: '6px 8px' }}>{Number(l.regular_hours)}</td>
                           <td style={{ padding: '6px 8px' }}>{Number(l.overtime_hours)}</td>
+                          <td style={{ padding: '6px 8px' }}>{Number(l.leave_days)}</td>
+                          <td style={{ padding: '6px 8px' }}>{fmtMoney(l.leave_pay)}</td>
                           <td style={{ padding: '6px 8px' }}>{fmtMoney(l.hourly_rate)}</td>
                           <td style={{ padding: '6px 8px' }}>{fmtMoney(l.gross_pay)}</td>
                         </tr>

@@ -10,11 +10,13 @@ import { CreatePayrollRunDto, UpsertWageRateDto } from './dto/payroll.dto';
 import {
   aggregateDailyHours,
   computeLine,
+  leavePay,
   round2,
   round4,
   toCsv,
   type AttendanceRecord,
 } from './payroll.util';
+import { workingDaysBetween } from '../leave/leave.util';
 
 interface Ctx {
   orgId: string | null;
@@ -39,6 +41,7 @@ export interface PayrollRun {
   status: 'draft' | 'approved';
   total_regular_hours: string;
   total_overtime_hours: string;
+  total_leave_days: string;
   total_gross: string;
   worker_count: number;
   approved_by: string | null;
@@ -53,6 +56,8 @@ export interface PayrollLine {
   regular_hours: string;
   overtime_hours: string;
   days_worked: number;
+  leave_days: string;
+  leave_pay: string;
   hourly_rate: string;
   overtime_multiplier: string;
   standard_daily_hours: string;
@@ -61,9 +66,9 @@ export interface PayrollLine {
 }
 
 const RUN_COLS = `id, code, period_start, period_end, status, total_regular_hours,
-  total_overtime_hours, total_gross, worker_count, approved_by, approved_at, version, created_at`;
-const LINE_COLS = `id, user_id, regular_hours, overtime_hours, days_worked, hourly_rate,
-  overtime_multiplier, standard_daily_hours, gross_pay, has_rate`;
+  total_overtime_hours, total_leave_days, total_gross, worker_count, approved_by, approved_at, version, created_at`;
+const LINE_COLS = `id, user_id, regular_hours, overtime_hours, days_worked, leave_days, leave_pay,
+  hourly_rate, overtime_multiplier, standard_daily_hours, gross_pay, has_rate`;
 
 const DEFAULT_OT_MULTIPLIER = 1.5;
 const DEFAULT_STD_HOURS = 8;
@@ -233,13 +238,15 @@ export class PayrollService {
       ).rows as Array<PayrollLine & { display_name: string | null; email: string | null }>;
 
       const csv = toCsv(
-        ['worker', 'email', 'days_worked', 'regular_hours', 'overtime_hours', 'hourly_rate', 'overtime_multiplier', 'gross_pay', 'has_rate'],
+        ['worker', 'email', 'days_worked', 'regular_hours', 'overtime_hours', 'leave_days', 'leave_pay', 'hourly_rate', 'overtime_multiplier', 'gross_pay', 'has_rate'],
         lines.map((l) => [
           l.display_name ?? l.user_id,
           l.email ?? '',
           l.days_worked,
           l.regular_hours,
           l.overtime_hours,
+          l.leave_days,
+          l.leave_pay,
           l.hourly_rate,
           l.overtime_multiplier,
           l.gross_pay,
@@ -280,25 +287,58 @@ export class PayrollService {
       });
     }
 
+    // Approved PAID leave overlapping the period, and the period's holidays, so
+    // the in-period paid-leave days can be recomputed weekend/holiday-aware.
+    const leaveSpans = (
+      await client.query(
+        `select lr.user_id,
+                to_char(lr.start_date, 'YYYY-MM-DD') as start_date,
+                to_char(lr.end_date, 'YYYY-MM-DD') as end_date
+           from leave_requests lr join leave_types lt on lt.id = lr.leave_type_id
+          where lr.status = 'approved' and lt.paid
+            and lr.start_date <= $2 and lr.end_date >= $1`,
+        [periodStart, periodEnd],
+      )
+    ).rows as Array<{ user_id: string; start_date: string; end_date: string }>;
+    const holidayRows = (
+      await client.query(
+        `select to_char(holiday_date, 'YYYY-MM-DD') as d from holidays where holiday_date between $1 and $2`,
+        [periodStart, periodEnd],
+      )
+    ).rows as { d: string }[];
+    const holidaySet = new Set(holidayRows.map((h) => h.d));
+
+    const leaveByUser = new Map<string, number>();
+    for (const s of leaveSpans) {
+      const from = s.start_date > periodStart ? s.start_date : periodStart; // clamp to period
+      const to = s.end_date < periodEnd ? s.end_date : periodEnd;
+      const days = workingDaysBetween(from, to, holidaySet);
+      if (days > 0) leaveByUser.set(s.user_id, round2((leaveByUser.get(s.user_id) ?? 0) + days));
+    }
+
     const perUser = aggregateDailyHours(records, periodStart, periodEnd);
+    const userIds = new Set<string>([...perUser.keys(), ...leaveByUser.keys()]);
     const inserted: PayrollLine[] = [];
-    for (const [userId, perDay] of perUser) {
+    for (const userId of userIds) {
       const rate = rates.get(userId);
       const terms = {
         hourlyRate: rate?.hourly ?? 0,
         overtimeMultiplier: rate?.mult ?? DEFAULT_OT_MULTIPLIER,
         standardDailyHours: rate?.std ?? DEFAULT_STD_HOURS,
       };
-      const line = computeLine(perDay, terms);
+      const line = computeLine(perUser.get(userId) ?? [], terms);
+      const leaveDays = leaveByUser.get(userId) ?? 0;
+      const leaveAmount = leavePay(leaveDays, terms.hourlyRate, terms.standardDailyHours);
+      const gross = round4(line.grossPay + leaveAmount);
       const row = (
         await client.query(
           `insert into payroll_lines
-             (org_id, run_id, user_id, regular_hours, overtime_hours, days_worked,
+             (org_id, run_id, user_id, regular_hours, overtime_hours, days_worked, leave_days, leave_pay,
               hourly_rate, overtime_multiplier, standard_daily_hours, gross_pay, has_rate)
-           values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning ${LINE_COLS}`,
+           values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning ${LINE_COLS}`,
           [
-            runId, userId, line.regularHours, line.overtimeHours, line.daysWorked,
-            terms.hourlyRate, terms.overtimeMultiplier, terms.standardDailyHours, line.grossPay, !!rate,
+            runId, userId, line.regularHours, line.overtimeHours, line.daysWorked, leaveDays, leaveAmount,
+            terms.hourlyRate, terms.overtimeMultiplier, terms.standardDailyHours, gross, !!rate,
           ],
         )
       ).rows[0] as PayrollLine;
@@ -311,16 +351,16 @@ export class PayrollService {
     const agg = (
       await client.query(
         `select coalesce(sum(regular_hours),0) as reg, coalesce(sum(overtime_hours),0) as ot,
-                coalesce(sum(gross_pay),0) as gross, count(*)::int as n
+                coalesce(sum(leave_days),0) as leave_days, coalesce(sum(gross_pay),0) as gross, count(*)::int as n
            from payroll_lines where run_id = $1`,
         [runId],
       )
-    ).rows[0] as { reg: string; ot: string; gross: string; n: number };
+    ).rows[0] as { reg: string; ot: string; leave_days: string; gross: string; n: number };
     return (
       await client.query(
         `update payroll_runs set total_regular_hours = $2, total_overtime_hours = $3,
-           total_gross = $4, worker_count = $5 where id = $1 returning ${RUN_COLS}`,
-        [runId, round2(Number(agg.reg)), round2(Number(agg.ot)), round4(Number(agg.gross)), agg.n],
+           total_leave_days = $4, total_gross = $5, worker_count = $6 where id = $1 returning ${RUN_COLS}`,
+        [runId, round2(Number(agg.reg)), round2(Number(agg.ot)), round2(Number(agg.leave_days)), round4(Number(agg.gross)), agg.n],
       )
     ).rows[0] as PayrollRun;
   }
