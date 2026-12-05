@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
+  getRetentionSettings,
   listScheduledJobs,
   tickScheduledJobs,
+  updateRetentionSettings,
   upsertScheduledJob,
   type JobRun,
+  type RetentionSettings,
   type ScheduledJob,
 } from '@/lib/api';
 
@@ -25,13 +28,18 @@ export default function JobsPage() {
   const { activeOrg } = useOrg();
   const [jobs, setJobs] = useState<ScheduledJob[]>([]);
   const [runs, setRuns] = useState<JobRun[]>([]);
+  const [retention, setRetention] = useState<RetentionSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!activeOrg) return;
-    try { const d = await listScheduledJobs(activeOrg.id); setJobs(d.jobs); setRuns(d.recentRuns); setError(null); }
+    try {
+      const d = await listScheduledJobs(activeOrg.id);
+      setJobs(d.jobs); setRuns(d.recentRuns); setError(null);
+      try { setRetention(await getRetentionSettings(activeOrg.id)); } catch { /* non-owner: leave null */ }
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg]);
 
@@ -100,6 +108,36 @@ export default function JobsPage() {
           );
         })}
       </div>
+
+      {retention && (
+        <div className="bc-card" style={{ marginBottom: 20 }}>
+          <div style={{ fontWeight: 700 }}>Retention horizons</div>
+          <p className="bc-muted" style={{ marginTop: 2, fontSize: 13 }}>
+            How long the retention sweep keeps each high-volume table before pruning. Blank uses the platform default.
+            The audit log and low-cardinality records are never pruned.
+          </p>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            {([
+              ['apiKeyUsageDays', 'API-key usage counters'],
+              ['webhookDeliveryDays', 'Webhook deliveries'],
+              ['jobRunDays', 'Job-run logs'],
+            ] as const).map(([key, label]) => (
+              <label key={key} className="bc-muted" style={{ fontSize: 13, display: 'grid', gap: 2 }}>
+                {label} (days)
+                <input className="bc-input" type="number" min={1} max={3650} style={{ width: 120 }} disabled={busy}
+                  defaultValue={retention[key]}
+                  onBlur={(e) => {
+                    const v = Number(e.target.value);
+                    if (v >= 1 && v <= 3650 && v !== retention[key]) {
+                      run(async () => { await updateRetentionSettings(activeOrg.id, { [key]: v }); setNote(`${label} set to ${v} day(s).`); });
+                    }
+                  }} />
+                <span style={{ fontSize: 11 }}>default {retention.defaults[key]}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="bc-card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '10px 12px', fontWeight: 700 }}>Recent runs</div>

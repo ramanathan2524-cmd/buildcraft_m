@@ -1527,6 +1527,23 @@ export async function tickScheduledJobs(orgId: string): Promise<{ ran: number; r
   return (await apiFetch<{ data: { ran: number; results: TickResult[] } }>('/scheduled-jobs/tick', orgId, { method: 'POST' })).data;
 }
 
+// --- Retention settings ----------------------------------------------------
+export interface RetentionSettings {
+  apiKeyUsageDays: number;
+  webhookDeliveryDays: number;
+  jobRunDays: number;
+  defaults: { apiKeyUsageDays: number; webhookDeliveryDays: number; jobRunDays: number };
+}
+export async function getRetentionSettings(orgId: string): Promise<RetentionSettings> {
+  return (await apiFetch<{ data: RetentionSettings }>('/retention/settings', orgId)).data;
+}
+export async function updateRetentionSettings(
+  orgId: string,
+  input: { apiKeyUsageDays?: number; webhookDeliveryDays?: number; jobRunDays?: number },
+): Promise<Omit<RetentionSettings, 'defaults'>> {
+  return (await apiFetch<{ data: Omit<RetentionSettings, 'defaults'> }>('/retention/settings', orgId, { method: 'PUT', body: JSON.stringify(input) })).data;
+}
+
 // --- Webhooks --------------------------------------------------------------
 export interface WebhookEndpoint {
   id: string;

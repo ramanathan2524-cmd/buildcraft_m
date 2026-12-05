@@ -20,6 +20,34 @@ export const DEFAULT_RETENTION: RetentionPolicy = {
   jobRunDays: 90,
 };
 
+/** Inclusive bounds a configured horizon must stay within (also a DB check). */
+export const RETENTION_DAYS_MIN = 1;
+export const RETENTION_DAYS_MAX = 3650;
+
+/** A stored settings row (numbers may arrive as strings from pg). */
+export interface RetentionSettingsRow {
+  api_key_usage_days: number | string;
+  webhook_delivery_days: number | string;
+  job_run_days: number | string;
+}
+
+/** One field: the stored value when it is a valid in-bounds integer, else the default. */
+function resolveDays(value: number | string | null | undefined, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < RETENTION_DAYS_MIN || n > RETENTION_DAYS_MAX) return fallback;
+  return Math.round(n);
+}
+
+/** The effective policy for an org: its stored row, falling back to the defaults per field. */
+export function policyFromRow(row: RetentionSettingsRow | null | undefined): RetentionPolicy {
+  if (!row) return { ...DEFAULT_RETENTION };
+  return {
+    apiKeyUsageDays: resolveDays(row.api_key_usage_days, DEFAULT_RETENTION.apiKeyUsageDays),
+    webhookDeliveryDays: resolveDays(row.webhook_delivery_days, DEFAULT_RETENTION.webhookDeliveryDays),
+    jobRunDays: resolveDays(row.job_run_days, DEFAULT_RETENTION.jobRunDays),
+  };
+}
+
 /** ISO timestamp `days` before `now` — rows older than this are prunable. */
 export function cutoffIso(now: Date, days: number): string {
   return new Date(now.getTime() - days * 86_400_000).toISOString();
