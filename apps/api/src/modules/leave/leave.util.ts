@@ -86,6 +86,17 @@ export function accruedQuota(annualQuota: number, accrual: AccrualMode | string,
   return round1((annualQuota * monthsElapsed) / 12);
 }
 
+/**
+ * Days carried from the prior year: the prior year's unused entitlement
+ * (quota − approved), never negative, capped at `cap`. A zero cap carries
+ * nothing. Rounded to 0.1.
+ */
+export function carryForward(priorQuota: number, priorUsed: number, cap: number): number {
+  if (!Number.isFinite(cap) || cap <= 0) return 0;
+  const unused = Math.max(0, (Number(priorQuota) || 0) - (Number(priorUsed) || 0));
+  return round1(Math.min(unused, cap));
+}
+
 export interface Balance {
   quota: number;
   used: number;

@@ -2088,6 +2088,7 @@ export interface LeaveType {
   paid: boolean;
   annual_quota_days: string;
   accrual: 'annual' | 'monthly';
+  carry_forward_cap: string;
   active: boolean;
   version: number;
 }
@@ -2114,6 +2115,7 @@ export interface LeaveBalance {
   name: string;
   quota: number;
   accrued: number;
+  carried_in: number;
   used: number;
   remaining: number;
 }
@@ -2121,10 +2123,10 @@ export interface LeaveBalance {
 export async function listLeaveTypes(orgId: string): Promise<LeaveType[]> {
   return (await apiFetch<{ data: LeaveType[] }>('/leave/types', orgId)).data;
 }
-export async function createLeaveType(orgId: string, input: { code: string; name: string; paid?: boolean; annualQuotaDays?: number; accrual?: 'annual' | 'monthly' }): Promise<LeaveType> {
+export async function createLeaveType(orgId: string, input: { code: string; name: string; paid?: boolean; annualQuotaDays?: number; accrual?: 'annual' | 'monthly'; carryForwardCap?: number }): Promise<LeaveType> {
   return (await apiFetch<{ data: LeaveType }>('/leave/types', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
-export async function updateLeaveType(orgId: string, id: string, input: { name?: string; paid?: boolean; annualQuotaDays?: number; accrual?: 'annual' | 'monthly'; active?: boolean }): Promise<LeaveType> {
+export async function updateLeaveType(orgId: string, id: string, input: { name?: string; paid?: boolean; annualQuotaDays?: number; accrual?: 'annual' | 'monthly'; carryForwardCap?: number; active?: boolean }): Promise<LeaveType> {
   return (await apiFetch<{ data: LeaveType }>(`/leave/types/${id}`, orgId, { method: 'PATCH', body: JSON.stringify(input) })).data;
 }
 

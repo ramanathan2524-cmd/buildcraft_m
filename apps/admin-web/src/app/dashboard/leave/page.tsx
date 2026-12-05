@@ -49,6 +49,7 @@ export default function LeavePage() {
   const [tName, setTName] = useState('');
   const [tQuota, setTQuota] = useState('');
   const [tAccrual, setTAccrual] = useState<'annual' | 'monthly'>('annual');
+  const [tCarry, setTCarry] = useState('');
 
   // new holiday form
   const [hDate, setHDate] = useState('');
@@ -104,7 +105,7 @@ export default function LeavePage() {
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
             {balance.map((b) => (
               <div key={b.leave_type_id} className="bc-muted" style={{ fontSize: 13 }}>
-                <b>{b.name}</b>: {b.remaining} left · {b.used} used · {b.accrued} accrued of {b.quota}/yr
+                <b>{b.name}</b>: {b.remaining} left · {b.used} used · {b.accrued} accrued of {b.quota}/yr{b.carried_in > 0 ? ` · +${b.carried_in} carried` : ''}
               </div>
             ))}
           </div>
@@ -186,15 +187,16 @@ export default function LeavePage() {
             <option value="annual">accrue yearly</option>
             <option value="monthly">accrue monthly</option>
           </select>
+          <input className="bc-input" type="number" placeholder="carry cap" style={{ width: 100 }} value={tCarry} onChange={(e) => setTCarry(e.target.value)} disabled={busy} />
           <button className="bc-btn" disabled={busy || !tCode || !tName} onClick={() => run(async () => {
-            await createLeaveType(activeOrg.id, { code: tCode.trim(), name: tName.trim(), annualQuotaDays: tQuota ? Number(tQuota) : undefined, accrual: tAccrual });
-            setTCode(''); setTName(''); setTQuota(''); setTAccrual('annual');
+            await createLeaveType(activeOrg.id, { code: tCode.trim(), name: tName.trim(), annualQuotaDays: tQuota ? Number(tQuota) : undefined, accrual: tAccrual, carryForwardCap: tCarry ? Number(tCarry) : undefined });
+            setTCode(''); setTName(''); setTQuota(''); setTAccrual('annual'); setTCarry('');
           })}>Add type</button>
         </div>
         <div style={{ fontSize: 13, display: 'grid', gap: 2 }}>
           {types.map((t) => (
             <div key={t.id} className="bc-muted">
-              {t.name} ({t.code}) · {t.paid ? 'paid' : 'unpaid'} · quota {Number(t.annual_quota_days)}/yr · {t.accrual === 'monthly' ? 'monthly accrual' : 'yearly'} {t.active ? '' : '· inactive'}
+              {t.name} ({t.code}) · {t.paid ? 'paid' : 'unpaid'} · quota {Number(t.annual_quota_days)}/yr · {t.accrual === 'monthly' ? 'monthly accrual' : 'yearly'}{Number(t.carry_forward_cap) > 0 ? ` · carry ≤${Number(t.carry_forward_cap)}` : ''} {t.active ? '' : '· inactive'}
             </div>
           ))}
         </div>

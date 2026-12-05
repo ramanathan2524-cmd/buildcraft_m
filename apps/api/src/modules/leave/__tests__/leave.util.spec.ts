@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   accruedQuota,
   canCancel,
+  carryForward,
   computeBalance,
   rangesOverlap,
   transitionError,
@@ -85,6 +86,21 @@ describe('leave.util', () => {
       expect(accruedQuota(20, 'weekly', '2026-03-15')).toBe(20);
       expect(accruedQuota(0, 'monthly', '2026-06-15')).toBe(0);
       expect(accruedQuota(-5, 'annual', '2026-06-15')).toBe(0);
+    });
+  });
+
+  describe('carryForward', () => {
+    it('carries prior-year unused days up to the cap', () => {
+      expect(carryForward(20, 12, 5)).toBe(5);   // 8 unused, capped at 5
+      expect(carryForward(20, 17, 5)).toBe(3);    // 3 unused, under the cap
+      expect(carryForward(20, 20, 5)).toBe(0);    // none unused
+    });
+    it('carries nothing with a zero cap or over-use', () => {
+      expect(carryForward(20, 10, 0)).toBe(0);
+      expect(carryForward(20, 25, 5)).toBe(0);    // over-used → clamp at 0
+    });
+    it('rounds to 0.1', () => {
+      expect(carryForward(10, 7.25, 5)).toBe(2.8); // 2.75 → 2.8
     });
   });
 

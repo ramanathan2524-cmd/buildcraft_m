@@ -24,6 +24,12 @@ export class CreateLeaveTypeDto {
   @IsOptional()
   @IsIn(['annual', 'monthly'])
   accrual?: 'annual' | 'monthly';
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(365)
+  carryForwardCap?: number;
 }
 
 export class UpdateLeaveTypeDto {
@@ -45,6 +51,12 @@ export class UpdateLeaveTypeDto {
   @IsOptional()
   @IsIn(['annual', 'monthly'])
   accrual?: 'annual' | 'monthly';
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(365)
+  carryForwardCap?: number;
 
   @IsOptional()
   @IsBoolean()
