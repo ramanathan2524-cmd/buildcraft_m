@@ -136,6 +136,9 @@ insert into permissions (key, description) values
   ('proposal:manage','Create, edit, send, revise & decide proposals'),
   ('apikey:read','View scoped API keys (metadata only — never the secret)'),
   ('apikey:manage','Mint & revoke scoped API keys for server-to-server access'),
+  ('form:read','View custom form templates & submissions'),
+  ('form:submit','Fill in & submit a published custom form'),
+  ('form:manage','Author, publish & archive custom form templates'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -182,14 +185,16 @@ insert into role_permissions (role_id, permission_id)
                 'portfolio:read',
                 'ticket:read','ticket:create','ticket:comment','ticket:manage',
                 'lead:read','lead:manage',
-                'proposal:read','proposal:manage');
+                'proposal:read','proposal:manage',
+                'form:read','form:submit','form:manage');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',
                 'safety:create','safety:read','issue:create','issue:read',
                 'approval:create','approval:read','chat:read','chat:send',
                 'drawing:read','rfi:create','rfi:read',
-                'ticket:read','ticket:create','ticket:comment');
+                'ticket:read','ticket:create','ticket:comment',
+                'form:read','form:submit');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
   where key in ('project:read','asset:read','handover:read','handover:accept',

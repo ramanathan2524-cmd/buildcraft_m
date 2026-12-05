@@ -1888,3 +1888,90 @@ export async function createApiKey(
 export async function revokeApiKey(orgId: string, id: string): Promise<ApiKey> {
   return (await apiFetch<{ data: ApiKey }>(`/api-keys/${id}`, orgId, { method: 'DELETE' })).data;
 }
+
+// ── Configurable custom forms ───────────────────────────────────────────────
+
+export type FormFieldType = 'text' | 'textarea' | 'number' | 'boolean' | 'date' | 'select' | 'multiselect';
+
+export interface FormFieldDef {
+  key: string;
+  label: string;
+  type: FormFieldType;
+  required?: boolean;
+  options?: string[];
+  min?: number;
+  max?: number;
+}
+
+export interface FormTemplate {
+  id: string;
+  code: string;
+  title: string;
+  description: string | null;
+  fields: FormFieldDef[];
+  status: 'draft' | 'published' | 'archived';
+  published_at: string | null;
+  version: number;
+  created_at: string;
+}
+
+export interface FormSubmission {
+  id: string;
+  template_id: string;
+  template_version: number;
+  project_id: string | null;
+  data: Record<string, unknown>;
+  submitted_by: string | null;
+  created_at: string;
+}
+
+export async function listFormTemplates(orgId: string, status?: string): Promise<FormTemplate[]> {
+  const q = status ? `?status=${encodeURIComponent(status)}` : '';
+  return (await apiFetch<{ data: FormTemplate[] }>(`/form-templates${q}`, orgId)).data;
+}
+
+export async function createFormTemplate(
+  orgId: string,
+  input: { title: string; description?: string; fields?: FormFieldDef[] },
+): Promise<FormTemplate> {
+  return (await apiFetch<{ data: FormTemplate }>('/form-templates', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+export async function updateFormTemplate(
+  orgId: string,
+  id: string,
+  version: number,
+  input: { title?: string; description?: string; fields?: FormFieldDef[] },
+): Promise<FormTemplate> {
+  return (
+    await apiFetch<{ data: FormTemplate }>(`/form-templates/${id}`, orgId, {
+      method: 'PATCH',
+      headers: { 'if-match': String(version) },
+      body: JSON.stringify(input),
+    })
+  ).data;
+}
+
+async function formTemplateAction(orgId: string, id: string, action: string, version: number): Promise<FormTemplate> {
+  return (
+    await apiFetch<{ data: FormTemplate }>(`/form-templates/${id}/${action}`, orgId, {
+      method: 'POST',
+      headers: { 'if-match': String(version) },
+    })
+  ).data;
+}
+
+export const publishFormTemplate = (orgId: string, id: string, version: number) => formTemplateAction(orgId, id, 'publish', version);
+export const archiveFormTemplate = (orgId: string, id: string, version: number) => formTemplateAction(orgId, id, 'archive', version);
+
+export async function listFormSubmissions(orgId: string, templateId: string): Promise<FormSubmission[]> {
+  return (await apiFetch<{ data: FormSubmission[] }>(`/form-templates/${templateId}/submissions`, orgId)).data;
+}
+
+export async function submitForm(
+  orgId: string,
+  templateId: string,
+  input: { data: Record<string, unknown>; projectId?: string },
+): Promise<FormSubmission> {
+  return (await apiFetch<{ data: FormSubmission }>(`/form-templates/${templateId}/submissions`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
