@@ -105,7 +105,7 @@ describe('po-share.util', () => {
     it('attaches a branding block and holds no line-item detail', () => {
       const view = toPublicVendorView('Acme Supplies', pos);
       expect(view.branding.brandColor).toMatch(/^#[0-9a-f]{6}$/);
-      expect((view.purchaseOrders[0] as Record<string, unknown>).items).toBeUndefined();
+      expect((view.purchaseOrders[0] as unknown as Record<string, unknown>).items).toBeUndefined();
     });
   });
 });

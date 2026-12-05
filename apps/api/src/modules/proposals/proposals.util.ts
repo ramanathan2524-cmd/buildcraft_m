@@ -50,3 +50,14 @@ export function canRevise(status: string): boolean {
 export function isExpired(status: string, validUntil: string | null, today: string): boolean {
   return status === 'sent' && validUntil !== null && validUntil < today;
 }
+
+/**
+ * Whether a proposal may be converted to a project estimate: it must be
+ * ACCEPTED (the client agreed) and not already converted. Returns a reason
+ * string when it may not, else null.
+ */
+export function convertError(status: string, convertedEstimateId: string | null): string | null {
+  if (status !== 'accepted') return 'Only an accepted proposal can be converted to an estimate';
+  if (convertedEstimateId) return 'This proposal has already been converted to an estimate';
+  return null;
+}

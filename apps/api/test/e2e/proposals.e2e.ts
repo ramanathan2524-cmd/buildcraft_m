@@ -19,10 +19,14 @@ const d = HAS_DB ? describe : describe.skip;
 const ACME = '11111111-1111-1111-1111-111111111111';
 const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
+// SiteEngineer: holds proposal:manage + estimate:create AND is a member of PROJECT.
+const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
 const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
+const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
-interface Proposal { id: string; number: string; status: string; version: number; subtotal: string; tax_amount: string; total: string }
+interface Proposal { id: string; number: string; status: string; version: number; subtotal: string; tax_amount: string; total: string; converted_estimate_id: string | null }
+interface Converted { proposal: Proposal; estimateId: string; number: string }
 interface Detail { proposal: Proposal; items: { id: string }[]; isExpired: boolean }
 
 d('HTTP e2e — proposals', () => {
@@ -93,6 +97,54 @@ d('HTTP e2e — proposals', () => {
     expect(revised.status).toBe('draft');
     // Now editable again.
     expect((await h.call(`/proposals/${p.id}`, { tok: owner, org: ACME, method: 'PATCH', headers: ifm(revised.version), body: { title: 'Revised' } })).status).toBe(200);
+  });
+
+  it('converts an accepted proposal into a project estimate, once', async () => {
+    const eng = await h.token(ENGINEER);
+
+    // ENGINEER authors, sends and accepts a proposal (holds proposal:manage).
+    const p = await json<Proposal>(await h.call('/proposals', {
+      tok: eng, org: ACME, method: 'POST',
+      body: { title: 'Site works', taxPercent: 18, items: [
+        { description: 'Excavation', quantity: 10, rate: 500 },
+        { description: 'Shoring', quantity: 1, rate: 20000 },
+      ] },
+    }));
+    const sent = await json<Proposal>(await h.call(`/proposals/${p.id}/send`, { tok: eng, org: ACME, method: 'POST', headers: ifm(p.version) }));
+    const accepted = await json<Proposal>(await h.call(`/proposals/${p.id}/decide`, { tok: eng, org: ACME, method: 'POST', headers: ifm(sent.version), body: { decision: 'accept' } }));
+    expect(accepted.status).toBe('accepted');
+
+    // OWNER holds both permissions but is NOT a member of the target project → 403.
+    expect((await h.call(`/proposals/${p.id}/convert`, {
+      tok: await h.token(OWNER), org: ACME, method: 'POST', headers: ifm(accepted.version), body: { projectId: PROJECT },
+    })).status).toBe(403);
+
+    // ENGINEER is a member → convert succeeds, minting a project-scoped estimate.
+    const converted = await json<Converted>(await h.call(`/proposals/${p.id}/convert`, {
+      tok: eng, org: ACME, method: 'POST', headers: ifm(accepted.version), body: { projectId: PROJECT },
+    }));
+    expect(converted.number).toMatch(/^EST-\d{4}$/);
+    expect(converted.estimateId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(converted.proposal.converted_estimate_id).toBe(converted.estimateId);
+
+    // The new estimate carries both lines, copied verbatim.
+    const est = await json<{ estimate: { id: string }; items: { description: string }[] }>(
+      await h.call(`/estimates/${converted.estimateId}`, { tok: eng, org: ACME }),
+    );
+    expect(est.items.map((i) => i.description).sort()).toEqual(['Excavation', 'Shoring']);
+
+    // A second convert of the same proposal is refused (already converted).
+    expect((await h.call(`/proposals/${p.id}/convert`, {
+      tok: eng, org: ACME, method: 'POST', headers: ifm(converted.proposal.version), body: { projectId: PROJECT },
+    })).status).toBe(400);
+
+    // A proposal that was never accepted cannot be converted.
+    const draft = await json<Proposal>(await h.call('/proposals', {
+      tok: eng, org: ACME, method: 'POST', body: { title: 'Unaccepted', items: [{ description: 'x', quantity: 1, rate: 1 }] },
+    }));
+    expect((await h.call(`/proposals/${draft.id}/convert`, {
+      tok: eng, org: ACME, method: 'POST', headers: ifm(draft.version), body: { projectId: PROJECT },
+    })).status).toBe(400);
   });
 
   it('isolates tenants', async () => {

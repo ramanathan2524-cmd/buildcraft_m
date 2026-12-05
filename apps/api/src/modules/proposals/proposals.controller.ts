@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, Param, Patch, Post, Put, Query } from '
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
-import { CreateProposalDto, DecideProposalDto, ReplaceItemsDto, UpdateProposalDto } from './dto/proposals.dto';
+import { ConvertProposalDto, CreateProposalDto, DecideProposalDto, ReplaceItemsDto, UpdateProposalDto } from './dto/proposals.dto';
 import { ProposalsService } from './proposals.service';
 
 @Controller('proposals')
@@ -74,5 +74,18 @@ export class ProposalsController {
     @Headers('if-match') ifMatch?: string,
   ) {
     return { data: await this.proposals.decide(ctx, id, dto, Number(ifMatch)) };
+  }
+
+  // Convert an accepted proposal to a project estimate. estimate:create is
+  // additionally enforced in the service (segregated — see convert()).
+  @Post(':id/convert')
+  @RequirePermission('proposal:manage')
+  async convert(
+    @CurrentContext() ctx: RequestContext,
+    @Param('id') id: string,
+    @Body() dto: ConvertProposalDto,
+    @Headers('if-match') ifMatch?: string,
+  ) {
+    return { data: await this.proposals.convert(ctx, id, dto, Number(ifMatch)) };
   }
 }

@@ -74,3 +74,11 @@ export class DecideProposalDto {
 
   @IsOptional() @IsString() @Length(0, 2000) note?: string;
 }
+
+export class ConvertProposalDto {
+  @IsUuid()
+  projectId!: string;
+
+  /** Optional estimate title; defaults to the proposal's title. */
+  @IsOptional() @IsString() @Length(1, 200) title?: string;
+}

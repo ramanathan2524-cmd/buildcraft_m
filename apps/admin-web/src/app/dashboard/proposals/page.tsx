@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
+  convertProposal,
   createProposal,
   decideProposal,
   getProposal,
+  listProjects,
   listProposals,
   replaceProposalItems,
   reviseProposal,
   sendProposal,
+  type Project,
   type Proposal,
   type ProposalItem,
 } from '@/lib/api';
@@ -42,6 +45,10 @@ export default function ProposalsPage() {
   const [detail, setDetail] = useState<{ proposal: Proposal; items: ProposalItem[]; isExpired: boolean } | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
 
+  // convert → estimate
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [convertProjectId, setConvertProjectId] = useState('');
+
   const load = useCallback(async () => {
     if (!activeOrg) return;
     try { setProposals(await listProposals(activeOrg.id, filter ? { status: filter } : undefined)); setError(null); }
@@ -49,6 +56,11 @@ export default function ProposalsPage() {
   }, [activeOrg, filter]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!activeOrg) return;
+    listProjects(activeOrg.id).then(setProjects).catch(() => setProjects([]));
+  }, [activeOrg]);
 
   const refreshDetail = useCallback(async (id: string) => {
     if (!activeOrg) return;
@@ -187,6 +199,26 @@ export default function ProposalsPage() {
                     <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => run(() => reviseProposal(activeOrg.id, p.id, detail.proposal.version), p.id)}>Revise → draft</button>
                   )}
                 </div>
+
+                {/* Convert → project estimate (accepted, not yet converted) */}
+                {detail.proposal.status === 'accepted' && (
+                  detail.proposal.converted_estimate_id ? (
+                    <p className="bc-chip" style={{ background: '#1f7a4d', color: '#fff', display: 'inline-block', marginTop: 10 }}>Converted to an estimate</p>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10, borderTop: '1px solid rgba(0,0,0,0.06)', paddingTop: 10 }}>
+                      <span className="bc-muted" style={{ fontSize: 13 }}>Convert to a project estimate:</span>
+                      <select className="bc-input" value={convertProjectId} onChange={(e) => setConvertProjectId(e.target.value)} disabled={busy}>
+                        <option value="">Select project…</option>
+                        {projects.map((pr) => <option key={pr.id} value={pr.id}>{pr.name}</option>)}
+                      </select>
+                      <button className="bc-btn" disabled={busy || !convertProjectId} onClick={() => run(async () => {
+                        await convertProposal(activeOrg.id, p.id, detail.proposal.version, { projectId: convertProjectId });
+                        setConvertProjectId('');
+                      }, p.id)}>Convert</button>
+                    </div>
+                  )
+                )}
+
                 {detail.proposal.decision_note && <p className="bc-muted" style={{ fontSize: 12, marginTop: 6 }}>Note: {detail.proposal.decision_note}</p>}
               </div>
             )}

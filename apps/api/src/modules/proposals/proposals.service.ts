@@ -7,14 +7,16 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import { PermissionsService } from '../auth/permissions.service';
 import {
+  ConvertProposalDto,
   CreateProposalDto,
   DecideProposalDto,
   ProposalItemInput,
   ReplaceItemsDto,
   UpdateProposalDto,
 } from './dto/proposals.dto';
-import { canRevise, computeTotals, decisionTarget, isDraft, isExpired, round4 } from './proposals.util';
+import { canRevise, computeTotals, convertError, decisionTarget, isDraft, isExpired, round4 } from './proposals.util';
 
 export interface Proposal {
   id: string;
@@ -35,6 +37,7 @@ export interface Proposal {
   decided_at: string | null;
   decided_by: string | null;
   decision_note: string | null;
+  converted_estimate_id: string | null;
   version: number;
   created_at: string;
 }
@@ -52,7 +55,7 @@ export interface ProposalItem {
 
 const P_COLS = `id, number, lead_id, title, client_name, currency, status, tax_percent, subtotal,
   tax_amount, total, valid_until, notes, terms, sent_at, decided_at, decided_by, decision_note,
-  version, created_at`;
+  converted_estimate_id, version, created_at`;
 const I_COLS = `id, proposal_id, description, unit, quantity, rate, amount, sort_order`;
 
 interface Ctx {
@@ -62,7 +65,10 @@ interface Ctx {
 
 @Injectable()
 export class ProposalsService {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly permissions: PermissionsService,
+  ) {}
 
   private requireOrg(ctx: Ctx): string {
     if (!ctx.orgId) throw new ForbiddenException('No active organization');
@@ -278,6 +284,83 @@ export class ProposalsService {
       await this.audit(client, `proposal.${target}`, id);
       return (await client.query(`select ${P_COLS} from proposals where id = $1`, [id])).rows[0] as Proposal;
     });
+  }
+
+  /**
+   * Convert an accepted proposal into a project estimate (draft, maker-checker),
+   * seeded from the proposal's line items — the sales→delivery handoff. Atomic:
+   * creates the estimate + copies items + stamps the proposal's pointer in one
+   * transaction. Requires estimate:create on top of proposal:manage (segregated)
+   * and membership of the target project (as estimate creation does). One-time.
+   */
+  async convert(ctx: Ctx, id: string, dto: ConvertProposalDto, expectedVersion: number): Promise<{ proposal: Proposal; estimateId: string; number: string }> {
+    const orgId = this.requireOrg(ctx);
+    if (Number.isNaN(expectedVersion)) throw new BadRequestException('If-Match version is required');
+    // Segregated: converting needs delivery-side rights (estimate:create) on top
+    // of proposal:manage, so a sales-only role cannot open a project estimate.
+    if (!(await this.permissions.has({ orgId, userId: ctx.userId }, 'estimate:create'))) {
+      throw new ForbiddenException('estimate:create is required to convert a proposal');
+    }
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        return await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+          const current = await this.loadForWrite(client, id, expectedVersion);
+          const err = convertError(current.status, current.converted_estimate_id);
+          if (err) throw new BadRequestException(err);
+
+          // The target project must exist (RLS scopes to the org) and the actor
+          // must be a member of it, mirroring direct estimate creation.
+          const project = (await client.query('select 1 from projects where id = $1', [dto.projectId])).rows.length;
+          if (!project) throw new BadRequestException('projectId not found in this organization');
+          const member = (
+            await client.query(
+              `select 1 from project_members where project_id = $1 and user_id = current_user_id() and status = 'active' limit 1`,
+              [dto.projectId],
+            )
+          ).rows.length;
+          if (!member) throw new ForbiddenException('Not a member of the target project');
+
+          const max = Number(
+            ((await client.query(
+              `select coalesce(max(nullif(regexp_replace(number, '\\D', '', 'g'), '')::int), 0) as m from estimates where project_id = $1`,
+              [dto.projectId],
+            )).rows[0] as { m: number }).m,
+          );
+          const number = `EST-${String(max + 1).padStart(4, '0')}`;
+          const estimate = (
+            await client.query(
+              `insert into estimates (org_id, project_id, number, title, created_by)
+                 values (current_org_id(), $1, $2, $3, current_user_id()) returning id`,
+              [dto.projectId, number, dto.title?.trim() || current.title],
+            )
+          ).rows[0] as { id: string };
+
+          // Copy the line items verbatim (identical shape; amount already derived).
+          await client.query(
+            `insert into estimate_items (org_id, estimate_id, description, unit, quantity, rate, amount, sort_order)
+               select current_org_id(), $1, description, unit, quantity, rate, amount, sort_order
+                 from proposal_items where proposal_id = $2`,
+            [estimate.id, id],
+          );
+
+          await client.query('update proposals set converted_estimate_id = $2 where id = $1', [id, estimate.id]);
+          // The estimate audit carries its own resource_type (not 'proposal').
+          await client.query(
+            `insert into audit_log (org_id, actor_id, action, resource_type, resource_id)
+               values (current_org_id(), current_user_id(), 'estimate.create', 'estimate', $1)`,
+            [estimate.id],
+          );
+          await this.audit(client, 'proposal.convert', id);
+
+          const proposal = (await client.query(`select ${P_COLS} from proposals where id = $1`, [id])).rows[0] as Proposal;
+          return { proposal, estimateId: estimate.id, number };
+        });
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') continue; // EST number race
+        throw e;
+      }
+    }
+    throw new ConflictException('Could not allocate an estimate number — please retry');
   }
 
   private async audit(client: PoolClient, action: string, resourceId: string): Promise<void> {

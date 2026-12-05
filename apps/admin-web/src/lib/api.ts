@@ -1884,6 +1884,7 @@ export interface Proposal {
   notes: string | null;
   terms: string | null;
   decision_note: string | null;
+  converted_estimate_id: string | null;
   version: number;
   created_at: string;
 }
@@ -1949,6 +1950,21 @@ export const sendProposal = (orgId: string, id: string, version: number) => prop
 export const reviseProposal = (orgId: string, id: string, version: number) => proposalAction(orgId, id, 'revise', version);
 export const decideProposal = (orgId: string, id: string, version: number, decision: string, note?: string) =>
   proposalAction(orgId, id, 'decide', version, { decision, note });
+
+export async function convertProposal(
+  orgId: string,
+  id: string,
+  version: number,
+  input: { projectId: string; title?: string },
+): Promise<{ proposal: Proposal; estimateId: string; number: string }> {
+  return (
+    await apiFetch<{ data: { proposal: Proposal; estimateId: string; number: string } }>(`/proposals/${id}/convert`, orgId, {
+      method: 'POST',
+      headers: { 'if-match': String(version) },
+      body: JSON.stringify(input),
+    })
+  ).data;
+}
 
 // ── Scoped API keys ────────────────────────────────────────────────────────
 

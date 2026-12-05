@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canRevise, computeTotals, decisionTarget, isDraft, isExpired, round4 } from '../proposals.util';
+import { canRevise, computeTotals, convertError, decisionTarget, isDraft, isExpired, round4 } from '../proposals.util';
 
 describe('proposals.util', () => {
   describe('computeTotals', () => {
@@ -43,6 +43,20 @@ describe('proposals.util', () => {
       expect(isExpired('draft', '2020-01-01', '2026-06-01')).toBe(false);
       expect(isExpired('accepted', '2020-01-01', '2026-06-01')).toBe(false);
       expect(isExpired('sent', null, '2026-06-01')).toBe(false);
+    });
+  });
+
+  describe('convertError', () => {
+    it('allows only an accepted, not-yet-converted proposal', () => {
+      expect(convertError('accepted', null)).toBeNull();
+    });
+    it('refuses a non-accepted status', () => {
+      for (const s of ['draft', 'sent', 'rejected', 'withdrawn']) {
+        expect(convertError(s, null)).toMatch(/Only an accepted proposal/);
+      }
+    });
+    it('refuses a proposal already converted', () => {
+      expect(convertError('accepted', 'est-uuid')).toMatch(/already been converted/);
     });
   });
 });
