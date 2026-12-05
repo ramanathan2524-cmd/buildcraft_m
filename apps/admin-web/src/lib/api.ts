@@ -1184,6 +1184,14 @@ export async function closeAssetDefect(orgId: string, defectId: string, version:
   return (await apiFetch<{ data: AssetDefect }>(`/assets/defects/${defectId}/close`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
 }
 
+export async function mintAssetQr(orgId: string, assetId: string): Promise<{ token: string }> {
+  return (await apiFetch<{ data: { token: string } }>(`/assets/${assetId}/qr`, orgId, { method: 'POST' })).data;
+}
+
+export async function revokeAssetQr(orgId: string, assetId: string): Promise<{ revoked: true }> {
+  return (await apiFetch<{ data: { revoked: true } }>(`/assets/${assetId}/qr`, orgId, { method: 'DELETE' })).data;
+}
+
 // --- Planned preventive maintenance (PPM) (phase 7) ----------------------
 export interface MaintenanceSchedule {
   id: string;

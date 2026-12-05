@@ -5,9 +5,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { CreateAssetDto, RaiseDefectDto, ResolveDefectDto, UpdateAssetDto } from './dto/assets.dto';
+import { AssetScanRow, hashToken, PublicAssetView, toPublicAssetView } from './asset-qr.util';
 
 export interface Asset {
   id: string;
@@ -333,6 +335,64 @@ export class AssetsService {
       if (!updated) throw new ConflictException('Concurrent modification');
       await this.audit(client, opts.action, defectId);
       return updated;
+    });
+  }
+
+  // ---- QR tags (persistent tokenized public status page) -----------------
+
+  /** Mint (or rotate) a QR token for an asset. Returns the raw token ONCE. */
+  async mintQr(ctx: Ctx, id: string): Promise<{ token: string }> {
+    const orgId = this.requireOrg(ctx);
+    const token = randomBytes(32).toString('base64url');
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const row = (
+        await client.query(
+          `update assets set qr_token_hash = $2, qr_token_at = now() where id = $1 returning id`,
+          [id, hashToken(token)],
+        )
+      ).rows[0] as { id: string } | undefined;
+      if (!row) throw new NotFoundException('Asset not found');
+      await this.audit(client, 'asset.qr.mint', id);
+      return { token };
+    });
+  }
+
+  /** Revoke an asset's QR token (its sticker stops resolving). */
+  async revokeQr(ctx: Ctx, id: string): Promise<{ revoked: true }> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const row = (
+        await client.query(`update assets set qr_token_hash = null, qr_token_at = null where id = $1 returning id`, [id])
+      ).rows[0] as { id: string } | undefined;
+      if (!row) throw new NotFoundException('Asset not found');
+      await this.audit(client, 'asset.qr.revoke', id);
+      return { revoked: true as const };
+    });
+  }
+
+  /** Unauthenticated: resolve a QR token to a safe, read-only asset status view. */
+  async publicScan(token: string): Promise<PublicAssetView> {
+    const resolved = await this.db.query<{ org_id: string; asset_id: string }>(
+      'select org_id, asset_id from resolve_asset_qr($1)',
+      [hashToken(token)],
+    );
+    if (resolved.length === 0) throw new NotFoundException('This asset tag is invalid or has been revoked');
+    const { org_id: orgId, asset_id: assetId } = resolved[0];
+    return this.db.withSettings({ 'app.current_org': orgId }, async (client) => {
+      const row = (
+        await client.query(
+          `select a.tag, a.name, a.category, a.location, a.manufacturer, a.model, a.serial_no, a.status,
+                  a.commissioned_at, a.warranty_end, a.defect_liability_until,
+                  ${COVERAGE_SELECT},
+                  p.name as project_name,
+                  (select count(*)::int from asset_defects d where d.asset_id = a.id and d.status <> 'closed') as open_defect_count
+             from assets a left join projects p on p.id = a.project_id
+            where a.id = $1`,
+          [assetId],
+        )
+      ).rows[0] as AssetScanRow | undefined;
+      if (!row) throw new NotFoundException('This asset tag is invalid or has been revoked');
+      return toPublicAssetView(row);
     });
   }
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
@@ -88,5 +88,18 @@ export class AssetsController {
   @RequirePermission('asset:defect')
   async raiseDefect(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Body() dto: RaiseDefectDto) {
     return { data: await this.assets.raiseDefect(ctx, id, dto) };
+  }
+
+  // QR tag (mint returns the raw token once; the public scan endpoint is separate).
+  @Post(':id/qr')
+  @RequirePermission('asset:manage')
+  async mintQr(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.assets.mintQr(ctx, id) };
+  }
+
+  @Delete(':id/qr')
+  @RequirePermission('asset:manage')
+  async revokeQr(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.assets.revokeQr(ctx, id) };
   }
 }

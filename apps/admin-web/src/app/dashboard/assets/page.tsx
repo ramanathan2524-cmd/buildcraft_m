@@ -10,8 +10,10 @@ import {
   getAsset,
   listAssets,
   listProjects,
+  mintAssetQr,
   raiseAssetDefect,
   resolveAssetDefect,
+  revokeAssetQr,
   type Asset,
   type AssetDetail,
   type Project,
@@ -46,6 +48,9 @@ export default function AssetsPage() {
   // new defect
   const [defectTitle, setDefectTitle] = useState('');
   const [defectSeverity, setDefectSeverity] = useState('medium');
+
+  // QR tag (raw token shown once after minting)
+  const [qrToken, setQrToken] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeOrg) return;
@@ -177,6 +182,21 @@ export default function AssetsPage() {
               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                 {coverageChip(sel.coverage.within_warranty_now, sel.coverage.warranty_days_left, 'Warranty')}
                 {coverageChip(sel.coverage.within_dlp_now, sel.coverage.dlp_days_left, 'DLP')}
+              </div>
+
+              {/* QR tag */}
+              <div style={{ marginTop: 12 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 13 }}>QR tag</strong>
+                  <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy} onClick={() => run(async () => { const r = await mintAssetQr(activeOrg.id, sel.asset.id); setQrToken(r.token); })}>Mint / rotate</button>
+                  <button className="bc-btn" style={{ background: '#b23b3b' }} disabled={busy} onClick={() => { setQrToken(null); void run(() => revokeAssetQr(activeOrg.id, sel.asset.id)); }}>Revoke</button>
+                </div>
+                {qrToken && (
+                  <div className="bc-card" style={{ borderLeft: '4px solid #8a6d1f', marginTop: 8 }}>
+                    <div style={{ fontSize: 12 }} className="bc-muted">Public status URL — shown once. Encode this in the printed QR sticker (no login needed to open).</div>
+                    <code style={{ display: 'block', wordBreak: 'break-all', padding: 6 }}>/api/v1/public/assets/{qrToken}</code>
+                  </div>
+                )}
               </div>
 
               <div style={{ margin: '16px 0', borderTop: '1px solid rgba(0,0,0,0.08)' }} />
