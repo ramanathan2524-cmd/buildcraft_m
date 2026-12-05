@@ -10,6 +10,7 @@ import {
   updateTicket,
   type Ticket,
   type TicketComment,
+  type TicketSla,
 } from '@/lib/api';
 
 const STATUSES = ['open', 'in_progress', 'waiting', 'resolved', 'closed'] as const;
@@ -34,6 +35,37 @@ const PRIORITY_COLOR: Record<string, string> = {
 
 function fmt(ts: string | null) {
   return ts ? new Date(ts).toLocaleString() : '—';
+}
+
+/** Human "3h 20m" (or "2d 4h") from a signed millisecond span; sign dropped. */
+function humanSpan(ms: number): string {
+  const m = Math.round(Math.abs(ms) / 60000);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+/** An SLA badge: red if breached, green if met in time, amber if due soon, grey otherwise. */
+function SlaBadge({ label, breached, done, remainingMs }: { label: string; breached: boolean; done: boolean; remainingMs: number | null }) {
+  const soon = !done && remainingMs !== null && remainingMs >= 0 && remainingMs < 6 * 3_600_000;
+  const bg = breached ? '#b23b3b' : done ? '#1f7a4d' : soon ? '#8a6d1f' : 'rgba(0,0,0,0.12)';
+  const fg = breached || done || soon ? '#fff' : 'var(--bc-text)';
+  const detail = remainingMs === null ? '' : breached
+    ? ` ${humanSpan(remainingMs)} over`
+    : done
+      ? ' met'
+      : ` ${humanSpan(remainingMs)} left`;
+  return <span className="bc-chip" style={{ background: bg, color: fg }}>{label}{detail}</span>;
+}
+
+function SlaBadges({ sla }: { sla: TicketSla }) {
+  return (
+    <>
+      <SlaBadge label="resp" breached={sla.responseBreached} done={sla.responded} remainingMs={sla.responseRemainingMs} />
+      <SlaBadge label="resol" breached={sla.resolutionBreached} done={sla.resolved} remainingMs={sla.resolutionRemainingMs} />
+    </>
+  );
 }
 
 export default function SupportPage() {
@@ -134,6 +166,7 @@ export default function SupportPage() {
                   <span className="bc-chip" style={{ background: STATUS_COLOR[t.status], color: '#fff' }}>{t.status}</span>
                   <span className="bc-chip" style={{ background: PRIORITY_COLOR[t.priority], color: '#fff' }}>{t.priority}</span>
                   <span className="bc-chip">{t.category}</span>
+                  <SlaBadges sla={t.sla} />
                   <span className="bc-muted" style={{ fontSize: 12, alignSelf: 'center' }}>raised {fmt(t.created_at)}</span>
                 </div>
               </div>

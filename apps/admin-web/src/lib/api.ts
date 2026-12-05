@@ -1649,9 +1649,24 @@ export interface Ticket {
   resolution: string | null;
   first_response_at: string | null;
   resolved_by: string | null;
+  resolved_at: string | null;
   closed_by: string | null;
+  closed_at: string | null;
   version: number;
   created_at: string;
+  sla: TicketSla;
+}
+export interface TicketSla {
+  responseHours: number;
+  resolutionHours: number;
+  responseDueAt: string | null;
+  resolutionDueAt: string | null;
+  responded: boolean;
+  resolved: boolean;
+  responseBreached: boolean;
+  resolutionBreached: boolean;
+  responseRemainingMs: number | null;
+  resolutionRemainingMs: number | null;
 }
 export interface TicketComment {
   id: string;

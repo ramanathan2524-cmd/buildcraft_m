@@ -23,7 +23,13 @@ const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 
-interface Ticket { id: string; number: string; status: string; version: number; first_response_at: string | null; assignee_id: string | null }
+interface Sla {
+  responseHours: number; resolutionHours: number;
+  responded: boolean; resolved: boolean;
+  responseBreached: boolean; resolutionBreached: boolean;
+  responseRemainingMs: number | null; resolutionRemainingMs: number | null;
+}
+interface Ticket { id: string; number: string; status: string; version: number; first_response_at: string | null; assignee_id: string | null; sla: Sla }
 interface Comment { id: string; internal: boolean; body: string }
 interface Detail { ticket: Ticket; comments: Comment[] }
 
@@ -119,6 +125,30 @@ d('HTTP e2e — support tickets', () => {
       tok: owner, org: ACME, method: 'PATCH', headers: { 'if-match': String(resolved.version) }, body: { status: 'closed' },
     }));
     expect(closed.status).toBe('closed');
+  });
+
+  it('computes first-response/resolution SLA timers from priority', async () => {
+    const worker = await h.token(WORKER);
+    const engineer = await h.token(ENGINEER);
+
+    // An urgent ticket: response window 1h, resolution 8h; freshly raised, so
+    // neither milestone has happened and nothing is breached yet.
+    const t = await json<Ticket>(
+      await h.call('/support-tickets', { tok: worker, org: ACME, method: 'POST', body: { subject: 'Prod down', body: 'Site is 500ing.', priority: 'urgent' } }),
+    );
+    expect(t.sla.responseHours).toBe(1);
+    expect(t.sla.resolutionHours).toBe(8);
+    expect(t.sla.responded).toBe(false);
+    expect(t.sla.responseBreached).toBe(false);
+    expect(t.sla.responseRemainingMs).toBeGreaterThan(0);
+
+    // An agent's public reply stamps the first response; the SLA now reads as met.
+    expect([200, 201]).toContain((await h.call(`/support-tickets/${t.id}/comments`, {
+      tok: engineer, org: ACME, method: 'POST', body: { body: 'On it.' },
+    })).status);
+    const after = await json<Detail>(await h.call(`/support-tickets/${t.id}`, { tok: engineer, org: ACME }));
+    expect(after.ticket.sla.responded).toBe(true);
+    expect(after.ticket.sla.responseBreached).toBe(false);
   });
 
   it('isolates tenants', async () => {

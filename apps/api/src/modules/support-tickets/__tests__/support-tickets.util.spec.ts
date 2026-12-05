@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  computeSla,
   requiresResolution,
   shouldStampFirstResponse,
+  slaTargets,
   transitionError,
   visibleComments,
 } from '../support-tickets.util';
@@ -56,6 +58,74 @@ describe('support-tickets.util', () => {
     });
     it('does not stamp again once set', () => {
       expect(shouldStampFirstResponse('agent', 'requester', '2026-01-01T00:00:00Z')).toBe(false);
+    });
+  });
+
+  describe('slaTargets', () => {
+    it('maps each priority to its window and falls back to medium', () => {
+      expect(slaTargets('urgent')).toEqual({ responseHours: 1, resolutionHours: 8 });
+      expect(slaTargets('low')).toEqual({ responseHours: 24, resolutionHours: 168 });
+      expect(slaTargets('nonsense')).toEqual(slaTargets('medium'));
+    });
+  });
+
+  describe('computeSla', () => {
+    const base = {
+      priority: 'high', // response 4h, resolution 24h
+      created_at: '2026-01-01T00:00:00Z',
+      first_response_at: null,
+      resolved_at: null,
+      closed_at: null,
+      status: 'open',
+    };
+
+    it('reports due times from creation and counts down while open', () => {
+      const s = computeSla(base, '2026-01-01T01:00:00Z'); // 1h in
+      expect(s.responseDueAt).toBe('2026-01-01T04:00:00.000Z');
+      expect(s.resolutionDueAt).toBe('2026-01-02T00:00:00.000Z');
+      expect(s.responded).toBe(false);
+      expect(s.responseBreached).toBe(false);
+      expect(s.responseRemainingMs).toBe(3 * 3_600_000); // 3h left
+    });
+
+    it('breaches response when an open ticket passes its response window', () => {
+      const s = computeSla(base, '2026-01-01T05:00:00Z'); // 5h > 4h
+      expect(s.responseBreached).toBe(true);
+      expect(s.responseRemainingMs).toBeLessThan(0);
+    });
+
+    it('judges a met response against the actual response time, not now', () => {
+      const s = computeSla(
+        { ...base, first_response_at: '2026-01-01T02:00:00Z' },
+        '2026-01-10T00:00:00Z', // long after, but response was in time
+      );
+      expect(s.responded).toBe(true);
+      expect(s.responseBreached).toBe(false);
+      expect(s.responseRemainingMs).toBe(2 * 3_600_000); // responded 2h before due
+    });
+
+    it('breaches resolution judged at resolved_at', () => {
+      const s = computeSla(
+        { ...base, status: 'resolved', resolved_at: '2026-01-03T00:00:00Z' }, // 48h > 24h
+        '2026-01-03T00:00:00Z',
+      );
+      expect(s.resolved).toBe(true);
+      expect(s.resolutionBreached).toBe(true);
+    });
+
+    it('uses closed_at for a ticket closed without a resolve step', () => {
+      const s = computeSla(
+        { ...base, status: 'closed', closed_at: '2026-01-01T12:00:00Z' }, // 12h < 24h
+        '2026-01-05T00:00:00Z',
+      );
+      expect(s.resolved).toBe(true);
+      expect(s.resolutionBreached).toBe(false);
+    });
+
+    it('is safe on an unparseable creation time', () => {
+      const s = computeSla({ ...base, created_at: 'nope' }, '2026-01-01T00:00:00Z');
+      expect(s.responseDueAt).toBeNull();
+      expect(s.responseBreached).toBe(false);
     });
   });
 });

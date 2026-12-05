@@ -10,10 +10,12 @@ import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { AddCommentDto, CreateTicketDto, UpdateTicketDto } from './dto/support-tickets.dto';
 import {
+  computeSla,
   requiresResolution,
   shouldStampFirstResponse,
   transitionError,
   visibleComments,
+  type SlaStatus,
 } from './support-tickets.util';
 
 export interface Ticket {
@@ -30,10 +32,14 @@ export interface Ticket {
   resolution: string | null;
   first_response_at: string | null;
   resolved_by: string | null;
+  resolved_at: string | null;
   closed_by: string | null;
+  closed_at: string | null;
   version: number;
   created_at: string;
 }
+
+export type TicketWithSla = Ticket & { sla: SlaStatus };
 
 export interface TicketComment {
   id: string;
@@ -45,7 +51,12 @@ export interface TicketComment {
 }
 
 const COLS = `id, project_id, number, subject, body, category, priority, status, requester_id,
-  assignee_id, resolution, first_response_at, resolved_by, closed_by, version, created_at`;
+  assignee_id, resolution, first_response_at, resolved_by, resolved_at, closed_by, closed_at, version, created_at`;
+
+/** Attach the computed SLA state (first-response + resolution timers) to a ticket. */
+function withSla(ticket: Ticket, nowIso: string): TicketWithSla {
+  return { ...ticket, sla: computeSla(ticket, nowIso) };
+}
 
 interface Ctx {
   orgId: string | null;
@@ -117,8 +128,9 @@ export class SupportTicketsService {
     throw new ConflictException('Could not allocate a ticket number — please retry');
   }
 
-  async list(ctx: Ctx, filter: ListFilter): Promise<Ticket[]> {
+  async list(ctx: Ctx, filter: ListFilter): Promise<TicketWithSla[]> {
     const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) => {
       const where: string[] = [];
       const params: unknown[] = [];
@@ -137,13 +149,14 @@ export class SupportTicketsService {
       const clause = where.length ? `where ${where.join(' and ')}` : '';
       return client
         .query(`select ${COLS} from support_tickets ${clause} order by created_at desc`, params)
-        .then((r) => r.rows as Ticket[]);
+        .then((r) => (r.rows as Ticket[]).map((t) => withSla(t, now)));
     });
   }
 
-  async get(ctx: Ctx, id: string): Promise<{ ticket: Ticket; comments: TicketComment[] }> {
+  async get(ctx: Ctx, id: string): Promise<{ ticket: TicketWithSla; comments: TicketComment[] }> {
     const orgId = this.requireOrg(ctx);
     const canSeeInternal = await this.permissions.has({ orgId, userId: ctx.userId }, 'ticket:manage');
+    const now = new Date().toISOString();
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const ticket = (await client.query(`select ${COLS} from support_tickets where id = $1`, [id])).rows[0] as
         | Ticket
@@ -156,7 +169,7 @@ export class SupportTicketsService {
           [id],
         )
       ).rows as TicketComment[];
-      return { ticket, comments: visibleComments(all, canSeeInternal) };
+      return { ticket: withSla(ticket, now), comments: visibleComments(all, canSeeInternal) };
     });
   }
 
