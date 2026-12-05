@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   backoffSeconds,
   buildPayload,
+  canRedeliver,
   eventMatches,
   generateSecret,
   isPrivateHost,
@@ -73,6 +74,13 @@ describe('webhooks.util', () => {
     expect(backoffSeconds(2)).toBe(120);
     expect(backoffSeconds(3)).toBe(240);
     expect(backoffSeconds(99)).toBe(3600);
+  });
+
+  it('allows requeuing only a settled delivery', () => {
+    expect(canRedeliver('success')).toBe(true);
+    expect(canRedeliver('exhausted')).toBe(true);
+    expect(canRedeliver('failed')).toBe(true);
+    expect(canRedeliver('pending')).toBe(false);
   });
 
   it('builds a payload from an audit event', () => {

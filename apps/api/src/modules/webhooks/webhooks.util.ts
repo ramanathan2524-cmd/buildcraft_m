@@ -87,6 +87,15 @@ export function backoffSeconds(attempts: number): number {
   return Math.min(60 * 2 ** Math.max(0, attempts - 1), 3600);
 }
 
+/**
+ * A delivery may be manually requeued only from a settled state — delivered
+ * ('success'), given up on ('exhausted'), or between automatic retries
+ * ('failed'). A 'pending' delivery is already queued, so redelivery is a no-op.
+ */
+export function canRedeliver(status: string): boolean {
+  return status === 'success' || status === 'exhausted' || status === 'failed';
+}
+
 export interface AuditEvent {
   id: string;
   action: string;

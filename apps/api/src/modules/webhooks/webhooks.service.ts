@@ -11,6 +11,7 @@ import {
   AuditEvent,
   backoffSeconds,
   buildPayload,
+  canRedeliver,
   eventMatches,
   generateSecret,
   secretHint,
@@ -215,6 +216,49 @@ export class WebhooksService {
       if (!row) throw new NotFoundException('Webhook endpoint not found');
       await this.audit(client, 'webhook.endpoint.deleted', id);
       return { deleted: true as const };
+    });
+  }
+
+  /**
+   * Manually requeue a settled delivery so the next dispatch re-attempts it.
+   * Resets attempts and clears the error, scheduling it due now. Only a
+   * success/failed/exhausted delivery can be requeued, and only while its
+   * endpoint is enabled (a disabled endpoint is skipped by the dispatcher).
+   */
+  async redeliver(ctx: Ctx, endpointId: string, deliveryId: string): Promise<WebhookDelivery> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const ep = (
+        await client.query(`select id, enabled from webhook_endpoints where id = $1`, [endpointId])
+      ).rows[0] as { id: string; enabled: boolean } | undefined;
+      if (!ep) throw new NotFoundException('Webhook endpoint not found');
+
+      const del = (
+        await client.query(
+          `select id, status from webhook_deliveries where id = $1 and endpoint_id = $2 for update`,
+          [deliveryId, endpointId],
+        )
+      ).rows[0] as { id: string; status: string } | undefined;
+      if (!del) throw new NotFoundException('Delivery not found');
+      if (!canRedeliver(del.status)) {
+        throw new BadRequestException(`A ${del.status} delivery cannot be requeued`);
+      }
+      if (!ep.enabled) {
+        throw new BadRequestException('Enable the endpoint before requeuing its deliveries');
+      }
+
+      const row = (
+        await client.query(
+          `update webhook_deliveries
+              set status = 'pending', attempts = 0, last_error = null, next_attempt_at = now()
+            where id = $1
+            returning id, event_type, resource_type, resource_id, status, attempts,
+                      last_status_code, last_error, next_attempt_at, created_at, delivered_at`,
+          [deliveryId],
+        )
+      ).rows[0] as WebhookDelivery;
+      await this.audit(client, 'webhook.delivery.redeliver', deliveryId);
+      return row;
     });
   }
 

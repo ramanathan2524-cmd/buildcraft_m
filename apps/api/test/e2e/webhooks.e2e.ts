@@ -119,6 +119,47 @@ d('HTTP e2e — outbound webhooks', () => {
     expect(assetEvents()).toHaveLength(0);
   });
 
+  it('requeues a settled delivery for redelivery', async () => {
+    const owner = await h.token(OWNER);
+
+    const ep = (
+      (await h
+        .call('/webhooks', { tok: owner, org: ACME, method: 'POST', body: { url: target(), eventTypes: ['asset.create'] } })
+        .then((r) => r.json())) as { data: { id: string } }
+    ).data;
+
+    // Produce an event after this endpoint's cursor and deliver it.
+    await h.call('/assets', { tok: owner, org: ACME, method: 'POST', body: { projectId: PROJECT, name: 'Redeliver asset', category: 'hvac' } });
+    await h.call('/webhooks/dispatch', { tok: owner, org: ACME, method: 'POST' });
+
+    const detail = (
+      (await h.call(`/webhooks/${ep.id}`, { tok: owner, org: ACME }).then((r) => r.json())) as {
+        data: { deliveries: { id: string; status: string }[] };
+      }
+    ).data;
+    const del = detail.deliveries[0];
+    expect(del.status).toBe('success');
+
+    // Requeue it: back to pending, attempts reset, due now.
+    const requeued = (
+      (await h.call(`/webhooks/${ep.id}/deliveries/${del.id}/redeliver`, { tok: owner, org: ACME, method: 'POST' }).then((r) => r.json())) as {
+        data: { status: string; attempts: number };
+      }
+    ).data;
+    expect(requeued.status).toBe('pending');
+    expect(requeued.attempts).toBe(0);
+
+    // The next dispatch re-sends it to the receiver.
+    received.length = 0;
+    await h.call('/webhooks/dispatch', { tok: owner, org: ACME, method: 'POST' });
+    expect(assetEvents().length).toBeGreaterThanOrEqual(1);
+
+    // An unknown delivery id is a 404.
+    expect((await h.call(`/webhooks/${ep.id}/deliveries/00000000-0000-0000-0000-000000000000/redeliver`, {
+      tok: owner, org: ACME, method: 'POST',
+    })).status).toBe(404);
+  });
+
   it('enforces If-Match on update and rejects a non-http URL', async () => {
     const owner = await h.token(OWNER);
     const ep = (

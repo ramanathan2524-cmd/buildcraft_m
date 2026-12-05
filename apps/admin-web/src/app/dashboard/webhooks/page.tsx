@@ -8,6 +8,7 @@ import {
   dispatchWebhooks,
   getWebhook,
   listWebhooks,
+  redeliverWebhook,
   rotateWebhookSecret,
   updateWebhook,
   type WebhookDelivery,
@@ -152,12 +153,12 @@ export default function WebhooksPage() {
                     <tr style={{ textAlign: 'left', background: 'rgba(0,0,0,0.03)' }}>
                       <th style={{ padding: '6px 8px' }}>Event</th><th style={{ padding: '6px 8px' }}>Status</th>
                       <th style={{ padding: '6px 8px' }}>Attempts</th><th style={{ padding: '6px 8px' }}>Last</th>
-                      <th style={{ padding: '6px 8px' }}>Detail</th>
+                      <th style={{ padding: '6px 8px' }}>Detail</th><th style={{ padding: '6px 8px' }} />
                     </tr>
                   </thead>
                   <tbody>
                     {deliveries.length === 0
-                      ? <tr><td colSpan={5} className="bc-muted" style={{ padding: 8 }}>No deliveries yet.</td></tr>
+                      ? <tr><td colSpan={6} className="bc-muted" style={{ padding: 8 }}>No deliveries yet.</td></tr>
                       : deliveries.map((d) => (
                         <tr key={d.id} style={{ borderTop: '1px solid rgba(0,0,0,0.06)' }}>
                           <td style={{ padding: '6px 8px' }}>{d.event_type}</td>
@@ -165,6 +166,15 @@ export default function WebhooksPage() {
                           <td style={{ padding: '6px 8px' }}>{d.attempts}</td>
                           <td style={{ padding: '6px 8px' }}>{fmt(d.delivered_at ?? d.next_attempt_at)}</td>
                           <td style={{ padding: '6px 8px' }} className="bc-muted">{d.last_error ?? (d.last_status_code ? `HTTP ${d.last_status_code}` : '—')}</td>
+                          <td style={{ padding: '6px 8px' }}>
+                            {d.status !== 'pending' && openId && (
+                              <button className="bc-btn" style={{ background: 'var(--bc-secondary)', fontSize: 12, padding: '2px 8px' }} disabled={busy}
+                                onClick={() => run(async () => {
+                                  await redeliverWebhook(activeOrg.id, openId, d.id);
+                                  setDeliveries((await getWebhook(activeOrg.id, openId)).deliveries);
+                                })}>Redeliver</button>
+                            )}
+                          </td>
                         </tr>
                       ))}
                   </tbody>

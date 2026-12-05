@@ -1624,6 +1624,10 @@ export async function dispatchWebhooks(orgId: string): Promise<DispatchResult> {
   return (await apiFetch<{ data: DispatchResult }>('/webhooks/dispatch', orgId, { method: 'POST' })).data;
 }
 
+export async function redeliverWebhook(orgId: string, endpointId: string, deliveryId: string): Promise<WebhookDelivery> {
+  return (await apiFetch<{ data: WebhookDelivery }>(`/webhooks/${endpointId}/deliveries/${deliveryId}/redeliver`, orgId, { method: 'POST' })).data;
+}
+
 // --- Support tickets -------------------------------------------------------
 export interface Ticket {
   id: string;

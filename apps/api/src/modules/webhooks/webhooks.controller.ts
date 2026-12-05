@@ -51,6 +51,16 @@ export class WebhooksController {
     return { data: await this.webhooks.rotateSecret(ctx, id) };
   }
 
+  @Post(':id/deliveries/:deliveryId/redeliver')
+  @RequirePermission('webhook:manage')
+  async redeliver(
+    @CurrentContext() ctx: RequestContext,
+    @Param('id') id: string,
+    @Param('deliveryId') deliveryId: string,
+  ) {
+    return { data: await this.webhooks.redeliver(ctx, id, deliveryId) };
+  }
+
   @Delete(':id')
   @RequirePermission('webhook:manage')
   async remove(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
