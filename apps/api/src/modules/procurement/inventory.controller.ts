@@ -55,6 +55,20 @@ export class InventoryController {
     return { data: { revoked: true as const } };
   }
 
+  // --- Vendor-wide portal link (mint/revoke) ---
+  @Post('vendors/:id/share')
+  @RequirePermission('vendor:manage')
+  async shareVendor(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.inventory.createVendorShareLink(ctx, id) };
+  }
+
+  @Delete('vendors/:id/share')
+  @RequirePermission('vendor:manage')
+  async revokeVendorShare(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    await this.inventory.revokeVendorShareLink(ctx, id);
+    return { data: { revoked: true as const } };
+  }
+
   // --- Inventory ---
   @Get('inventory')
   @RequirePermission('inventory:read')

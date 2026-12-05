@@ -9,6 +9,8 @@ import {
   listProjects,
   listVendors,
   mrAction,
+  revokeVendorPortal,
+  shareVendorPortal,
   type MaterialRequest,
   type Project,
   type Vendor,
@@ -25,6 +27,21 @@ export default function ProcurementPage() {
   const [itemDesc, setItemDesc] = useState('');
   const [itemQty, setItemQty] = useState('1');
   const [error, setError] = useState<string | null>(null);
+  const [vendorLink, setVendorLink] = useState<{ vendorId: string; url: string } | null>(null);
+
+  async function shareVendor(v: Vendor) {
+    if (!activeOrg) return;
+    try {
+      const { token } = await shareVendorPortal(activeOrg.id, v.id);
+      setVendorLink({ vendorId: v.id, url: `${window.location.origin}/public/vendors/${token}` });
+      setError(null);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed (needs vendor:manage)'); }
+  }
+  async function revokeVendor(v: Vendor) {
+    if (!activeOrg) return;
+    try { await revokeVendorPortal(activeOrg.id, v.id); if (vendorLink?.vendorId === v.id) setVendorLink(null); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Failed'); }
+  }
 
   useEffect(() => {
     if (!activeOrg) return;
@@ -85,7 +102,23 @@ export default function ProcurementPage() {
           <button className="bc-btn" disabled={!vendorName.trim()}>Add</button>
         </form>
         {vendors.length === 0 ? <p className="bc-muted" style={{ margin: 0 }}>No vendors.</p> : (
-          <ul style={{ margin: 0, paddingLeft: 18 }}>{vendors.map((v) => <li key={v.id}>{v.name} <span className="bc-chip">{v.status}</span></li>)}</ul>
+          <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>{vendors.map((v) => (
+            <li key={v.id}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span>{v.name}</span> <span className="bc-chip">{v.status}</span>
+                <button className="bc-btn" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => shareVendor(v)}>Portal link</button>
+                {vendorLink?.vendorId === v.id && (
+                  <button className="bc-btn" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => revokeVendor(v)}>Revoke</button>
+                )}
+              </div>
+              {vendorLink?.vendorId === v.id && (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
+                  <input className="bc-input" readOnly value={vendorLink.url} style={{ flex: 1, fontSize: 12 }} onFocus={(e) => e.target.select()} />
+                  <button className="bc-btn" style={{ fontSize: 12 }} onClick={() => void navigator.clipboard?.writeText(vendorLink.url)}>Copy</button>
+                </div>
+              )}
+            </li>
+          ))}</ul>
         )}
       </div>
 

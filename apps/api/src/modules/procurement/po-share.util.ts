@@ -4,8 +4,11 @@ import { publicBranding, type BrandingRow, type PublicBranding } from '../brandi
 /** SHA-256 hex of a raw share token — only the hash is ever stored. */
 export const hashToken = (raw: string): string => createHash('sha256').update(raw).digest('hex');
 
-/** Days a freshly minted vendor share link stays valid. */
+/** Days a freshly minted per-PO share link stays valid. */
 export const PO_SHARE_TTL_DAYS = 14;
+
+/** Days a vendor-wide portal link stays valid (an ongoing relationship; renewable). */
+export const VENDOR_PORTAL_TTL_DAYS = 90;
 
 /** A PO row as read for the public projection (internal columns may also be present). */
 export interface PoShareRow {
@@ -92,6 +95,60 @@ export function toPublicPoView(
 /** Only an issued (or received) PO may be shared — never a draft or cancelled one. */
 export function canSharePo(status: string): boolean {
   return status === 'issued' || status === 'received';
+}
+
+// ── Vendor-wide portal (all of a vendor's POs under one link) ─────────────────
+
+/** One row as read for the vendor portal list (a PO summary, no line items). */
+export interface VendorPoSummaryRow {
+  number: string;
+  status: string;
+  total: number | string;
+  issued_at: string | null;
+  vendor_ack_at: string | null;
+  item_count: number | string;
+}
+
+export interface PublicVendorPoSummary {
+  number: string;
+  status: string;
+  total: number;
+  issuedAt: string | null;
+  acknowledged: boolean;
+  itemCount: number;
+}
+
+export interface PublicVendorView {
+  vendorName: string;
+  purchaseOrders: PublicVendorPoSummary[];
+  branding: PublicBranding;
+}
+
+/**
+ * Whitelist projection for the vendor-wide portal: the vendor's name plus a
+ * read-only summary of each of their shared (issued/received) POs — number,
+ * status, total, when issued, whether they've acknowledged it, and a line
+ * count. No ids, org, token or internal column surface. The caller is expected
+ * to pass only issued/received POs (the SQL filters them), but the projection
+ * copies only the whitelisted fields regardless.
+ */
+export function toPublicVendorView(
+  vendorName: string,
+  pos: VendorPoSummaryRow[],
+  branding?: BrandingRow,
+): PublicVendorView {
+  return {
+    vendorName,
+    purchaseOrders: pos.map((p) => ({
+      number: p.number,
+      status: p.status,
+      total: num(p.total),
+      issuedAt: p.issued_at,
+      acknowledged: p.vendor_ack_at !== null,
+      itemCount: num(p.item_count),
+    })),
+    branding: publicBranding(branding),
+  };
 }
 
 /**

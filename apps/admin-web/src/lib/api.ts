@@ -552,6 +552,12 @@ export async function listVendors(orgId: string): Promise<Vendor[]> {
 export async function createVendor(orgId: string, input: { name: string; contactEmail?: string; phone?: string }): Promise<Vendor> {
   return (await apiFetch<{ data: Vendor }>('/vendors', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
+export async function shareVendorPortal(orgId: string, id: string): Promise<{ token: string; expiresAt: string }> {
+  return (await apiFetch<{ data: { token: string; expiresAt: string } }>(`/vendors/${id}/share`, orgId, { method: 'POST' })).data;
+}
+export async function revokeVendorPortal(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/vendors/${id}/share`, orgId, { method: 'DELETE' });
+}
 export async function listMaterialRequests(orgId: string, projectId: string): Promise<MaterialRequest[]> {
   return (await apiFetch<{ data: MaterialRequest[] }>(`/material-requests?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }

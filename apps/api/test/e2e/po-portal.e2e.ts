@@ -84,7 +84,39 @@ d('HTTP e2e — vendor portal (PO share links)', () => {
     expect((await h.call(`/public/purchase-orders/${token}`)).status).toBe(404);
   });
 
+  it('serves a vendor-wide portal listing all the vendor issued POs', async () => {
+    const owner = await h.token(OWNER);
+    const vendor = await json<Vendor>(await h.call('/vendors', {
+      tok: owner, org: ACME, method: 'POST', body: { name: `Portal Supplier ${Date.now()}` },
+    }));
+    // One issued PO and one left as draft — only the issued one should appear.
+    const mk = async (desc: string) => json<Po>(await h.call('/purchase-orders', {
+      tok: owner, org: ACME, method: 'POST',
+      body: { projectId: PROJECT, vendorId: vendor.id, items: [{ description: desc, quantity: 1, unit: 'nos', unitPrice: 10 }] },
+    }));
+    const a = await mk('Visible order');
+    await mk('Hidden draft');
+    await h.call(`/purchase-orders/${a.id}/issue`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(a.version) } });
+
+    // vendor:manage gates the portal link — an engineer cannot mint it.
+    expect((await h.call(`/vendors/${vendor.id}/share`, { tok: await h.token(ENGINEER), org: ACME, method: 'POST' })).status).toBe(403);
+
+    const { token } = await json<{ token: string }>(await h.call(`/vendors/${vendor.id}/share`, { tok: owner, org: ACME, method: 'POST' }));
+    const view = (await (await h.call(`/public/vendors/${token}`)).json()).data as {
+      vendorName: string; purchaseOrders: { number: string; status: string }[]; branding: { brandColor: string };
+    };
+    expect(view.vendorName).toContain('Portal Supplier');
+    expect(view.purchaseOrders).toHaveLength(1); // only the issued PO, not the draft
+    expect(view.purchaseOrders[0].number).toBe(a.number);
+    expect(view.branding.brandColor).toMatch(/^#[0-9a-f]{6}$/);
+
+    // Revoke stops the portal resolving.
+    expect((await h.call(`/vendors/${vendor.id}/share`, { tok: owner, org: ACME, method: 'DELETE' })).status).toBe(200);
+    expect((await h.call(`/public/vendors/${token}`)).status).toBe(404);
+  });
+
   it('404s an invalid token', async () => {
     expect((await h.call('/public/purchase-orders/not-a-real-token')).status).toBe(404);
+    expect((await h.call('/public/vendors/not-a-real-token')).status).toBe(404);
   });
 });

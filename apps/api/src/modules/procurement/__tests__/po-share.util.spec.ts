@@ -5,8 +5,10 @@ import {
   canSharePo,
   hashToken,
   toPublicPoView,
+  toPublicVendorView,
   type PoShareItemRow,
   type PoShareRow,
+  type VendorPoSummaryRow,
 } from '../po-share.util';
 
 describe('po-share.util', () => {
@@ -82,6 +84,28 @@ describe('po-share.util', () => {
       );
       expect(acked.acknowledgedByName).toBe('Sam Vendor');
       expect(acked.acknowledgementNote).toBe('Will ship Monday');
+    });
+  });
+
+  describe('toPublicVendorView', () => {
+    const pos: VendorPoSummaryRow[] = [
+      { number: 'PO-010', status: 'issued', total: '5000', issued_at: '2026-03-01T00:00:00Z', vendor_ack_at: null, item_count: '3' },
+      { number: 'PO-011', status: 'received', total: '250.5', issued_at: '2026-02-10T00:00:00Z', vendor_ack_at: '2026-02-11T00:00:00Z', item_count: 1 },
+    ];
+
+    it('summarises each PO with coerced numbers and an acknowledged flag', () => {
+      const view = toPublicVendorView('Acme Supplies', pos);
+      expect(view.vendorName).toBe('Acme Supplies');
+      expect(view.purchaseOrders).toHaveLength(2);
+      expect(view.purchaseOrders[0]).toEqual({ number: 'PO-010', status: 'issued', total: 5000, issuedAt: '2026-03-01T00:00:00Z', acknowledged: false, itemCount: 3 });
+      expect(view.purchaseOrders[1].acknowledged).toBe(true);
+      expect(view.purchaseOrders[1].itemCount).toBe(1);
+    });
+
+    it('attaches a branding block and holds no line-item detail', () => {
+      const view = toPublicVendorView('Acme Supplies', pos);
+      expect(view.branding.brandColor).toMatch(/^#[0-9a-f]{6}$/);
+      expect((view.purchaseOrders[0] as Record<string, unknown>).items).toBeUndefined();
     });
   });
 });

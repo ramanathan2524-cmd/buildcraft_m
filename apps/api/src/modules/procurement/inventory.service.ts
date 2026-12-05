@@ -15,10 +15,14 @@ import {
   canSharePo,
   hashToken,
   PO_SHARE_TTL_DAYS,
+  VENDOR_PORTAL_TTL_DAYS,
+  toPublicPoView,
+  toPublicVendorView,
   type PoShareItemRow,
   type PoShareRow,
   type PublicPoView,
-  toPublicPoView,
+  type PublicVendorView,
+  type VendorPoSummaryRow,
 } from './po-share.util';
 
 export interface PurchaseOrder {
@@ -283,6 +287,77 @@ export class InventoryService {
          values (current_org_id(), current_user_id(), $1, 'purchase_order', $2)`,
       [action, resourceId],
     );
+  }
+
+  // --- Vendor-wide portal: one link for all of a vendor's POs --------------
+
+  /** Mint a vendor-wide portal link (90-day). Returns the raw token ONCE. */
+  async createVendorShareLink(ctx: Ctx, vendorId: string): Promise<{ token: string; expiresAt: string }> {
+    const orgId = this.requireOrg(ctx);
+    const token = randomBytes(32).toString('base64url');
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const cur = (await client.query('select id from vendors where id = $1 for update', [vendorId]))
+        .rows[0] as { id: string } | undefined;
+      if (!cur) throw new NotFoundException('Vendor not found');
+      const row = (
+        await client.query(
+          `update vendors
+              set share_token_hash = $2,
+                  share_token_expires_at = now() + make_interval(days => $3)
+            where id = $1
+            returning share_token_expires_at`,
+          [vendorId, hashToken(token), VENDOR_PORTAL_TTL_DAYS],
+        )
+      ).rows[0] as { share_token_expires_at: string };
+      await client.query(
+        `insert into audit_log (org_id, actor_id, action, resource_type, resource_id)
+           values (current_org_id(), current_user_id(), 'vendor.share.create', 'vendor', $1)`,
+        [vendorId],
+      );
+      return { token, expiresAt: row.share_token_expires_at };
+    });
+  }
+
+  /** Revoke a vendor's portal link. */
+  async revokeVendorShareLink(ctx: Ctx, vendorId: string): Promise<void> {
+    const orgId = this.requireOrg(ctx);
+    await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const cur = (await client.query('select id from vendors where id = $1 for update', [vendorId]))
+        .rows[0] as { id: string } | undefined;
+      if (!cur) throw new NotFoundException('Vendor not found');
+      await client.query('update vendors set share_token_hash = null, share_token_expires_at = null where id = $1', [vendorId]);
+      await client.query(
+        `insert into audit_log (org_id, actor_id, action, resource_type, resource_id)
+           values (current_org_id(), current_user_id(), 'vendor.share.revoke', 'vendor', $1)`,
+        [vendorId],
+      );
+    });
+  }
+
+  /** Unauthenticated: a vendor views all their issued/received POs under one link. */
+  async publicVendorView(token: string): Promise<PublicVendorView> {
+    const rows = await this.db.query<{ org_id: string; vendor_id: string }>(
+      'select org_id, vendor_id from resolve_vendor_token($1)',
+      [hashToken(token)],
+    );
+    if (rows.length === 0) throw new NotFoundException('This vendor link is invalid or has expired');
+    const { org_id: orgId, vendor_id: vendorId } = rows[0];
+    return this.db.withSettings({ 'app.current_org': orgId }, async (client) => {
+      const vendor = (await client.query('select name from vendors where id = $1', [vendorId]))
+        .rows[0] as { name: string } | undefined;
+      if (!vendor) throw new NotFoundException('This vendor link is invalid or has expired');
+      const pos = (
+        await client.query(
+          `select po.number, po.status, po.total, po.issued_at, po.vendor_ack_at,
+                  (select count(*)::int from purchase_order_items i where i.po_id = po.id) as item_count
+             from purchase_orders po
+            where po.vendor_id = $1 and po.status in ('issued','received')
+            order by po.issued_at desc nulls last, po.created_at desc`,
+          [vendorId],
+        )
+      ).rows as VendorPoSummaryRow[];
+      return toPublicVendorView(vendor.name, pos, await this.loadBranding(client));
+    });
   }
 
   // --- Goods receipt → stock ledger (append-only) --------------------------

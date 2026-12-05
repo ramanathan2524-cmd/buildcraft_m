@@ -26,3 +26,15 @@ export class PublicPoController {
     return { data: await this.inventory.publicPoAcknowledge(token, dto) };
   }
 }
+
+/** Unauthenticated vendor-wide portal: one link lists all of a vendor's POs. */
+@Controller('public/vendors')
+export class PublicVendorController {
+  constructor(private readonly inventory: InventoryService) {}
+
+  @Public()
+  @Get(':token')
+  async view(@Param('token') token: string) {
+    return { data: await this.inventory.publicVendorView(token) };
+  }
+}
