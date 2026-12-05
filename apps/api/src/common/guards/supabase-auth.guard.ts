@@ -9,7 +9,7 @@ import { createRemoteJWKSet, jwtVerify, JWTPayload } from 'jose';
 import { PUBLIC_ROUTE } from '../decorators/public.decorator';
 import type { AuthedRequest } from '../tenant/tenant-context';
 import { ApiKeysService } from '../../modules/api-keys/api-keys.service';
-import { looksLikeApiKey } from '../../modules/api-keys/api-keys.util';
+import { clientIpFrom, ipAllowed, looksLikeApiKey } from '../../modules/api-keys/api-keys.util';
 
 /**
  * Verifies the Supabase access token: signature, issuer, audience, expiry.
@@ -55,6 +55,12 @@ export class SupabaseAuthGuard implements CanActivate {
     if (looksLikeApiKey(token)) {
       const resolved = await this.apiKeys.resolve(token);
       if (!resolved) throw new UnauthorizedException('Invalid or revoked API key');
+      if (resolved.allowedCidrs.length > 0) {
+        const ip = clientIpFrom(req.headers['x-forwarded-for'], req.socket?.remoteAddress);
+        if (!ipAllowed(ip, resolved.allowedCidrs)) {
+          throw new UnauthorizedException('API key not permitted from this network address');
+        }
+      }
       req.auth = {
         userId: resolved.userId,
         token,

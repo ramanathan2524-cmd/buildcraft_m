@@ -32,6 +32,7 @@ export default function ApiKeysPage() {
   const [scopes, setScopes] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [rateLimit, setRateLimit] = useState('');
+  const [cidrs, setCidrs] = useState('');
 
   const load = useCallback(async () => {
     if (!activeOrg) return;
@@ -106,19 +107,25 @@ export default function ApiKeysPage() {
               Rate limit / min (optional){' '}
               <input className="bc-input" type="number" min={1} placeholder="default 120" style={{ width: 120 }} value={rateLimit} onChange={(e) => setRateLimit(e.target.value)} disabled={busy} />
             </label>
+            <label className="bc-muted" style={{ fontSize: 13, flex: 1, minWidth: 220 }}>
+              Allowed IPs / CIDRs (optional, space- or comma-separated){' '}
+              <input className="bc-input" placeholder="e.g. 203.0.113.9 10.0.0.0/8" value={cidrs} onChange={(e) => setCidrs(e.target.value)} disabled={busy} />
+            </label>
           </div>
           <div>
             <button className="bc-btn" disabled={busy || !name.trim() || !scopes.trim()} onClick={() => run(async () => {
               const scopeList = scopes.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+              const cidrList = cidrs.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
               const rl = Number(rateLimit);
               const created = await createApiKey(activeOrg.id, {
                 name: name.trim(),
                 scopes: scopeList,
                 expiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
                 rateLimitPerMin: rateLimit.trim() && rl > 0 ? rl : undefined,
+                allowedCidrs: cidrList.length ? cidrList : undefined,
               });
               setSecret(created.secret);
-              setName(''); setScopes(''); setExpiresAt(''); setRateLimit('');
+              setName(''); setScopes(''); setExpiresAt(''); setRateLimit(''); setCidrs('');
             })}>Mint key</button>
           </div>
         </div>
@@ -143,6 +150,7 @@ export default function ApiKeysPage() {
                   <div className="bc-muted" style={{ fontSize: 12, marginTop: 2 }}>
                     rate limit {k.rate_limit_per_min ?? 120}/min
                     {typeof k.used_this_min === 'number' ? ` · ${k.used_this_min} used this minute` : ''}
+                    {k.allowed_cidrs && k.allowed_cidrs.length ? ` · from ${k.allowed_cidrs.join(', ')}` : ' · any IP'}
                   </div>
                   <div className="bc-muted" style={{ fontSize: 12, marginTop: 2 }}>
                     created {fmt(k.created_at)} · last used {fmt(k.last_used_at)}

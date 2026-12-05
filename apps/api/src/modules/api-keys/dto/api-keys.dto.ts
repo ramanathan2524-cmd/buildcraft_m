@@ -36,4 +36,12 @@ export class CreateApiKeyDto {
   @Min(1)
   @Max(100000)
   rateLimitPerMin?: number;
+
+  /** Optional source IPv4 addresses / CIDR blocks the key may be used from; omit for any. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @Length(7, 18, { each: true })
+  allowedCidrs?: string[];
 }

@@ -7,7 +7,9 @@
  *     session: a request WITHIN scope (project:read) succeeds, one OUTSIDE
  *     scope (project:create) is 403;
  *   • a key may not be minted with a key-management scope (no escalation);
- *   • revoking makes the secret stop authenticating (401); a garbage key is 401.
+ *   • revoking makes the secret stop authenticating (401); a garbage key is 401;
+ *   • an IP allowlist (0060) rejects a key used from outside its CIDRs, and a
+ *     malformed CIDR is refused at mint time.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHarness, type E2EHarness } from './harness';
@@ -114,5 +116,23 @@ d('HTTP e2e — scoped API keys', () => {
     const list = await json<Array<KeyRow & { used_this_min: number }>>(await h.call('/api-keys', { tok: owner, org: ACME }));
     const mine = list.find((k) => k.id === created.id)!;
     expect(mine.used_this_min).toBeGreaterThanOrEqual(3);
+  });
+
+  it('enforces an IP allowlist and validates CIDRs at mint time', async () => {
+    const owner = await h.token(OWNER);
+
+    // A malformed CIDR is rejected at creation.
+    expect((await h.call('/api-keys', {
+      tok: owner, org: ACME, method: 'POST',
+      body: { name: 'bad-cidr', scopes: ['project:read'], allowedCidrs: ['not-an-ip'] },
+    })).status).toBe(400);
+
+    // A key pinned to a network that excludes the test client (localhost) is
+    // refused when presented — 401 at the auth guard, before scope checks.
+    const pinned = await json<KeyRow>(await h.call('/api-keys', {
+      tok: owner, org: ACME, method: 'POST',
+      body: { name: 'pinned', scopes: ['project:read'], allowedCidrs: ['198.51.100.0/24'] },
+    }));
+    expect((await h.call('/projects', { tok: pinned.secret! })).status).toBe(401);
   });
 });

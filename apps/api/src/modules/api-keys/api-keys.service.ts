@@ -9,7 +9,7 @@ import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { CreateApiKeyDto } from './dto/api-keys.dto';
-import { generateApiKey, hashToken, scopeError, type ApiKeyRow } from './api-keys.util';
+import { cidrListError, generateApiKey, hashToken, scopeError, type ApiKeyRow } from './api-keys.util';
 import { windowStart } from './rate-limit.util';
 
 interface Ctx {
@@ -24,9 +24,10 @@ export interface ResolvedApiKey {
   userId: string; // the key's creator — the identity it acts as
   scopes: string[];
   rateLimitPerMin: number | null;
+  allowedCidrs: string[];
 }
 
-const LIST_COLS = `id, name, prefix, scopes, rate_limit_per_min, last_used_at, expires_at, revoked_at, created_at`;
+const LIST_COLS = `id, name, prefix, scopes, rate_limit_per_min, allowed_cidrs, last_used_at, expires_at, revoked_at, created_at`;
 
 @Injectable()
 export class ApiKeysService {
@@ -53,7 +54,8 @@ export class ApiKeysService {
       created_by: string | null;
       scopes: string[];
       rate_limit_per_min: number | null;
-    }>('select id, org_id, created_by, scopes, rate_limit_per_min from resolve_api_key($1)', [hashToken(rawToken)]);
+      allowed_cidrs: string[] | null;
+    }>('select id, org_id, created_by, scopes, rate_limit_per_min, allowed_cidrs from resolve_api_key($1)', [hashToken(rawToken)]);
     const row = rows[0];
     if (!row || !row.created_by) return null;
     // Throttled recency stamp; never block auth on it.
@@ -64,6 +66,7 @@ export class ApiKeysService {
       userId: row.created_by,
       scopes: row.scopes ?? [],
       rateLimitPerMin: row.rate_limit_per_min,
+      allowedCidrs: row.allowed_cidrs ?? [],
     };
   }
 
@@ -123,14 +126,18 @@ export class ApiKeysService {
       throw new BadRequestException('expiresAt must be in the future');
     }
 
+    const allowedCidrs = dto.allowedCidrs ?? [];
+    const cidrErr = cidrListError(allowedCidrs);
+    if (cidrErr) throw new BadRequestException(cidrErr);
+
     const gen = generateApiKey();
     const row = await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const inserted = (
         await client.query(
-          `insert into api_keys (org_id, name, prefix, token_hash, scopes, rate_limit_per_min, expires_at, created_by)
-             values (current_org_id(), $1, $2, $3, $4, $5, $6, current_user_id())
+          `insert into api_keys (org_id, name, prefix, token_hash, scopes, rate_limit_per_min, allowed_cidrs, expires_at, created_by)
+             values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, current_user_id())
            returning ${LIST_COLS}`,
-          [dto.name, gen.prefix, gen.hash, dto.scopes, dto.rateLimitPerMin ?? null, dto.expiresAt ?? null],
+          [dto.name, gen.prefix, gen.hash, dto.scopes, dto.rateLimitPerMin ?? null, allowedCidrs, dto.expiresAt ?? null],
         )
       ).rows[0] as ApiKeyRow;
       await this.audit(client, 'apikey.create', inserted.id);

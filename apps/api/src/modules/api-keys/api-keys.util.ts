@@ -61,12 +61,80 @@ export function scopeError(requested: string[], available: Set<string>): string 
   return null;
 }
 
+// ── IP allowlist (CIDR) ───────────────────────────────────────────────────────
+
+/** Strip an IPv6-mapped-IPv4 prefix and whitespace: `::ffff:10.0.0.1` → `10.0.0.1`. */
+export function normalizeIp(ip: string): string {
+  const s = ip.trim();
+  const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(s);
+  return m ? m[1] : s;
+}
+
+/** Parse a dotted-quad IPv4 to an unsigned 32-bit int, or null if malformed. */
+export function ipv4ToInt(ip: string): number | null {
+  const parts = normalizeIp(ip).split('.');
+  if (parts.length !== 4) return null;
+  let acc = 0;
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    const n = Number(p);
+    if (n > 255) return null;
+    acc = (acc << 8) | n;
+  }
+  return acc >>> 0;
+}
+
+/** Does an IPv4 address fall inside a single "a.b.c.d" (/32) or "a.b.c.d/n" block? */
+export function ipInCidr(ip: string, cidr: string): boolean {
+  const [net, bitsRaw] = cidr.trim().split('/');
+  const bits = bitsRaw === undefined ? 32 : Number(bitsRaw);
+  if (!Number.isInteger(bits) || bits < 0 || bits > 32) return false;
+  const ipInt = ipv4ToInt(ip);
+  const netInt = ipv4ToInt(net);
+  if (ipInt === null || netInt === null) return false;
+  if (bits === 0) return true;
+  const mask = (0xffffffff << (32 - bits)) >>> 0;
+  return (ipInt & mask) === (netInt & mask);
+}
+
+/**
+ * Is a client IP allowed by a key's CIDR list? An empty list means "any source".
+ * A non-empty list with an unparseable or non-matching IP is denied.
+ */
+export function ipAllowed(ip: string | undefined | null, cidrs: string[] | null | undefined): boolean {
+  if (!cidrs || cidrs.length === 0) return true;
+  if (!ip) return false;
+  return cidrs.some((c) => ipInCidr(ip, c));
+}
+
+/** The client IP to check: the first X-Forwarded-For hop, else the socket address. */
+export function clientIpFrom(xForwardedFor: string | string[] | undefined, remoteAddr: string | undefined): string | undefined {
+  const xff = Array.isArray(xForwardedFor) ? xForwardedFor[0] : xForwardedFor;
+  const first = xff?.split(',')[0]?.trim();
+  const chosen = first || remoteAddr;
+  return chosen ? normalizeIp(chosen) : undefined;
+}
+
+/** Validate a user-supplied CIDR list for storage. Returns an error message or null. */
+export function cidrListError(cidrs: string[]): string | null {
+  for (const c of cidrs) {
+    const [net, bitsRaw] = c.trim().split('/');
+    if (ipv4ToInt(net) === null) return `Not a valid IPv4 address or CIDR: ${c}`;
+    if (bitsRaw !== undefined) {
+      const bits = Number(bitsRaw);
+      if (!Number.isInteger(bits) || bits < 0 || bits > 32) return `Invalid CIDR prefix length: ${c}`;
+    }
+  }
+  return null;
+}
+
 export interface ApiKeyRow {
   id: string;
   name: string;
   prefix: string;
   scopes: string[];
   rate_limit_per_min: number | null;
+  allowed_cidrs: string[];
   last_used_at: string | null;
   expires_at: string | null;
   revoked_at: string | null;
