@@ -207,7 +207,8 @@ insert into role_permissions (role_id, permission_id)
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
   where key in ('project:read','asset:read','handover:read','handover:accept',
-                'report:read','media:read','rfi:read','inspection:read');
+                'report:read','media:read','rfi:read','inspection:read',
+                'form:read','form:submit');
 
 -- --- Organizations -------------------------------------------------------
 insert into organizations (id, name, slug) values

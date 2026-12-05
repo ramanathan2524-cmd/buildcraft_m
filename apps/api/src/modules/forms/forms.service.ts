@@ -196,9 +196,18 @@ export class FormsService {
       const result = validateSubmission(tpl.fields, dto.data);
       if (!result.ok) throw new BadRequestException(result.errors);
 
+      // A project-scoped user (e.g. a client) must file against one of their
+      // projects — they can neither see nor submit an org-wide (null) form.
+      const scoped = ((await client.query(`select current_user_is_project_scoped() as s`)).rows[0] as { s: boolean }).s;
+      if (scoped && !dto.projectId) {
+        throw new BadRequestException('Select a project — a client submission must be filed against one of your projects');
+      }
+
       if (dto.projectId) {
+        // Under RLS a project-scoped user only sees projects they can access, so
+        // an inaccessible projectId resolves to "not found" here.
         const ok = (await client.query('select 1 from projects where id = $1', [dto.projectId])).rows.length;
-        if (!ok) throw new BadRequestException('projectId not found in this organization');
+        if (!ok) throw new BadRequestException('projectId not found or not accessible in this organization');
       }
 
       const row = (

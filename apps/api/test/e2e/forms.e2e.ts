@@ -7,6 +7,10 @@
  *   • a submission is validated against the schema (required / type / options),
  *     valid data is accepted and numeric strings coerced;
  *   • archiving stops new submissions; cross-tenant isolation (404).
+ *
+ * A second case covers client-facing forms (0058): a project-scoped Client has
+ * form:read/form:submit but not form:manage; sees only PUBLISHED templates; and
+ * must submit against a project they're enrolled on (null-project refused).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHarness, type E2EHarness } from './harness';
@@ -18,6 +22,8 @@ const ACME = '11111111-1111-1111-1111-111111111111';
 const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
+const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
+const ACME_PROJECT = 'aaaa0003-0000-0000-0000-000000000001'; // Client is enrolled on this
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 
 interface Template { id: string; code: string; status: string; version: number }
@@ -90,5 +96,45 @@ d('HTTP e2e — custom forms', () => {
 
     // Cross-tenant: Globex's owner can't see Acme's template.
     expect((await h.call(`/form-templates/${tpl.id}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX })).status).toBe(404);
+  });
+
+  it('lets an enrolled client see published forms and submit against their project', async () => {
+    const owner = await h.token(OWNER);
+    const client = await h.token(CLIENT);
+
+    const fields = [{ key: 'comment', label: 'Comment', type: 'text', max: 200 }];
+
+    // The Client has no form:manage.
+    expect((await h.call('/form-templates', { tok: client, org: ACME, method: 'POST', body: { title: 'x', fields } })).status).toBe(403);
+
+    // Owner authors two templates: one left draft, one published.
+    const draft = await json<Template>(await h.call('/form-templates', {
+      tok: owner, org: ACME, method: 'POST', body: { title: 'Internal draft', fields },
+    }));
+    const pub = await json<Template>(await h.call('/form-templates', {
+      tok: owner, org: ACME, method: 'POST', body: { title: 'Client survey', fields },
+    }));
+    await h.call(`/form-templates/${pub.id}/publish`, {
+      tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(pub.version) },
+    });
+
+    // The Client sees the published template but NOT the draft (restrictive RLS).
+    const visible = await json<Template[]>(await h.call('/form-templates', { tok: client, org: ACME }));
+    expect(visible.some((t) => t.id === pub.id)).toBe(true);
+    expect(visible.some((t) => t.id === draft.id)).toBe(false);
+    expect((await h.call(`/form-templates/${draft.id}`, { tok: client, org: ACME })).status).toBe(404);
+
+    // A scoped client must file against one of their projects — null is refused.
+    expect((await h.call(`/form-templates/${pub.id}/submissions`, {
+      tok: client, org: ACME, method: 'POST', body: { data: { comment: 'hi' } },
+    })).status).toBe(400);
+
+    // Against their enrolled project it succeeds and they can read it back.
+    const sub = await json<Submission>(await h.call(`/form-templates/${pub.id}/submissions`, {
+      tok: client, org: ACME, method: 'POST', body: { projectId: ACME_PROJECT, data: { comment: 'Looks good' } },
+    }));
+    expect(sub.data.comment).toBe('Looks good');
+    const mine = await json<Submission[]>(await h.call(`/form-templates/${pub.id}/submissions`, { tok: client, org: ACME }));
+    expect(mine.some((s) => s.id === sub.id)).toBe(true);
   });
 });
