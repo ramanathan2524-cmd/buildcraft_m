@@ -142,6 +142,7 @@ insert into permissions (key, description) values
   ('payroll:read','View wage rates & payroll runs (confidential)'),
   ('payroll:manage','Set wage rates & generate payroll runs from attendance'),
   ('payroll:approve','Approve (freeze) a payroll run for export'),
+  ('retention:run','Prune expired operational data (usage counters, delivery & job logs)'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 

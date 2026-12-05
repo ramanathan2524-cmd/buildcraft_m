@@ -13,6 +13,8 @@ import {
 const KINDS: { kind: string; label: string; desc: string }[] = [
   { kind: 'ppm_run', label: 'PPM run', desc: 'Materialise work orders for maintenance schedules that have come due.' },
   { kind: 'portfolio_alerts', label: 'Portfolio alerts', desc: 'Notify owners of warranty/DLP expiry and overdue PPM.' },
+  { kind: 'webhook_dispatch', label: 'Webhook dispatch', desc: 'Fan new audit events out to subscribed endpoints and deliver pending webhooks.' },
+  { kind: 'retention_sweep', label: 'Retention sweep', desc: 'Prune expired operational data — API-key usage counters, terminal webhook deliveries, old job-run logs.' },
 ];
 
 function fmt(ts: string | null) {

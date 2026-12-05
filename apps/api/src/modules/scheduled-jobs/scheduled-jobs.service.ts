@@ -3,6 +3,7 @@ import { DbService } from '../../db/db.service';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { AlertsService } from '../portfolio/alerts.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
+import { RetentionService } from '../retention/retention.service';
 import { JobKind, UpsertJobDto } from './dto/scheduled-jobs.dto';
 
 export interface ScheduledJob {
@@ -51,6 +52,7 @@ export class ScheduledJobsService {
     private readonly maintenance: MaintenanceService,
     private readonly alerts: AlertsService,
     private readonly webhooks: WebhooksService,
+    private readonly retention: RetentionService,
   ) {}
 
   private requireOrg(ctx: Ctx): string {
@@ -152,6 +154,9 @@ export class ScheduledJobsService {
     }
     if (kind === 'webhook_dispatch') {
       return { ...(await this.webhooks.dispatch(ctx)) };
+    }
+    if (kind === 'retention_sweep') {
+      return { ...(await this.retention.run(ctx)) };
     }
     // portfolio_alerts
     const out = await this.alerts.run(ctx);
