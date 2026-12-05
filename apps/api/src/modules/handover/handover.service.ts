@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import { publicBranding, type BrandingRow, type PublicBranding } from '../branding/branding.util';
 import { AddItemDto, CreatePackageDto, PublicSignoffDto, RejectPackageDto, UpdatePackageDto } from './dto/handover.dto';
 
 /** Days a freshly minted share link stays valid. */
@@ -26,6 +27,8 @@ export interface PublicHandoverView {
   signedByName: string | null;
   items: { itemType: string; title: string; notes: string | null }[];
   version: number;
+  /** The org's client-facing branding (name/colour/foreground/support contacts). */
+  branding: PublicBranding;
 }
 
 export interface HandoverPackage {
@@ -349,7 +352,7 @@ export class HandoverService {
       const items = (
         await client.query(`select item_type, title, notes from handover_items where package_id = $1 order by created_at`, [packageId])
       ).rows as { item_type: string; title: string; notes: string | null }[];
-      return this.toPublicView(pkg, items);
+      return this.toPublicView(pkg, items, await this.loadBranding(client));
     });
   }
 
@@ -387,13 +390,21 @@ export class HandoverService {
       const items = (
         await client.query(`select item_type, title, notes from handover_items where package_id = $1 order by created_at`, [packageId])
       ).rows as { item_type: string; title: string; notes: string | null }[];
-      return this.toPublicView(pkg, items);
+      return this.toPublicView(pkg, items, await this.loadBranding(client));
     });
+  }
+
+  /** The org's branding row (under the current org context), for the public view. */
+  private async loadBranding(client: PoolClient): Promise<BrandingRow | undefined> {
+    return (
+      await client.query('select display_name, brand_color, support_email, support_url from org_branding limit 1')
+    ).rows[0] as BrandingRow | undefined;
   }
 
   private toPublicView(
     pkg: HandoverPackage,
     items: { item_type: string; title: string; notes: string | null }[],
+    branding: BrandingRow | undefined,
   ): PublicHandoverView {
     return {
       code: pkg.code,
@@ -406,6 +417,7 @@ export class HandoverService {
       signedByName: pkg.signed_by_name,
       items: items.map((i) => ({ itemType: i.item_type, title: i.title, notes: i.notes })),
       version: pkg.version,
+      branding: publicBranding(branding),
     };
   }
 

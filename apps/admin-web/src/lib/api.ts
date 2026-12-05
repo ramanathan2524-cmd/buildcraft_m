@@ -1741,6 +1741,27 @@ export async function updateSlaSettings(
   return (await apiFetch<{ data: SlaPolicy }>('/support-tickets/sla', orgId, { method: 'PUT', body: JSON.stringify(input) })).data;
 }
 
+// --- Custom branding -------------------------------------------------------
+export interface Branding {
+  displayName: string | null;
+  brandColor: string | null;
+  supportEmail: string | null;
+  supportUrl: string | null;
+  effectiveColor: string;
+  textColor: string;
+}
+
+export async function getBranding(orgId: string): Promise<Branding> {
+  return (await apiFetch<{ data: Branding }>('/branding', orgId)).data;
+}
+
+export async function updateBranding(
+  orgId: string,
+  input: Partial<{ displayName: string; brandColor: string; supportEmail: string; supportUrl: string }>,
+): Promise<Branding> {
+  return (await apiFetch<{ data: Branding }>('/branding', orgId, { method: 'PUT', body: JSON.stringify(input) })).data;
+}
+
 // --- CRM leads -------------------------------------------------------------
 export interface Lead {
   id: string;

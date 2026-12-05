@@ -57,10 +57,13 @@ d('HTTP e2e — tokenized client handover links', () => {
     // Public view — NO auth header at all.
     const viewRes = await h.call(`/public/handover/${token}`);
     expect(viewRes.status).toBe(200);
-    const view = ((await viewRes.json()) as { data: { status: string; items: unknown[]; title: string } }).data;
+    const view = ((await viewRes.json()) as { data: { status: string; items: unknown[]; title: string; branding: { brandColor: string; textColor: string } } }).data;
     expect(view.status).toBe('issued');
     expect(view.items.length).toBeGreaterThanOrEqual(1);
     expect(view.title).toBe('Shareable handover');
+    // The org branding block is attached to the public page (defaulted until set).
+    expect(typeof view.branding.brandColor).toBe('string');
+    expect(['#000000', '#ffffff']).toContain(view.branding.textColor);
 
     // Public accept, capturing the external signatory.
     const acc = await h.call(`/public/handover/${token}/accept`, { method: 'POST', body: { name: 'Jane Client', email: 'jane@client.test' } });

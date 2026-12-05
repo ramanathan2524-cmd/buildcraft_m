@@ -54,6 +54,11 @@ d('HTTP e2e — QR asset tags', () => {
     expect(view.name).toBe('QR chiller');
     expect(view.within_warranty_now).toBe(true);
     expect(typeof view.open_defect_count).toBe('number');
+    // The org branding block is attached (defaulted until the org configures it).
+    const branding = view.branding as Record<string, unknown>;
+    expect(branding).toBeTruthy();
+    expect(typeof branding.brandColor).toBe('string');
+    expect(['#000000', '#ffffff']).toContain(branding.textColor);
     // No internal identifiers leak.
     for (const leaky of ['id', 'org_id', 'created_by', 'qr_token_hash', 'version', 'project_id']) {
       expect(view[leaky]).toBeUndefined();

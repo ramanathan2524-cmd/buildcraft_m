@@ -24,7 +24,7 @@ describe('asset-qr.util', () => {
     it('exposes only the whitelisted, scanner-safe fields', () => {
       const view = toPublicAssetView(row);
       expect(Object.keys(view).sort()).toEqual([
-        'category', 'commissioned_at', 'defect_liability_until', 'dlp_days_left', 'location',
+        'branding', 'category', 'commissioned_at', 'defect_liability_until', 'dlp_days_left', 'location',
         'manufacturer', 'model', 'name', 'open_defect_count', 'project_name', 'serial_no',
         'status', 'tag', 'warranty_days_left', 'warranty_end', 'within_dlp_now', 'within_warranty_now',
       ]);
@@ -33,6 +33,20 @@ describe('asset-qr.util', () => {
       for (const leaky of ['id', 'org_id', 'created_by', 'qr_token_hash', 'version']) {
         expect(keys).not.toContain(leaky);
       }
+    });
+
+    it('attaches the default branding block when the org has none', () => {
+      const view = toPublicAssetView(row);
+      expect(view.branding.brandColor).toMatch(/^#[0-9a-f]{6}$/);
+      expect(['#000000', '#ffffff']).toContain(view.branding.textColor);
+      expect(view.branding.displayName).toBeNull();
+    });
+
+    it('surfaces the org branding when supplied (no internal columns)', () => {
+      const view = toPublicAssetView(row, { display_name: 'Acme', brand_color: '#ffff00', support_email: 'h@a.test', support_url: null });
+      expect(view.branding).toEqual({
+        displayName: 'Acme', brandColor: '#ffff00', textColor: '#000000', supportEmail: 'h@a.test', supportUrl: null,
+      });
     });
 
     it('coerces numeric strings to numbers', () => {

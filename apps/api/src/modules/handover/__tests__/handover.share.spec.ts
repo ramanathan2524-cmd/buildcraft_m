@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { HandoverService } from '../handover.service';
 import { DbService } from '../../../db/db.service';
+import { publicBranding } from '../../branding/branding.util';
 
 const CTX = { orgId: 'org1', userId: 'u1' };
 
@@ -63,6 +64,7 @@ describe('HandoverService — share links & public sign-off', () => {
       code: 'HO-001', title: 'O&M', description: 'desc', status: 'accepted',
       issuedAt: 'I', acceptedAt: 'A', rejectionReason: null, signedByName: 'Jane Client',
       items: [{ itemType: 'note', title: 'Keys', notes: null }], version: 3,
+      branding: publicBranding(null), // default branding (no org_branding row in the fake db)
     });
     const keys = Object.keys(view);
     expect(keys).not.toContain('created_by');

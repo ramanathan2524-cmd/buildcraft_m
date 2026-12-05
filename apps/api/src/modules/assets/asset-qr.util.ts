@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { publicBranding, type BrandingRow, type PublicBranding } from '../branding/branding.util';
 
 /** SHA-256 hex of a raw QR token — only the hash is ever stored. */
 export const hashToken = (raw: string): string => createHash('sha256').update(raw).digest('hex');
@@ -44,14 +45,17 @@ export interface PublicAssetView {
   dlp_days_left: number | null;
   open_defect_count: number;
   project_name: string | null;
+  /** The org's client-facing branding (name/colour/foreground/support contacts). */
+  branding: PublicBranding;
 }
 
 /**
  * Whitelist projection for the public QR scan — copies only the fields safe to
  * show a session-less scanner, so no internal id, org, audit column or token
- * hash can leak even if the query selects extra columns.
+ * hash can leak even if the query selects extra columns. The org's branding is
+ * attached from its own (also whitelisted) projection.
  */
-export function toPublicAssetView(row: AssetScanRow): PublicAssetView {
+export function toPublicAssetView(row: AssetScanRow, branding?: BrandingRow): PublicAssetView {
   return {
     tag: row.tag,
     name: row.name,
@@ -70,5 +74,6 @@ export function toPublicAssetView(row: AssetScanRow): PublicAssetView {
     dlp_days_left: row.dlp_days_left === null ? null : Number(row.dlp_days_left),
     open_defect_count: Number(row.open_defect_count),
     project_name: row.project_name,
+    branding: publicBranding(branding),
   };
 }

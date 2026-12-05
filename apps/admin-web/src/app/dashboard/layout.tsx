@@ -96,6 +96,7 @@ function Header() {
     { href: '/dashboard/forms', label: 'Custom forms' },
     { href: '/dashboard/payroll', label: 'Payroll' },
     { href: '/dashboard/leave', label: 'Leave' },
+    { href: '/dashboard/branding', label: 'Branding' },
     { href: '/dashboard/audit', label: 'Audit log' },
   ];
   return (

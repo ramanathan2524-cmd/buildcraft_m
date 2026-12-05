@@ -8,6 +8,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import type { BrandingRow } from '../branding/branding.util';
 import { CreateAssetDto, RaiseDefectDto, ResolveDefectDto, UpdateAssetDto } from './dto/assets.dto';
 import { AssetScanRow, hashToken, PublicAssetView, toPublicAssetView } from './asset-qr.util';
 
@@ -392,7 +393,10 @@ export class AssetsService {
         )
       ).rows[0] as AssetScanRow | undefined;
       if (!row) throw new NotFoundException('This asset tag is invalid or has been revoked');
-      return toPublicAssetView(row);
+      const branding = (
+        await client.query('select display_name, brand_color, support_email, support_url from org_branding limit 1')
+      ).rows[0] as BrandingRow | undefined;
+      return toPublicAssetView(row, branding);
     });
   }
 

@@ -147,6 +147,8 @@ insert into permissions (key, description) values
   ('leave:request','Request time off, view & cancel own leave requests'),
   ('leave:read','View all leave requests & balances in the organization'),
   ('leave:approve','Approve / reject leave requests & manage leave types'),
+  ('branding:read','View the organization''s custom branding'),
+  ('branding:manage','Set the organization''s custom branding (name, colour, support contacts)'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -195,7 +197,8 @@ insert into role_permissions (role_id, permission_id)
                 'lead:read','lead:manage',
                 'proposal:read','proposal:manage',
                 'form:read','form:submit','form:manage',
-                'leave:request','leave:read','leave:approve');
+                'leave:request','leave:read','leave:approve',
+                'branding:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',
