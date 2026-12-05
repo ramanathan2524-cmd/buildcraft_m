@@ -65,6 +65,27 @@ export function canCancel(status: LeaveStatus, startIso: string, todayIso: strin
   return false;
 }
 
+export type AccrualMode = 'annual' | 'monthly';
+
+/** Round to one decimal place (leave is tracked to 0.1 of a day). */
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+/**
+ * Entitlement accrued by `asOf` for an annual quota:
+ *   • 'annual'  → the whole quota from the start of the year.
+ *   • 'monthly' → 1/12 of the quota per elapsed month (Jan = 1/12 … Dec = 12/12).
+ * An unknown mode is treated as 'annual'. Negative quotas clamp to 0.
+ */
+export function accruedQuota(annualQuota: number, accrual: AccrualMode | string, asOfIso: string): number {
+  if (!Number.isFinite(annualQuota) || annualQuota <= 0) return 0;
+  if (accrual !== 'monthly') return annualQuota;
+  const t = parseDay(asOfIso);
+  const monthsElapsed = Number.isFinite(t) ? new Date(t).getUTCMonth() + 1 : 12; // 1..12
+  return round1((annualQuota * monthsElapsed) / 12);
+}
+
 export interface Balance {
   quota: number;
   used: number;
@@ -73,5 +94,5 @@ export interface Balance {
 
 /** Remaining = quota − approved working days (never below the negative of overuse). */
 export function computeBalance(quotaDays: number, approvedDays: number): Balance {
-  return { quota: quotaDays, used: approvedDays, remaining: Math.round((quotaDays - approvedDays) * 10) / 10 };
+  return { quota: quotaDays, used: approvedDays, remaining: round1(quotaDays - approvedDays) };
 }

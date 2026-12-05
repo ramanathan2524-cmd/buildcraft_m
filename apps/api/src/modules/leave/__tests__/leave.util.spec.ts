@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  accruedQuota,
   canCancel,
   computeBalance,
   rangesOverlap,
@@ -66,6 +67,24 @@ describe('leave.util', () => {
     it('never allows cancelling a terminal request', () => {
       expect(canCancel('rejected', '2026-12-01', '2026-06-01')).toBe(false);
       expect(canCancel('cancelled', '2026-12-01', '2026-06-01')).toBe(false);
+    });
+  });
+
+  describe('accruedQuota', () => {
+    it('gives the whole quota for annual accrual regardless of date', () => {
+      expect(accruedQuota(20, 'annual', '2026-03-15')).toBe(20);
+      expect(accruedQuota(20, 'annual', '2026-01-01')).toBe(20);
+    });
+    it('accrues 1/12 per elapsed month for monthly accrual', () => {
+      expect(accruedQuota(12, 'monthly', '2026-01-10')).toBe(1);  // Jan => 1/12
+      expect(accruedQuota(12, 'monthly', '2026-03-31')).toBe(3);  // Mar => 3/12
+      expect(accruedQuota(12, 'monthly', '2026-12-05')).toBe(12); // Dec => full
+      expect(accruedQuota(20, 'monthly', '2026-06-15')).toBe(10); // 20*6/12
+    });
+    it('treats an unknown mode as annual and clamps non-positive quotas', () => {
+      expect(accruedQuota(20, 'weekly', '2026-03-15')).toBe(20);
+      expect(accruedQuota(0, 'monthly', '2026-06-15')).toBe(0);
+      expect(accruedQuota(-5, 'annual', '2026-06-15')).toBe(0);
     });
   });
 

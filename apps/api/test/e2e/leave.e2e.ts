@@ -29,7 +29,7 @@ const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 
 interface LeaveType { id: string; code: string }
 interface Request { id: string; status: string; version: number; working_days: string }
-interface Bal { leave_type_id: string; used: number; remaining: number; quota: number }
+interface Bal { leave_type_id: string; used: number; remaining: number; quota: number; accrued: number }
 interface Holiday { id: string; holiday_date: string; name: string }
 
 d('HTTP e2e — time-off / leave', () => {
@@ -91,6 +91,7 @@ d('HTTP e2e — time-off / leave', () => {
     const bal = await json<Bal[]>(await h.call('/leave/balance/mine', { tok: worker, org: ACME }));
     const annual = bal.find((b) => b.leave_type_id === type.id)!;
     expect(annual.quota).toBe(20);
+    expect(annual.accrued).toBe(20); // 'annual' accrual → full quota available
     expect(annual.used).toBe(workingDays);
     expect(annual.remaining).toBe(20 - workingDays);
 

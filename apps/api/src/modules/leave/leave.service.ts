@@ -15,12 +15,12 @@ import {
   UpdateLeaveTypeDto,
 } from './dto/leave.dto';
 import {
+  accruedQuota,
   canCancel,
   computeBalance,
   rangesOverlap,
   transitionError,
   workingDaysBetween,
-  type Balance,
   type LeaveStatus,
 } from './leave.util';
 
@@ -35,6 +35,7 @@ export interface LeaveType {
   name: string;
   paid: boolean;
   annual_quota_days: string;
+  accrual: 'annual' | 'monthly';
   active: boolean;
   version: number;
 }
@@ -62,7 +63,7 @@ export interface LeaveRequest {
   created_at: string;
 }
 
-const TYPE_COLS = `id, code, name, paid, annual_quota_days, active, version`;
+const TYPE_COLS = `id, code, name, paid, annual_quota_days, accrual, active, version`;
 const HOLIDAY_COLS = `id, to_char(holiday_date, 'YYYY-MM-DD') as holiday_date, name, version`;
 const REQ_COLS = `id, user_id, leave_type_id, start_date, end_date, working_days, reason,
   status, decided_by, decided_at, decision_note, version, created_at`;
@@ -91,10 +92,10 @@ export class LeaveService {
       return await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
         const row = (
           await client.query(
-            `insert into leave_types (org_id, code, name, paid, annual_quota_days, created_by)
-               values (current_org_id(), $1, $2, coalesce($3,true), coalesce($4,0), current_user_id())
+            `insert into leave_types (org_id, code, name, paid, annual_quota_days, accrual, created_by)
+               values (current_org_id(), $1, $2, coalesce($3,true), coalesce($4,0), coalesce($5,'annual'), current_user_id())
              returning ${TYPE_COLS}`,
-            [dto.code, dto.name, dto.paid ?? null, dto.annualQuotaDays ?? null],
+            [dto.code, dto.name, dto.paid ?? null, dto.annualQuotaDays ?? null, dto.accrual ?? null],
           )
         ).rows[0] as LeaveType;
         await this.audit(client, 'leave_type.create', row.id);
@@ -115,10 +116,11 @@ export class LeaveService {
              name = coalesce($2, name),
              paid = coalesce($3, paid),
              annual_quota_days = coalesce($4, annual_quota_days),
-             active = coalesce($5, active),
+             accrual = coalesce($5, accrual),
+             active = coalesce($6, active),
              version = version + 1
            where id = $1 returning ${TYPE_COLS}`,
-          [id, dto.name ?? null, dto.paid ?? null, dto.annualQuotaDays ?? null, dto.active ?? null],
+          [id, dto.name ?? null, dto.paid ?? null, dto.annualQuotaDays ?? null, dto.accrual ?? null, dto.active ?? null],
         )
       ).rows[0] as LeaveType | undefined;
       if (!row) throw new NotFoundException('Leave type not found');
@@ -321,13 +323,18 @@ export class LeaveService {
 
   // ── Balance ─────────────────────────────────────────────────────────────────
 
-  async balanceFor(ctx: Ctx, userId: string): Promise<Array<{ leave_type_id: string; code: string; name: string } & Balance>> {
+  async balanceFor(
+    ctx: Ctx,
+    userId: string,
+  ): Promise<Array<{ leave_type_id: string; code: string; name: string; quota: number; accrued: number; used: number; remaining: number }>> {
     const orgId = this.requireOrg(ctx);
-    const year = new Date().getUTCFullYear();
+    const now = new Date();
+    const year = now.getUTCFullYear();
+    const asOf = now.toISOString().slice(0, 10);
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const types = (
-        await client.query(`select id, code, name, annual_quota_days from leave_types where active and annual_quota_days > 0 order by code`)
-      ).rows as { id: string; code: string; name: string; annual_quota_days: string }[];
+        await client.query(`select id, code, name, annual_quota_days, accrual from leave_types where active and annual_quota_days > 0 order by code`)
+      ).rows as { id: string; code: string; name: string; annual_quota_days: string; accrual: string }[];
       const used = (
         await client.query(
           `select leave_type_id, coalesce(sum(working_days),0) as used
@@ -338,12 +345,12 @@ export class LeaveService {
         )
       ).rows as { leave_type_id: string; used: string }[];
       const usedByType = new Map(used.map((u) => [u.leave_type_id, Number(u.used)]));
-      return types.map((t) => ({
-        leave_type_id: t.id,
-        code: t.code,
-        name: t.name,
-        ...computeBalance(Number(t.annual_quota_days), usedByType.get(t.id) ?? 0),
-      }));
+      return types.map((t) => {
+        const annual = Number(t.annual_quota_days);
+        const accrued = accruedQuota(annual, t.accrual, asOf);
+        const bal = computeBalance(accrued, usedByType.get(t.id) ?? 0); // remaining vs accrued-to-date
+        return { leave_type_id: t.id, code: t.code, name: t.name, quota: annual, accrued, used: bal.used, remaining: bal.remaining };
+      });
     });
   }
 

@@ -48,6 +48,7 @@ export default function LeavePage() {
   const [tCode, setTCode] = useState('');
   const [tName, setTName] = useState('');
   const [tQuota, setTQuota] = useState('');
+  const [tAccrual, setTAccrual] = useState<'annual' | 'monthly'>('annual');
 
   // new holiday form
   const [hDate, setHDate] = useState('');
@@ -103,7 +104,7 @@ export default function LeavePage() {
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
             {balance.map((b) => (
               <div key={b.leave_type_id} className="bc-muted" style={{ fontSize: 13 }}>
-                <b>{b.name}</b>: {b.remaining} / {b.quota} left ({b.used} used)
+                <b>{b.name}</b>: {b.remaining} left · {b.used} used · {b.accrued} accrued of {b.quota}/yr
               </div>
             ))}
           </div>
@@ -181,15 +182,19 @@ export default function LeavePage() {
           <input className="bc-input" placeholder="code (e.g. annual)" style={{ width: 140 }} value={tCode} onChange={(e) => setTCode(e.target.value)} disabled={busy} />
           <input className="bc-input" placeholder="Name" value={tName} onChange={(e) => setTName(e.target.value)} disabled={busy} />
           <input className="bc-input" type="number" placeholder="quota/yr" style={{ width: 100 }} value={tQuota} onChange={(e) => setTQuota(e.target.value)} disabled={busy} />
+          <select className="bc-input" style={{ width: 130 }} value={tAccrual} onChange={(e) => setTAccrual(e.target.value as 'annual' | 'monthly')} disabled={busy}>
+            <option value="annual">accrue yearly</option>
+            <option value="monthly">accrue monthly</option>
+          </select>
           <button className="bc-btn" disabled={busy || !tCode || !tName} onClick={() => run(async () => {
-            await createLeaveType(activeOrg.id, { code: tCode.trim(), name: tName.trim(), annualQuotaDays: tQuota ? Number(tQuota) : undefined });
-            setTCode(''); setTName(''); setTQuota('');
+            await createLeaveType(activeOrg.id, { code: tCode.trim(), name: tName.trim(), annualQuotaDays: tQuota ? Number(tQuota) : undefined, accrual: tAccrual });
+            setTCode(''); setTName(''); setTQuota(''); setTAccrual('annual');
           })}>Add type</button>
         </div>
         <div style={{ fontSize: 13, display: 'grid', gap: 2 }}>
           {types.map((t) => (
             <div key={t.id} className="bc-muted">
-              {t.name} ({t.code}) · {t.paid ? 'paid' : 'unpaid'} · quota {Number(t.annual_quota_days)}/yr {t.active ? '' : '· inactive'}
+              {t.name} ({t.code}) · {t.paid ? 'paid' : 'unpaid'} · quota {Number(t.annual_quota_days)}/yr · {t.accrual === 'monthly' ? 'monthly accrual' : 'yearly'} {t.active ? '' : '· inactive'}
             </div>
           ))}
         </div>

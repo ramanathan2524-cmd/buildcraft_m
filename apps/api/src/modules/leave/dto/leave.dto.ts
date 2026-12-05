@@ -1,4 +1,4 @@
-import { IsBoolean, IsISO8601, IsNumber, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsISO8601, IsNumber, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
 import { IsUuid } from '../../../common/validation/is-uuid';
 
 export class CreateLeaveTypeDto {
@@ -20,6 +20,10 @@ export class CreateLeaveTypeDto {
   @Min(0)
   @Max(365)
   annualQuotaDays?: number;
+
+  @IsOptional()
+  @IsIn(['annual', 'monthly'])
+  accrual?: 'annual' | 'monthly';
 }
 
 export class UpdateLeaveTypeDto {
@@ -37,6 +41,10 @@ export class UpdateLeaveTypeDto {
   @Min(0)
   @Max(365)
   annualQuotaDays?: number;
+
+  @IsOptional()
+  @IsIn(['annual', 'monthly'])
+  accrual?: 'annual' | 'monthly';
 
   @IsOptional()
   @IsBoolean()
