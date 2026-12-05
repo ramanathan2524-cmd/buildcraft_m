@@ -143,6 +143,9 @@ insert into permissions (key, description) values
   ('payroll:manage','Set wage rates & generate payroll runs from attendance'),
   ('payroll:approve','Approve (freeze) a payroll run for export'),
   ('retention:run','Prune expired operational data (usage counters, delivery & job logs)'),
+  ('leave:request','Request time off, view & cancel own leave requests'),
+  ('leave:read','View all leave requests & balances in the organization'),
+  ('leave:approve','Approve / reject leave requests & manage leave types'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -190,7 +193,8 @@ insert into role_permissions (role_id, permission_id)
                 'ticket:read','ticket:create','ticket:comment','ticket:manage',
                 'lead:read','lead:manage',
                 'proposal:read','proposal:manage',
-                'form:read','form:submit','form:manage');
+                'form:read','form:submit','form:manage',
+                'leave:request','leave:read','leave:approve');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
   where key in ('task:read','attendance:create','media:create','media:read',
@@ -198,7 +202,8 @@ insert into role_permissions (role_id, permission_id)
                 'approval:create','approval:read','chat:read','chat:send',
                 'drawing:read','rfi:create','rfi:read',
                 'ticket:read','ticket:create','ticket:comment',
-                'form:read','form:submit');
+                'form:read','form:submit',
+                'leave:request');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a4', id from permissions
   where key in ('project:read','asset:read','handover:read','handover:accept',

@@ -1,0 +1,69 @@
+import { describe, it, expect } from 'vitest';
+import {
+  canCancel,
+  computeBalance,
+  rangesOverlap,
+  transitionError,
+  workingDaysBetween,
+} from '../leave.util';
+
+describe('leave.util', () => {
+  describe('workingDaysBetween', () => {
+    it('counts Mon–Fri inclusive and excludes weekends', () => {
+      // 2026-06-01 is a Monday; Mon–Fri = 5 working days
+      expect(workingDaysBetween('2026-06-01', '2026-06-05')).toBe(5);
+      // Mon–Sun spans a weekend => still 5
+      expect(workingDaysBetween('2026-06-01', '2026-06-07')).toBe(5);
+      // a single weekday
+      expect(workingDaysBetween('2026-06-03', '2026-06-03')).toBe(1);
+      // a Saturday–Sunday only => 0
+      expect(workingDaysBetween('2026-06-06', '2026-06-07')).toBe(0);
+    });
+    it('is zero for an inverted or unparseable range', () => {
+      expect(workingDaysBetween('2026-06-05', '2026-06-01')).toBe(0);
+      expect(workingDaysBetween('nope', '2026-06-01')).toBe(0);
+    });
+  });
+
+  describe('rangesOverlap', () => {
+    it('detects overlap and adjacency correctly', () => {
+      expect(rangesOverlap('2026-06-01', '2026-06-05', '2026-06-05', '2026-06-10')).toBe(true); // touch on 05
+      expect(rangesOverlap('2026-06-01', '2026-06-04', '2026-06-05', '2026-06-10')).toBe(false); // gap
+      expect(rangesOverlap('2026-06-01', '2026-06-30', '2026-06-10', '2026-06-12')).toBe(true); // contained
+    });
+  });
+
+  describe('transitionError', () => {
+    it('allows pending→approved/rejected/cancelled and approved→cancelled only', () => {
+      expect(transitionError('pending', 'approved')).toBeNull();
+      expect(transitionError('pending', 'rejected')).toBeNull();
+      expect(transitionError('pending', 'cancelled')).toBeNull();
+      expect(transitionError('approved', 'cancelled')).toBeNull();
+      expect(transitionError('approved', 'rejected')).toMatch(/cannot move/);
+      expect(transitionError('rejected', 'approved')).toMatch(/cannot move/);
+      expect(transitionError('cancelled', 'approved')).toMatch(/cannot move/);
+    });
+  });
+
+  describe('canCancel', () => {
+    it('allows cancelling a pending request any time', () => {
+      expect(canCancel('pending', '2026-01-01', '2026-06-01')).toBe(true);
+    });
+    it('allows cancelling an approved request only before it starts', () => {
+      expect(canCancel('approved', '2026-06-10', '2026-06-01')).toBe(true); // future
+      expect(canCancel('approved', '2026-06-01', '2026-06-01')).toBe(false); // starts today
+      expect(canCancel('approved', '2026-05-20', '2026-06-01')).toBe(false); // already started
+    });
+    it('never allows cancelling a terminal request', () => {
+      expect(canCancel('rejected', '2026-12-01', '2026-06-01')).toBe(false);
+      expect(canCancel('cancelled', '2026-12-01', '2026-06-01')).toBe(false);
+    });
+  });
+
+  describe('computeBalance', () => {
+    it('derives remaining = quota − used (can go negative on overuse)', () => {
+      expect(computeBalance(20, 7)).toEqual({ quota: 20, used: 7, remaining: 13 });
+      expect(computeBalance(10, 12.5)).toEqual({ quota: 10, used: 12.5, remaining: -2.5 });
+    });
+  });
+});

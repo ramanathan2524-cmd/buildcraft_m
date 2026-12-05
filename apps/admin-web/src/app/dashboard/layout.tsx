@@ -95,6 +95,7 @@ function Header() {
     { href: '/dashboard/api-keys', label: 'API keys' },
     { href: '/dashboard/forms', label: 'Custom forms' },
     { href: '/dashboard/payroll', label: 'Payroll' },
+    { href: '/dashboard/leave', label: 'Leave' },
     { href: '/dashboard/audit', label: 'Audit log' },
   ];
   return (

@@ -2053,3 +2053,79 @@ export async function approvePayrollRun(orgId: string, id: string, version: numb
 export async function exportPayrollRun(orgId: string, id: string): Promise<{ filename: string; csv: string }> {
   return (await apiFetch<{ data: { filename: string; csv: string } }>(`/payroll-runs/${id}/export`, orgId)).data;
 }
+
+// ── Time-off / leave ─────────────────────────────────────────────────────────
+
+export interface LeaveType {
+  id: string;
+  code: string;
+  name: string;
+  paid: boolean;
+  annual_quota_days: string;
+  active: boolean;
+  version: number;
+}
+
+export interface LeaveRequest {
+  id: string;
+  user_id: string;
+  leave_type_id: string;
+  start_date: string;
+  end_date: string;
+  working_days: string;
+  reason: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  version: number;
+  created_at: string;
+}
+
+export interface LeaveBalance {
+  leave_type_id: string;
+  code: string;
+  name: string;
+  quota: number;
+  used: number;
+  remaining: number;
+}
+
+export async function listLeaveTypes(orgId: string): Promise<LeaveType[]> {
+  return (await apiFetch<{ data: LeaveType[] }>('/leave/types', orgId)).data;
+}
+export async function createLeaveType(orgId: string, input: { code: string; name: string; paid?: boolean; annualQuotaDays?: number }): Promise<LeaveType> {
+  return (await apiFetch<{ data: LeaveType }>('/leave/types', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function updateLeaveType(orgId: string, id: string, input: { name?: string; paid?: boolean; annualQuotaDays?: number; active?: boolean }): Promise<LeaveType> {
+  return (await apiFetch<{ data: LeaveType }>(`/leave/types/${id}`, orgId, { method: 'PATCH', body: JSON.stringify(input) })).data;
+}
+
+export async function listLeaveRequests(orgId: string, filter?: { status?: string; userId?: string }): Promise<LeaveRequest[]> {
+  const qs = new URLSearchParams();
+  if (filter?.status) qs.set('status', filter.status);
+  if (filter?.userId) qs.set('userId', filter.userId);
+  const q = qs.toString();
+  return (await apiFetch<{ data: LeaveRequest[] }>(`/leave/requests${q ? `?${q}` : ''}`, orgId)).data;
+}
+export async function listMyLeave(orgId: string): Promise<LeaveRequest[]> {
+  return (await apiFetch<{ data: LeaveRequest[] }>('/leave/requests/mine', orgId)).data;
+}
+export async function createLeaveRequest(orgId: string, input: { leaveTypeId: string; startDate: string; endDate: string; reason?: string }): Promise<LeaveRequest> {
+  return (await apiFetch<{ data: LeaveRequest }>('/leave/requests', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
+async function leaveAction(orgId: string, id: string, action: string, version: number, body?: object): Promise<LeaveRequest> {
+  return (await apiFetch<{ data: LeaveRequest }>(`/leave/requests/${id}/${action}`, orgId, {
+    method: 'POST',
+    headers: { 'if-match': String(version) },
+    body: body ? JSON.stringify(body) : undefined,
+  })).data;
+}
+export const approveLeaveRequest = (orgId: string, id: string, version: number) => leaveAction(orgId, id, 'approve', version);
+export const rejectLeaveRequest = (orgId: string, id: string, version: number, note: string) => leaveAction(orgId, id, 'reject', version, { note });
+export const cancelLeaveRequest = (orgId: string, id: string, version: number) => leaveAction(orgId, id, 'cancel', version);
+
+export async function myLeaveBalance(orgId: string): Promise<LeaveBalance[]> {
+  return (await apiFetch<{ data: LeaveBalance[] }>('/leave/balance/mine', orgId)).data;
+}

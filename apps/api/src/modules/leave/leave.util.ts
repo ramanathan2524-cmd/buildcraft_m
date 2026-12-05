@@ -1,0 +1,69 @@
+/**
+ * Pure leave logic: working-day counting over an inclusive date range, the
+ * request state machine, cancellation eligibility, and balance maths. No
+ * NestJS/DB so it is fully unit-testable. Public holidays are out of scope
+ * (only weekends are excluded) — a documented limitation.
+ */
+
+export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+const DAY_MS = 86_400_000;
+
+/** Parse a YYYY-MM-DD date as UTC midnight. */
+function parseDay(iso: string): number {
+  return Date.parse(`${iso.slice(0, 10)}T00:00:00.000Z`);
+}
+
+/**
+ * Count Mon–Fri days in [start, end] inclusive. Returns 0 if the range is
+ * invalid (end before start) or unparseable.
+ */
+export function workingDaysBetween(startIso: string, endIso: string): number {
+  const start = parseDay(startIso);
+  const end = parseDay(endIso);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return 0;
+  let days = 0;
+  for (let t = start; t <= end; t += DAY_MS) {
+    const dow = new Date(t).getUTCDay(); // 0 Sun … 6 Sat
+    if (dow !== 0 && dow !== 6) days += 1;
+  }
+  return days;
+}
+
+/** Two inclusive date ranges overlap on at least one day. */
+export function rangesOverlap(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
+  return parseDay(aStart) <= parseDay(bEnd) && parseDay(bStart) <= parseDay(aEnd);
+}
+
+const TRANSITIONS: Record<LeaveStatus, LeaveStatus[]> = {
+  pending: ['approved', 'rejected', 'cancelled'],
+  approved: ['cancelled'],
+  rejected: [],
+  cancelled: [],
+};
+
+/** Returns an error message if the status move is not allowed, else null. */
+export function transitionError(from: LeaveStatus, to: LeaveStatus): string | null {
+  return TRANSITIONS[from].includes(to) ? null : `cannot move a ${from} request to ${to}`;
+}
+
+/**
+ * The requester may cancel while pending, or cancel an approved request only
+ * while it has not yet started (start strictly after today).
+ */
+export function canCancel(status: LeaveStatus, startIso: string, todayIso: string): boolean {
+  if (status === 'pending') return true;
+  if (status === 'approved') return parseDay(startIso) > parseDay(todayIso);
+  return false;
+}
+
+export interface Balance {
+  quota: number;
+  used: number;
+  remaining: number;
+}
+
+/** Remaining = quota − approved working days (never below the negative of overuse). */
+export function computeBalance(quotaDays: number, approvedDays: number): Balance {
+  return { quota: quotaDays, used: approvedDays, remaining: Math.round((quotaDays - approvedDays) * 10) / 10 };
+}
