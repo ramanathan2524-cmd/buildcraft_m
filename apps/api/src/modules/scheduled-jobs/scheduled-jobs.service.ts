@@ -4,6 +4,7 @@ import { MaintenanceService } from '../maintenance/maintenance.service';
 import { AlertsService } from '../portfolio/alerts.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { RetentionService } from '../retention/retention.service';
+import { ReportsService } from '../reports/reports.service';
 import { JobKind, UpsertJobDto } from './dto/scheduled-jobs.dto';
 
 export interface ScheduledJob {
@@ -53,6 +54,7 @@ export class ScheduledJobsService {
     private readonly alerts: AlertsService,
     private readonly webhooks: WebhooksService,
     private readonly retention: RetentionService,
+    private readonly reports: ReportsService,
   ) {}
 
   private requireOrg(ctx: Ctx): string {
@@ -157,6 +159,10 @@ export class ScheduledJobsService {
     }
     if (kind === 'retention_sweep') {
       return { ...(await this.retention.run(ctx)) };
+    }
+    if (kind === 'report_snapshot') {
+      const snap = await this.reports.capture(ctx, 'scheduled');
+      return { snapshotId: snap.id, attentionItems: snap.payload.headline.attentionItems };
     }
     // portfolio_alerts
     const out = await this.alerts.run(ctx);

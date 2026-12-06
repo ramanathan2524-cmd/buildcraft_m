@@ -8,6 +8,6 @@ import { PortfolioService } from './portfolio.service';
   imports: [NotificationsModule],
   controllers: [PortfolioController],
   providers: [PortfolioService, AlertsService],
-  exports: [AlertsService], // the scheduled-jobs runner dispatches to it
+  exports: [AlertsService, PortfolioService], // the scheduled-jobs runner + reports roll-up consume these
 })
 export class PortfolioModule {}

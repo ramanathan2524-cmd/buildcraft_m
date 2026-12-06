@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
+  captureReportSnapshot,
   getRetentionSettings,
+  listReportSnapshots,
   listScheduledJobs,
   tickScheduledJobs,
   updateRetentionSettings,
   upsertScheduledJob,
   type JobRun,
+  type ReportSnapshot,
   type RetentionSettings,
   type ScheduledJob,
 } from '@/lib/api';
@@ -18,6 +21,7 @@ const KINDS: { kind: string; label: string; desc: string }[] = [
   { kind: 'portfolio_alerts', label: 'Portfolio alerts', desc: 'Notify owners of warranty/DLP expiry and overdue PPM.' },
   { kind: 'webhook_dispatch', label: 'Webhook dispatch', desc: 'Fan new audit events out to subscribed endpoints and deliver pending webhooks.' },
   { kind: 'retention_sweep', label: 'Retention sweep', desc: 'Prune expired operational data — API-key usage counters, terminal webhook deliveries, old job-run logs.' },
+  { kind: 'report_snapshot', label: 'Report snapshot', desc: 'Capture a point-in-time roll-up of portfolio health and the sales pipeline as a durable, queryable report.' },
 ];
 
 function fmt(ts: string | null) {
@@ -28,6 +32,7 @@ export default function JobsPage() {
   const { activeOrg } = useOrg();
   const [jobs, setJobs] = useState<ScheduledJob[]>([]);
   const [runs, setRuns] = useState<JobRun[]>([]);
+  const [snapshots, setSnapshots] = useState<ReportSnapshot[]>([]);
   const [retention, setRetention] = useState<RetentionSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -39,6 +44,7 @@ export default function JobsPage() {
       const d = await listScheduledJobs(activeOrg.id);
       setJobs(d.jobs); setRuns(d.recentRuns); setError(null);
       try { setRetention(await getRetentionSettings(activeOrg.id)); } catch { /* non-owner: leave null */ }
+      try { setSnapshots(await listReportSnapshots(activeOrg.id)); } catch { /* no portfolio:read: leave empty */ }
     }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg]);
@@ -138,6 +144,36 @@ export default function JobsPage() {
           </div>
         </div>
       )}
+
+      <div className="bc-card" style={{ marginBottom: 20 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+          <div style={{ fontWeight: 700 }}>Report snapshots</div>
+          <button className="bc-btn" style={{ background: 'var(--bc-secondary)' }} disabled={busy}
+            onClick={() => run(async () => { const s = await captureReportSnapshot(activeOrg.id); setNote(`Captured a report — ${s.payload.headline.attentionItems} item(s) need attention.`); })}>
+            Capture now
+          </button>
+        </div>
+        {snapshots.length === 0
+          ? <p className="bc-muted" style={{ fontSize: 13, margin: 0 }}>No snapshots yet — capture one, or schedule the report job above.</p>
+          : (
+            <div style={{ display: 'grid', gap: 8 }}>
+              {snapshots.slice(0, 8).map((s) => (
+                <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13, borderTop: '1px solid rgba(0,0,0,0.06)', paddingTop: 8 }}>
+                  <span className="bc-chip" style={{ background: s.source === 'scheduled' ? '#1f5fa8' : 'rgba(0,0,0,0.08)', color: s.source === 'scheduled' ? '#fff' : 'var(--bc-text)' }}>{s.source}</span>
+                  <span className="bc-muted">{fmt(s.generated_at)}</span>
+                  <span>·&nbsp;{s.payload.projects} projects</span>
+                  <span className="bc-chip" style={{ background: s.payload.headline.attentionItems > 0 ? '#8a6d1f' : '#1f7a4d', color: '#fff' }}>
+                    {s.payload.headline.attentionItems} to action
+                  </span>
+                  <span className="bc-muted">· {s.payload.headline.openDefects} open defects</span>
+                  <span className="bc-muted" style={{ marginLeft: 'auto' }}>
+                    pipeline {s.payload.pipeline.open} open / {s.payload.pipeline.won} won · weighted {Math.round(s.payload.pipeline.totalWeighted).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+      </div>
 
       <div className="bc-card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '10px 12px', fontWeight: 700 }}>Recent runs</div>

@@ -57,6 +57,7 @@ import { PayrollModule } from './modules/payroll/payroll.module';
 import { RetentionModule } from './modules/retention/retention.module';
 import { BrandingModule } from './modules/branding/branding.module';
 import { LeaveModule } from './modules/leave/leave.module';
+import { ReportsModule } from './modules/reports/reports.module';
 
 @Module({
   imports: [
@@ -113,6 +114,7 @@ import { LeaveModule } from './modules/leave/leave.module';
     RetentionModule,
     LeaveModule,
     BrandingModule,
+    ReportsModule,
   ],
   providers: [
     // Guard chain runs in this order:

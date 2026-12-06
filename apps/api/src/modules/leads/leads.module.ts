@@ -7,5 +7,6 @@ import { LeadsService } from './leads.service';
   imports: [AuthModule],
   controllers: [LeadsController],
   providers: [LeadsService],
+  exports: [LeadsService], // the reports roll-up consumes the pipeline summary
 })
 export class LeadsModule {}

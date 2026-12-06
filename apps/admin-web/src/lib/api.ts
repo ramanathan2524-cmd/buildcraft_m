@@ -1555,6 +1555,40 @@ export async function tickScheduledJobs(orgId: string): Promise<{ ran: number; r
   return (await apiFetch<{ data: { ran: number; results: TickResult[] } }>('/scheduled-jobs/tick', orgId, { method: 'POST' })).data;
 }
 
+// --- Report snapshots (phase 7) ------------------------------------------
+export interface ReportSnapshotPayload {
+  generatedAt: string;
+  projects: number;
+  totals: {
+    assets: number;
+    openDefects: number;
+    overdueWorkOrders: number;
+    overdueSchedules: number;
+    warrantyExpiring: number;
+    dlpExpiring: number;
+    openNcrs: number;
+    openIssues: number;
+    handoverAccepted: number;
+  };
+  pipeline: { open: number; won: number; lost: number; totalValue: number; totalWeighted: number };
+  headline: { attentionItems: number; openDefects: number; pipelineWeighted: number };
+}
+export interface ReportSnapshot {
+  id: string;
+  source: string;
+  generated_at: string;
+  payload: ReportSnapshotPayload;
+  created_at: string;
+}
+
+export async function listReportSnapshots(orgId: string): Promise<ReportSnapshot[]> {
+  return (await apiFetch<{ data: ReportSnapshot[] }>('/reports/snapshots', orgId)).data;
+}
+
+export async function captureReportSnapshot(orgId: string): Promise<ReportSnapshot> {
+  return (await apiFetch<{ data: ReportSnapshot }>('/reports/snapshots', orgId, { method: 'POST' })).data;
+}
+
 // --- Retention settings ----------------------------------------------------
 export interface RetentionSettings {
   apiKeyUsageDays: number;
