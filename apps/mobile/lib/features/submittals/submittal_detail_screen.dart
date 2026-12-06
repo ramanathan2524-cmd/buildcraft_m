@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import 'submittals_repository.dart';
 
 const _dispoLabels = {
@@ -30,8 +32,8 @@ class SubmittalDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Submittal')),
       body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
+        loading: () => const LoadingState(),
+        error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(submittalDetailProvider(id))),
         data: (d) {
           final s = d.submittal;
           final isOpen = s.status == 'open';
@@ -41,33 +43,42 @@ class SubmittalDetailScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text('${s.number} · ${s.title}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text(s.submittalType.replaceAll('_', ' ')),
-                const SizedBox(height: 8),
-                Chip(label: Text(s.status)),
-                const Divider(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Revisions', style: TextStyle(fontWeight: FontWeight.w700)),
-                    if (isOpen && !hasInFlight)
-                      TextButton.icon(
+                DetailHeaderCard(title: '${s.number} · ${s.title}', subtitle: s.submittalType.replaceAll('_', ' '), status: s.status),
+                const SizedBox(height: 20),
+                SectionHeader('Revisions', trailing: isOpen && !hasInFlight
+                    ? TextButton.icon(
                         onPressed: () async {
                           final notes = await _prompt(context, 'Transmittal notes (optional)');
                           await run(() => ref.read(submittalsRepositoryProvider).addRevision(id, notes: notes?.trim().isEmpty == true ? null : notes?.trim()));
                         },
-                        icon: const Icon(Icons.add),
+                        icon: const Icon(Icons.add, size: 18),
                         label: const Text('Add revision'),
-                      ),
-                  ],
-                ),
-                if (d.revisions.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No revisions yet.')),
-                ...d.revisions.map((r) => Card(
-                      child: ListTile(
-                        title: Text('Rev ${r.revision}'),
-                        subtitle: Text('${r.status}${r.disposition != null ? ' · ${r.disposition!.replaceAll('_', ' ')}' : ''}'),
-                        trailing: _revActions(context, ref, r, run),
+                      )
+                    : null),
+                if (d.revisions.isEmpty)
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No revisions yet.', style: TextStyle(color: BrandColors.textMuted))),
+                ...d.revisions.map((r) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: AppCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Rev ${r.revision}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                                  const SizedBox(height: 6),
+                                  Wrap(spacing: 6, children: [
+                                    StatusPill(r.status),
+                                    if (r.disposition != null) StatusPill(r.disposition!, icon: Icons.gavel),
+                                  ]),
+                                ],
+                              ),
+                            ),
+                            if (_revActions(context, ref, r, run) case final w?) Padding(padding: const EdgeInsets.only(left: 8), child: w),
+                          ],
+                        ),
                       ),
                     )),
               ],

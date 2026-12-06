@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import 'transmittals_repository.dart';
 
 /// A single transmittal: its header, the documents on it, and the lifecycle
@@ -28,8 +30,8 @@ class TransmittalDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Transmittal')),
       body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
+        loading: () => const LoadingState(),
+        error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(transmittalDetailProvider(id))),
         data: (d) {
           final t = d.transmittal;
           final isDraft = t.status == 'draft';
@@ -38,37 +40,50 @@ class TransmittalDetailScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text('${t.number} · ${t.subject}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text('To ${t.toParty} · ${t.purpose.replaceAll('_', ' ')} · ${t.method}'),
-                const SizedBox(height: 8),
-                Chip(label: Text(t.status)),
-                const Divider(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Documents', style: TextStyle(fontWeight: FontWeight.w700)),
-                    if (isDraft)
-                      TextButton.icon(
-                        onPressed: () => _addItemDialog(context, ref, id, run),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add'),
-                      ),
-                  ],
+                DetailHeaderCard(
+                  title: '${t.number} · ${t.subject}',
+                  subtitle: 'To ${t.toParty} · ${t.purpose.replaceAll('_', ' ')} · ${t.method}',
+                  status: t.status,
                 ),
-                if (d.items.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No documents on this transmittal.')),
-                ...d.items.map((it) => ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.description_outlined),
-                      title: Text(it.description ?? it.itemType),
-                      subtitle: Text('${it.itemType} · ${it.copies} cop${it.copies == 1 ? 'y' : 'ies'}'),
-                      trailing: isDraft
-                          ? IconButton(
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () => run(() => ref.read(transmittalsRepositoryProvider).removeItem(it.id)),
-                            )
-                          : null,
+                const SizedBox(height: 20),
+                SectionHeader('Documents', trailing: isDraft
+                    ? TextButton.icon(
+                        onPressed: () => _addItemDialog(context, ref, id, run),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Add'),
+                      )
+                    : null),
+                if (d.items.isEmpty)
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No documents on this transmittal.', style: TextStyle(color: BrandColors.textMuted))),
+                ...d.items.map((it) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: AppCard(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36, height: 36,
+                              decoration: BoxDecoration(color: BrandColors.surfaceMuted, borderRadius: BorderRadius.circular(10)),
+                              child: const Icon(Icons.description_outlined, size: 18, color: BrandColors.secondary),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(it.description ?? it.itemType, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                                  Text('${it.itemType} · ${it.copies} cop${it.copies == 1 ? 'y' : 'ies'}', style: const TextStyle(color: BrandColors.textMuted, fontSize: 12)),
+                                ],
+                              ),
+                            ),
+                            if (isDraft)
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, color: BrandColors.textMuted),
+                                onPressed: () => run(() => ref.read(transmittalsRepositoryProvider).removeItem(it.id)),
+                              ),
+                          ],
+                        ),
+                      ),
                     )),
                 const SizedBox(height: 24),
                 if (isDraft)

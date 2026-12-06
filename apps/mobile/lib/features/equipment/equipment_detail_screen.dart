@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import '../projects/projects_provider.dart';
 import 'equipment_repository.dart';
 
@@ -18,48 +20,80 @@ class EquipmentDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Equipment')),
       body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
+        loading: () => const LoadingState(),
+        error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(equipmentDetailProvider(id))),
         data: (d) {
           final e = d.equipment;
+          final hasRate = double.tryParse(e.dailyRate) != null && double.parse(e.dailyRate) > 0;
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(equipmentDetailProvider(id)),
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text('${e.code} · ${e.name}', style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 4),
-                Text('${_label(e.category)} · ${e.ownership} · status: ${e.status}'),
-                if (double.tryParse(e.dailyRate) != null && double.parse(e.dailyRate) > 0)
-                  Padding(padding: const EdgeInsets.only(top: 4), child: Text('Daily rate: ${e.dailyRate}')),
-                if (e.notes != null && e.notes!.isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(top: 4), child: Text(e.notes!)),
+                DetailHeaderCard(
+                  title: '${e.code} · ${e.name}',
+                  status: e.status,
+                  chips: [
+                    StatusPill(_label(e.category), icon: Icons.category_outlined, color: BrandColors.textMuted),
+                    StatusPill(e.ownership, icon: Icons.badge_outlined, color: BrandColors.textMuted),
+                  ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (hasRate) MetaRow('Daily rate', e.dailyRate),
+                      if (e.notes != null && e.notes!.isNotEmpty) MetaRow('Notes', e.notes!),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Wrap(spacing: 8, runSpacing: 8, children: _actionsFor(context, ref, e)),
-                const Divider(height: 32),
-                Row(
-                  children: [
-                    Text('Logs', style: Theme.of(context).textTheme.titleMedium),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: () => _addLogDialog(context, ref, e.id),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add log'),
+                const SizedBox(height: 20),
+                SectionHeader('Logs', trailing: TextButton.icon(
+                  onPressed: () => _addLogDialog(context, ref, e.id),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add log'),
+                )),
+                if (d.logs.isEmpty)
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('No logs yet.', style: TextStyle(color: BrandColors.textMuted)))
+                else
+                  for (final l in d.logs)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: AppCard(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36, height: 36,
+                              decoration: BoxDecoration(color: BrandColors.surfaceMuted, borderRadius: BorderRadius.circular(10)),
+                              child: const Icon(Icons.history, size: 18, color: BrandColors.secondary),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('${_label(l.logType)} · ${l.logDate}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                                  if ([
+                                    if (double.tryParse(l.hours) != null && double.parse(l.hours) > 0) '${l.hours} h',
+                                    if (double.tryParse(l.cost) != null && double.parse(l.cost) > 0) 'cost ${l.cost}',
+                                    if (l.note != null && l.note!.isNotEmpty) l.note!,
+                                  ].isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text([
+                                        if (double.tryParse(l.hours) != null && double.parse(l.hours) > 0) '${l.hours} h',
+                                        if (double.tryParse(l.cost) != null && double.parse(l.cost) > 0) 'cost ${l.cost}',
+                                        if (l.note != null && l.note!.isNotEmpty) l.note!,
+                                      ].join(' · '), style: const TextStyle(color: BrandColors.textMuted, fontSize: 13)),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-                if (d.logs.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('No logs yet.')),
-                for (final l in d.logs)
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.history),
-                    title: Text('${_label(l.logType)} · ${l.logDate}'),
-                    subtitle: Text([
-                      if (double.tryParse(l.hours) != null && double.parse(l.hours) > 0) '${l.hours} h',
-                      if (double.tryParse(l.cost) != null && double.parse(l.cost) > 0) 'cost ${l.cost}',
-                      if (l.note != null && l.note!.isNotEmpty) l.note!,
-                    ].join(' · ')),
-                  ),
               ],
             ),
           );

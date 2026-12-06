@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import 'rfqs_repository.dart';
 
 /// RFQ detail: items, invited vendors, lifecycle actions (send / cancel /
@@ -15,8 +17,8 @@ class RfqDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('RFQ')),
       body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
+        loading: () => const LoadingState(),
+        error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(rfqDetailProvider(id))),
         data: (d) {
           final r = d.rfq;
           return RefreshIndicator(
@@ -24,41 +26,58 @@ class RfqDetailScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Row(
-                  children: [
-                    Expanded(child: Text('${r.number} · ${r.title}', style: Theme.of(context).textTheme.titleLarge)),
-                    Chip(label: Text(r.status)),
-                  ],
-                ),
-                const SizedBox(height: 12),
+                DetailHeaderCard(title: '${r.number} · ${r.title}', status: r.status),
+                const SizedBox(height: 16),
                 Wrap(spacing: 8, runSpacing: 8, children: _actions(context, ref, d)),
-                const Divider(height: 32),
+                const SizedBox(height: 20),
 
-                Text('Items', style: Theme.of(context).textTheme.titleMedium),
-                for (final it in d.items)
-                  ListTile(dense: true, title: Text(it.description), trailing: Text('${it.quantity} ${it.unit}')),
-
-                const Divider(height: 32),
-                Row(
-                  children: [
-                    Text('Vendors', style: Theme.of(context).textTheme.titleMedium),
-                    const Spacer(),
-                    if (r.status == 'sent')
-                      TextButton.icon(
-                        onPressed: () => _recordQuoteDialog(context, ref, d),
-                        icon: const Icon(Icons.request_quote),
-                        label: const Text('Record quote'),
-                      ),
-                  ],
+                const SectionHeader('Items'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      children: [
+                        for (final it in d.items)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(it.description, style: const TextStyle(fontSize: 14))),
+                                Text('${it.quantity} ${it.unit}', style: const TextStyle(fontWeight: FontWeight.w700, color: BrandColors.textMuted)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
+
+                const SizedBox(height: 20),
+                SectionHeader('Vendors', trailing: r.status == 'sent'
+                    ? TextButton.icon(
+                        onPressed: () => _recordQuoteDialog(context, ref, d),
+                        icon: const Icon(Icons.request_quote, size: 18),
+                        label: const Text('Record quote'),
+                      )
+                    : null),
                 for (final v in d.vendors)
-                  ListTile(dense: true, title: Text(v.vendorName), trailing: Chip(label: Text(v.status))),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: AppCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(v.vendorName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+                          StatusPill(v.status),
+                        ],
+                      ),
+                    ),
+                  ),
 
                 if (d.quotations.isNotEmpty) ...[
-                  const Divider(height: 32),
-                  Text('Comparison', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  _ComparisonTable(detail: d),
+                  const SizedBox(height: 20),
+                  const SectionHeader('Comparison'),
+                  Card(child: Padding(padding: const EdgeInsets.all(12), child: _ComparisonTable(detail: d))),
                 ],
               ],
             ),

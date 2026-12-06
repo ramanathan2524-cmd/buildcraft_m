@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import 'inspections_repository.dart';
 
 const _responses = ['pass', 'fail', 'na'];
@@ -25,8 +27,8 @@ class InspectionDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Inspection')),
       body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
+        loading: () => const LoadingState(),
+        error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(inspectionDetailProvider(id))),
         data: (d) {
           final insp = d.inspection;
           final isDraft = insp.status == 'draft';
@@ -37,31 +39,38 @@ class InspectionDetailScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(insp.title.isEmpty ? '(untitled)' : insp.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Chip(label: Text(insp.status)),
-                const Divider(height: 24),
-                ...d.items.map((it) => Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
+                DetailHeaderCard(
+                  title: insp.title.isEmpty ? '(untitled)' : insp.title,
+                  status: insp.status,
+                  subtitle: isDraft && pending > 0 ? '$pending item(s) still to answer' : null,
+                ),
+                const SizedBox(height: 20),
+                const SectionHeader('Checklist'),
+                ...d.items.map((it) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: AppCard(
+                        padding: const EdgeInsets.all(14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(it.text),
-                            const SizedBox(height: 8),
+                            Text(it.text, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 10),
                             if (isDraft)
                               Wrap(
                                 spacing: 8,
                                 children: _responses.map((r) => ChoiceChip(
                                       label: Text(r.toUpperCase()),
                                       selected: it.response == r,
+                                      selectedColor: statusColor(r),
+                                      labelStyle: TextStyle(color: it.response == r ? Colors.white : BrandColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 12),
+                                      showCheckmark: false,
                                       onSelected: (_) => run(() => repo.respond(id, it.id, r, comment: it.comment)),
                                     )).toList(),
                               )
                             else
-                              Chip(label: Text(it.response.toUpperCase())),
+                              StatusPill(it.response),
                             if (it.comment != null && it.comment!.isNotEmpty)
-                              Padding(padding: const EdgeInsets.only(top: 6), child: Text(it.comment!, style: const TextStyle(color: Colors.black54))),
+                              Padding(padding: const EdgeInsets.only(top: 8), child: Text(it.comment!, style: const TextStyle(color: BrandColors.textMuted, fontSize: 13))),
                           ],
                         ),
                       ),

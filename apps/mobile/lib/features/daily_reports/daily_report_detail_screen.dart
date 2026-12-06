@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/ui/ui.dart';
 import 'daily_reports_repository.dart';
 
 const _metricLabels = {
@@ -32,8 +33,8 @@ class DailyReportDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Daily report')),
       body: detail.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
+        loading: () => const LoadingState(),
+        error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(dailyReportDetailProvider(id))),
         data: (r) {
           final isDraft = r.status == 'draft';
           final repo = ref.read(dailyReportsRepositoryProvider);
@@ -42,27 +43,33 @@ class DailyReportDetailScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(r.reportDate, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                    Chip(label: Text(r.status)),
-                  ],
+                DetailHeaderCard(title: r.reportDate, status: r.status),
+                const SizedBox(height: 20),
+                const SectionHeader('Consolidated metrics'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Column(
+                      children: [
+                        for (final e in _metricLabels.entries)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(e.value, style: const TextStyle(fontSize: 14))),
+                                Text('${r.metrics[e.key] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-                const Divider(height: 24),
-                const Text('Consolidated metrics', style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                ..._metricLabels.entries.map((e) => ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(e.value),
-                      trailing: Text('${r.metrics[e.key] ?? 0}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    )),
-                const Divider(height: 24),
+                const SizedBox(height: 20),
                 if (isDraft)
                   _EditForm(report: r, onSave: (summary, weather) => run(() => repo.update(r, summary: summary, weather: weather)))
                 else ...[
-                  if (r.weather != null && r.weather!.isNotEmpty) Text('Weather: ${r.weather}'),
+                  if (r.weather != null && r.weather!.isNotEmpty) MetaRow('Weather', r.weather!),
                   if (r.summary != null && r.summary!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(r.summary!)),
                 ],
                 const SizedBox(height: 16),

@@ -152,6 +152,79 @@ class BrandLogo extends StatelessWidget {
   }
 }
 
+// ── Detail header card ────────────────────────────────────────────────────────
+
+/// The standard header for a detail screen: a card with a title, an optional
+/// status pill, a muted subtitle, an optional chip row and any extra content.
+class DetailHeaderCard extends StatelessWidget {
+  const DetailHeaderCard({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.status,
+    this.chips = const [],
+    this.child,
+  });
+  final String title;
+  final String? subtitle;
+  final String? status;
+  final List<Widget> chips;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.2)),
+                ),
+                if (status != null) Padding(padding: const EdgeInsets.only(left: 10), child: StatusPill(status!)),
+              ],
+            ),
+            if (subtitle != null && subtitle!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(subtitle!, style: const TextStyle(color: BrandColors.textMuted, fontSize: 14)),
+            ],
+            if (chips.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(spacing: 6, runSpacing: 6, children: chips),
+            ],
+            if (child != null) ...[const SizedBox(height: 14), child!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A small label/value row for meta details inside a card.
+class MetaRow extends StatelessWidget {
+  const MetaRow(this.label, this.value, {super.key});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 120, child: Text(label, style: const TextStyle(color: BrandColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600))),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 14))),
+        ],
+      ),
+    );
+  }
+}
+
 // ── Section label ─────────────────────────────────────────────────────────────
 
 class SectionHeader extends StatelessWidget {
