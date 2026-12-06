@@ -23,7 +23,7 @@ const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 interface Notification { type: string; payload: Record<string, unknown> }
-interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number }; notificationsCreated: number }
+interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number; budgetOverruns: number }; recipients: { financeManagers: number }; notificationsCreated: number }
 
 d('HTTP e2e — portfolio alerts sweep', () => {
   let h: E2EHarness;
@@ -66,6 +66,12 @@ d('HTTP e2e — portfolio alerts sweep', () => {
     // so the breach fan-out itself is proven in the unit test).
     expect(typeof first.subjects.ticketsBreaching).toBe('number');
     expect(typeof first.subjects.ticketsEscalating).toBe('number');
+    // Likewise budget overruns: the count is reported and the finance:manage tier
+    // is resolved (the owner holds it); the overrun fan-out is proven in the unit
+    // test, since seeding a real overrun needs the full budget/expense-approval
+    // chain with a second project member (maker-checker).
+    expect(typeof first.subjects.budgetOverruns).toBe('number');
+    expect(first.recipients.financeManagers).toBeGreaterThanOrEqual(1);
     expect(first.notificationsCreated).toBeGreaterThanOrEqual(2); // warranty + schedule, to the owner
 
     // The owner received the warranty alert for this very asset.

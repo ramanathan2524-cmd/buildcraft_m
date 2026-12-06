@@ -33,6 +33,7 @@ function rowsFor(spec: {
   ticketmgr?: string[];
   ticketesc?: string[];
   leadmgr?: string[];
+  financemgr?: string[];
   sla?: Record<string, unknown>[];
   warranty?: Record<string, unknown>[];
   dlp?: Record<string, unknown>[];
@@ -41,6 +42,7 @@ function rowsFor(spec: {
   keys?: Record<string, unknown>[];
   tickets?: Record<string, unknown>[];
   leads?: Record<string, unknown>[];
+  budget?: Record<string, unknown>[];
 }) {
   return (sql: string, params: unknown[]): Record<string, unknown>[] => {
     if (sql.includes('from memberships')) {
@@ -51,6 +53,7 @@ function rowsFor(spec: {
         : key === 'ticket:manage' ? spec.ticketmgr ?? []
         : key === 'ticket:escalation' ? spec.ticketesc ?? []
         : key === 'lead:manage' ? spec.leadmgr ?? []
+        : key === 'finance:manage' ? spec.financemgr ?? []
         : [];
       return ids.map((user_id) => ({ user_id }));
     }
@@ -62,6 +65,7 @@ function rowsFor(spec: {
     if (sql.includes('from api_keys')) return spec.keys ?? [];
     if (sql.includes('from support_tickets')) return spec.tickets ?? [];
     if (sql.includes('from leads')) return spec.leads ?? [];
+    if (sql.includes('budget_lines')) return spec.budget ?? [];
     return [];
   };
 }
@@ -77,8 +81,8 @@ describe('AlertsService.run', () => {
     }));
     const out = await new AlertsService(db, svc).run(CTX);
 
-    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0 });
-    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0 });
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0, financeManagers: 0 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0, budgetOverruns: 0 });
     expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
 
     const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');
@@ -203,6 +207,29 @@ describe('AlertsService.run', () => {
     expect(nudges.map((c) => `${c.payload.leadId as string}→${c.userId}`).sort()).toEqual(['L1→OWN1', 'L2→M1']);
     expect(nudges.find((c) => c.payload.leadId === 'L1')!.key).toMatch(/^lead_followup:L1:\d{4}-\d{2}-\d{2}$/);
     expect(nudges.some((c) => c.payload.leadId === 'L3')).toBe(false);
+  });
+
+  it('alerts finance managers about a cost-code overrun only (not an under/near line)', async () => {
+    const { svc, calls } = fakeNotifs();
+    const db = fakeDb(rowsFor({
+      financemgr: ['F1', 'F2'],
+      budget: [
+        // Over: approved spend exceeds the budget → fires.
+        { project_id: 'PR1', project_name: 'Tower A', cost_code_id: 'CC1', code: '01-100', name: 'Concrete', budget: '100000', actual: '112500' },
+        // Near but not over (90% consumed) → no push (near stays a UI concern).
+        { project_id: 'PR1', project_name: 'Tower A', cost_code_id: 'CC2', code: '02-200', name: 'Steel', budget: '100000', actual: '90000' },
+      ],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.recipients.financeManagers).toBe(2);
+    expect(out.subjects.budgetOverruns).toBe(1); // only CC1
+
+    const overruns = calls.filter((c) => c.type === 'finance.budget_overrun');
+    expect(overruns.map((c) => c.userId).sort()).toEqual(['F1', 'F2']);
+    expect(overruns.every((c) => c.payload.costCodeId === 'CC1')).toBe(true);
+    expect(overruns[0].payload.overBy).toBe(12500);
+    expect(overruns[0].key).toMatch(/^budget_overrun:PR1:CC1:\d{4}-\d{2}-\d{2}$/);
   });
 
   it('does not count a notification that already existed (idempotent re-run)', async () => {

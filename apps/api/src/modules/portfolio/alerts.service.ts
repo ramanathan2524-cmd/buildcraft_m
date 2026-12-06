@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { isFollowUpDue } from '../leads/leads.util';
+import { budgetStatus, round2 } from '../finance/finance.util';
 import {
   computeSla,
   escalationDue,
@@ -16,7 +17,7 @@ const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
@@ -26,6 +27,7 @@ export interface AlertsSummary {
     ticketsBreaching: number;
     ticketsEscalating: number;
     leadFollowUpsDue: number;
+    budgetOverruns: number;
   };
   notificationsCreated: number;
 }
@@ -64,6 +66,7 @@ export class AlertsService {
       const ticketManagers = await this.membersWithPermission(client, 'ticket:manage');
       const ticketEscalators = await this.membersWithPermission(client, 'ticket:escalation');
       const leadManagers = await this.membersWithPermission(client, 'lead:manage');
+      const financeManagers = await this.membersWithPermission(client, 'finance:manage');
 
       let created = 0;
       const fanOut = async (
@@ -243,9 +246,45 @@ export class AlertsService {
         });
       }
 
+      // Budgeted cost-code lines overrun across active projects — push the
+      // overrun that the budget-health read model only shows on demand to the
+      // members who can act on it. The same pure `budgetStatus` classifies it,
+      // so what the finance page flags as `over` is exactly what fires here
+      // (one source of truth); only a hard overrun (actual > budget) alerts —
+      // the near-threshold stays a UI concern.
+      const budgetLines = (
+        await client.query(
+          `select p.id as project_id, p.name as project_name,
+                  cc.id as cost_code_id, cc.code, cc.name,
+                  bl.amount::numeric as budget,
+                  coalesce((select sum(e.amount) from expenses e
+                             where e.project_id = p.id and e.cost_code_id = cc.id and e.status = 'approved'), 0)::numeric as actual
+             from projects p
+             join budget_lines bl on bl.project_id = p.id
+             join cost_codes cc on cc.id = bl.cost_code_id
+            where p.status = 'active' and p.deleted_at is null and bl.amount > 0`,
+        )
+      ).rows as {
+        project_id: string; project_name: string; cost_code_id: string; code: string; name: string;
+        budget: number | string; actual: number | string;
+      }[];
+      const budgetOverruns = new Set<string>();
+      for (const b of budgetLines) {
+        const budget = round2(Number(b.budget) || 0);
+        const actual = round2(Number(b.actual) || 0);
+        if (budgetStatus(budget, actual) !== 'over') continue;
+        const key = `${b.project_id}:${b.cost_code_id}`;
+        budgetOverruns.add(key);
+        await fanOut(financeManagers, 'finance.budget_overrun', `budget_overrun:${key}`, {
+          projectId: b.project_id, projectName: b.project_name,
+          costCodeId: b.cost_code_id, code: b.code, name: b.name,
+          budget, actual, overBy: round2(actual - budget),
+        });
+      }
+
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
@@ -255,6 +294,7 @@ export class AlertsService {
           ticketsBreaching: breaching.size,
           ticketsEscalating: escalating.size,
           leadFollowUpsDue: leadFollowUpsDue.size,
+          budgetOverruns: budgetOverruns.size,
         },
         notificationsCreated: created,
       };

@@ -22,6 +22,12 @@ function describe(n: Notification): string {
       const title = (n.payload.title as string) ?? '';
       return `Lead follow-up due: ${num}${title ? ` — ${title}` : ''}`;
     }
+    case 'finance.budget_overrun': {
+      const code = (n.payload.code as string) ?? 'a cost code';
+      const project = (n.payload.projectName as string) ?? 'a project';
+      const overBy = n.payload.overBy;
+      return `Budget overrun: ${code} on ${project}${overBy != null ? ` — over by ${overBy}` : ''}`;
+    }
     default: return n.type;
   }
 }
