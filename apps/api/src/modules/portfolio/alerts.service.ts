@@ -5,6 +5,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { isFollowUpDue } from '../leads/leads.util';
 import { budgetStatus, round2 } from '../finance/finance.util';
 import { rfiResponseState } from '../rfis/rfis.util';
+import { submittalReviewState } from '../submittals/submittals.util';
 import {
   computeSla,
   escalationDue,
@@ -18,7 +19,7 @@ const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number; rfiAnswerers: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number; rfiAnswerers: number; submittalReviewers: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
@@ -30,6 +31,7 @@ export interface AlertsSummary {
     leadFollowUpsDue: number;
     budgetOverruns: number;
     rfisOverdue: number;
+    submittalsOverdue: number;
   };
   notificationsCreated: number;
 }
@@ -70,6 +72,7 @@ export class AlertsService {
       const leadManagers = await this.membersWithPermission(client, 'lead:manage');
       const financeManagers = await this.membersWithPermission(client, 'finance:manage');
       const rfiAnswerers = await this.membersWithPermission(client, 'rfi:answer');
+      const submittalReviewers = await this.membersWithPermission(client, 'submittal:review');
 
       let created = 0;
       const fanOut = async (
@@ -311,9 +314,37 @@ export class AlertsService {
         });
       }
 
+      // Open submittals past their review-by date — nudge the ball-in-court
+      // holder who owes the review (or, for one with no ball assigned, whoever
+      // can review submittals so it doesn't fall through). The worklist and this
+      // sweep share the same pure submittalReviewState, so what the submittal
+      // page flags overdue is exactly what fires here (one source of truth).
+      const overdueSubmittals = (
+        await client.query(
+          `select id, number, title, project_id, submittal_type, ball_in_court, status, required_by
+             from submittals
+            where status = 'open' and required_by is not null and required_by < current_date`,
+        )
+      ).rows as {
+        id: string; number: string; title: string; project_id: string;
+        submittal_type: string; ball_in_court: string | null; status: string; required_by: string;
+      }[];
+      const submittalsOverdue = new Set<string>();
+      for (const s of overdueSubmittals) {
+        const review = submittalReviewState(s, nowIso);
+        if (review.state !== 'overdue') continue; // belt-and-suspenders over the SQL date filter
+        submittalsOverdue.add(s.id);
+        const recipients = s.ball_in_court ? [s.ball_in_court] : submittalReviewers;
+        await fanOut(recipients, 'submittal.review_overdue', `submittal_overdue:${s.id}`, {
+          submittalId: s.id, number: s.number, title: s.title, projectId: s.project_id,
+          submittalType: s.submittal_type, ballInCourt: s.ball_in_court,
+          requiredBy: review.requiredBy, daysOverdue: -(review.daysRemaining ?? 0),
+        });
+      }
+
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length, rfiAnswerers: rfiAnswerers.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length, rfiAnswerers: rfiAnswerers.length, submittalReviewers: submittalReviewers.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
@@ -325,6 +356,7 @@ export class AlertsService {
           leadFollowUpsDue: leadFollowUpsDue.size,
           budgetOverruns: budgetOverruns.size,
           rfisOverdue: rfisOverdue.size,
+          submittalsOverdue: submittalsOverdue.size,
         },
         notificationsCreated: created,
       };

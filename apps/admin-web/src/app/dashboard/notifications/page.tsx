@@ -33,6 +33,12 @@ function describe(n: Notification): string {
       const days = n.payload.daysOverdue;
       return `RFI response overdue: ${num}${days != null ? ` — ${days}d late` : ''}`;
     }
+    case 'submittal.review_overdue': {
+      const num = (n.payload.number as string) ?? 'a submittal';
+      const title = (n.payload.title as string) ?? '';
+      const days = n.payload.daysOverdue;
+      return `Submittal review overdue: ${num}${title ? ` — ${title}` : ''}${days != null ? ` (${days}d late)` : ''}`;
+    }
     default: return n.type;
   }
 }

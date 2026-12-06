@@ -1559,7 +1559,7 @@ export async function getPortfolioOverview(orgId: string): Promise<PortfolioOver
 export interface AlertsSummary {
   date: string;
   recipients: { assetManagers: number; ppmPlanners: number };
-  subjects: { warrantyExpiring: number; dlpExpiring: number; workOrdersOverdue: number; schedulesOverdue: number; leadFollowUpsDue?: number; budgetOverruns?: number; rfisOverdue?: number };
+  subjects: { warrantyExpiring: number; dlpExpiring: number; workOrdersOverdue: number; schedulesOverdue: number; leadFollowUpsDue?: number; budgetOverruns?: number; rfisOverdue?: number; submittalsOverdue?: number };
   notificationsCreated: number;
 }
 

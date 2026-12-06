@@ -23,7 +23,7 @@ const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 interface Notification { type: string; payload: Record<string, unknown> }
-interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number; budgetOverruns: number; rfisOverdue: number }; recipients: { financeManagers: number; rfiAnswerers: number }; notificationsCreated: number }
+interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number; budgetOverruns: number; rfisOverdue: number; submittalsOverdue: number }; recipients: { financeManagers: number; rfiAnswerers: number; submittalReviewers: number }; notificationsCreated: number }
 
 d('HTTP e2e — portfolio alerts sweep', () => {
   let h: E2EHarness;
@@ -149,6 +149,37 @@ d('HTTP e2e — portfolio alerts sweep', () => {
     await runAlerts(owner);
     const after = (await feed(eng)).filter(
       (nn) => nn.type === 'rfi.response_overdue' && nn.payload.rfiId === rfi.id,
+    );
+    expect(after).toHaveLength(1);
+  });
+
+  it('nudges the ball-in-court holder of an overdue submittal', async () => {
+    const owner = await h.token(OWNER);
+    const eng = await h.token(ENGINEER);
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+
+    // The engineer (a project member) raises a submittal on their own court with
+    // a review-by date of yesterday → overdue. (required_by is back-datable
+    // through the API, so this fan-out is provable end-to-end.)
+    const sub = ((await h.call('/submittals', {
+      tok: eng, org: ACME, method: 'POST',
+      body: { projectId: PROJECT, title: 'Overdue rebar drawings', ballInCourt: ENGINEER, requiredBy: yesterday },
+    }).then((r) => r.json())) as { data: { id: string } }).data;
+
+    const summary = ((await runAlerts(owner).then((r) => r.json())) as { data: Summary }).data;
+    expect(summary.subjects.submittalsOverdue).toBeGreaterThanOrEqual(1);
+
+    // The ball-in-court holder (engineer) received the nudge for this submittal.
+    const nudges = (await feed(eng)).filter(
+      (nn) => nn.type === 'submittal.review_overdue' && nn.payload.submittalId === sub.id,
+    );
+    expect(nudges).toHaveLength(1);
+    expect(Number(nudges[0].payload.daysOverdue)).toBeGreaterThanOrEqual(1);
+
+    // Idempotent per day.
+    await runAlerts(owner);
+    const after = (await feed(eng)).filter(
+      (nn) => nn.type === 'submittal.review_overdue' && nn.payload.submittalId === sub.id,
     );
     expect(after).toHaveLength(1);
   });
