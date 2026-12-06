@@ -7,11 +7,13 @@ import {
   createTicket,
   getSlaSettings,
   getTicket,
+  getTicketAnalytics,
   listTickets,
   updateSlaSettings,
   updateTicket,
   type SlaSettings,
   type Ticket,
+  type TicketAnalytics,
   type TicketComment,
   type TicketSla,
 } from '@/lib/api';
@@ -97,8 +99,9 @@ export default function SupportPage() {
   const [internal, setInternal] = useState(false);
   const [resolution, setResolution] = useState('');
 
-  // SLA policy (only loads for ticket:manage holders; a 403 just hides the card)
+  // SLA policy + analytics (only load for ticket:manage holders; a 403 just hides them)
   const [sla, setSla] = useState<SlaSettings | null>(null);
+  const [analytics, setAnalytics] = useState<TicketAnalytics | null>(null);
 
   const load = useCallback(async () => {
     if (!activeOrg) return;
@@ -111,7 +114,8 @@ export default function SupportPage() {
   useEffect(() => {
     if (!activeOrg) return;
     getSlaSettings(activeOrg.id).then(setSla).catch(() => setSla(null));
-  }, [activeOrg]);
+    getTicketAnalytics(activeOrg.id).then(setAnalytics).catch(() => setAnalytics(null));
+  }, [activeOrg, tickets]);
 
   const refreshDetail = useCallback(async (id: string) => {
     if (!activeOrg) return;
@@ -159,6 +163,33 @@ export default function SupportPage() {
       <h1 style={{ marginTop: 0 }}>Support</h1>
       <p className="bc-muted" style={{ marginTop: 0 }}>Internal help desk — raise, triage and resolve tickets. Internal notes are hidden from the requester.</p>
       {error && <p className="bc-error">{error}</p>}
+
+      {/* Analytics (agents only) */}
+      {analytics && analytics.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 8 }}>
+            <div style={{ fontWeight: 700 }}>Help-desk health</div>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.total} total</span>
+            <span className="bc-chip" style={{ background: '#1f5fa8', color: '#fff' }}>{analytics.open} open</span>
+            {analytics.unanswered > 0 && <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>{analytics.unanswered} unanswered</span>}
+            <span className="bc-chip" style={{ background: analytics.sla.responseBreached + analytics.sla.resolutionBreached > 0 ? '#b23b3b' : '#1f7a4d', color: '#fff' }}>
+              SLA breach: {analytics.sla.responseBreached} resp / {analytics.sla.resolutionBreached} resol
+            </span>
+            <span className="bc-muted" style={{ fontSize: 13 }}>
+              avg first response {analytics.avgFirstResponseHours === null ? '—' : `${analytics.avgFirstResponseHours}h`}
+              {' · '}avg resolution {analytics.avgResolutionHours === null ? '—' : `${analytics.avgResolutionHours}h`}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {analytics.byPriority.filter((p) => p.count > 0).map((p) => (
+              <span key={p.priority} className="bc-chip" style={{ background: 'rgba(0,0,0,0.06)' }}>{p.priority}: {p.count}</span>
+            ))}
+            {analytics.byCategory.map((c) => (
+              <span key={c.category} className="bc-chip" style={{ background: 'rgba(0,0,0,0.06)' }}>{c.category}: {c.count}</span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Create */}
       <div className="bc-card" style={{ marginBottom: 16 }}>

@@ -228,3 +228,136 @@ export function computeSla(t: SlaInput, nowIso: string, policy: SlaPolicy = DEFA
     pausedMs: paused,
   };
 }
+
+// ── Analytics (throughput + SLA performance) ───────────────────────────────────
+
+/** Statuses in which a ticket is still being worked (not resolved/closed). */
+export const OPEN_TICKET_STATUSES = ['open', 'in_progress', 'waiting'] as const;
+/** Canonical display order for the status/priority breakdowns. */
+const STATUS_ORDER = ['open', 'in_progress', 'waiting', 'resolved', 'closed'];
+const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low'];
+
+export interface TicketStatRow extends SlaInput {
+  category: string;
+}
+
+export interface TicketAnalytics {
+  total: number;
+  open: number; // open + in_progress + waiting
+  resolved: number; // status resolved
+  closed: number;
+  unanswered: number; // still open-ish with no first response yet
+  byStatus: { status: string; count: number }[];
+  byPriority: { priority: string; count: number }[];
+  byCategory: { category: string; count: number }[];
+  sla: {
+    responseBreached: number;
+    resolutionBreached: number;
+    responseBreachRate: number | null; // breached / total, 1-dp percentage
+    resolutionBreachRate: number | null;
+  };
+  avgFirstResponseHours: number | null; // mean over tickets that have a first response
+  avgResolutionHours: number | null; // mean over tickets that reached resolved/closed
+}
+
+function isOpenStatus(status: string): boolean {
+  return (OPEN_TICKET_STATUSES as readonly string[]).includes(status);
+}
+
+function hours1(ms: number): number {
+  return Math.round((ms / 3_600_000) * 10) / 10;
+}
+
+function rate1(num: number, den: number): number | null {
+  if (den <= 0) return null;
+  return Math.round((num / den) * 1000) / 10;
+}
+
+function tally(order: string[], counts: Map<string, number>): { key: string; count: number }[] {
+  const seen = [...counts.keys()];
+  const ordered = [...order.filter((k) => counts.has(k)), ...seen.filter((k) => !order.includes(k)).sort()];
+  return ordered.map((key) => ({ key, count: counts.get(key) ?? 0 }));
+}
+
+/**
+ * Roll a set of tickets into a help-desk read model: the status/priority/
+ * category breakdowns, the open backlog and unanswered count, SLA breach counts
+ * and rates (judged by computeSla, so an open overdue ticket counts as
+ * breached), and the mean first-response and resolution times. Pure and
+ * decimal-safe; `now` and the policy are passed in so it unit-tests directly.
+ */
+export function summarizeTicketAnalytics(
+  rows: TicketStatRow[],
+  nowIso: string,
+  policy: SlaPolicy = DEFAULT_SLA_POLICY,
+): TicketAnalytics {
+  let open = 0;
+  let resolved = 0;
+  let closed = 0;
+  let unanswered = 0;
+  let responseBreached = 0;
+  let resolutionBreached = 0;
+  let respSum = 0;
+  let respN = 0;
+  let resoSum = 0;
+  let resoN = 0;
+  const byStatus = new Map<string, number>();
+  const byPriority = new Map<string, number>();
+  const byCategory = new Map<string, number>();
+
+  for (const r of rows) {
+    byStatus.set(r.status, (byStatus.get(r.status) ?? 0) + 1);
+    byPriority.set(r.priority, (byPriority.get(r.priority) ?? 0) + 1);
+    const category = (r.category && r.category.trim()) || 'other';
+    byCategory.set(category, (byCategory.get(category) ?? 0) + 1);
+
+    if (r.status === 'resolved') resolved += 1;
+    else if (r.status === 'closed') closed += 1;
+    else if (isOpenStatus(r.status)) open += 1;
+
+    if (isOpenStatus(r.status) && r.first_response_at === null) unanswered += 1;
+
+    const sla = computeSla(r, nowIso, policy);
+    if (sla.responseBreached) responseBreached += 1;
+    if (sla.resolutionBreached) resolutionBreached += 1;
+
+    const created = Date.parse(r.created_at);
+    if (r.first_response_at) {
+      const t = Date.parse(r.first_response_at);
+      if (Number.isFinite(created) && Number.isFinite(t) && t >= created) {
+        respSum += t - created;
+        respN += 1;
+      }
+    }
+    const doneIso = r.resolved_at ?? (r.status === 'closed' ? r.closed_at : null);
+    if (doneIso) {
+      const t = Date.parse(doneIso);
+      if (Number.isFinite(created) && Number.isFinite(t) && t >= created) {
+        resoSum += t - created;
+        resoN += 1;
+      }
+    }
+  }
+
+  const total = rows.length;
+  return {
+    total,
+    open,
+    resolved,
+    closed,
+    unanswered,
+    byStatus: tally(STATUS_ORDER, byStatus).map((x) => ({ status: x.key, count: x.count })),
+    byPriority: tally(PRIORITY_ORDER, byPriority).map((x) => ({ priority: x.key, count: x.count })),
+    byCategory: [...byCategory.entries()]
+      .map(([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category)),
+    sla: {
+      responseBreached,
+      resolutionBreached,
+      responseBreachRate: rate1(responseBreached, total),
+      resolutionBreachRate: rate1(resolutionBreached, total),
+    },
+    avgFirstResponseHours: respN > 0 ? hours1(respSum / respN) : null,
+    avgResolutionHours: resoN > 0 ? hours1(resoSum / resoN) : null,
+  };
+}

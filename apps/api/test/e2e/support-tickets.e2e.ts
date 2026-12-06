@@ -225,6 +225,35 @@ d('HTTP e2e — support tickets', () => {
     expect(t.sla.responseHours).toBe(2);
   });
 
+  it('rolls up help-desk analytics, gated by ticket:manage', async () => {
+    const owner = await h.token(OWNER);
+
+    // Seed a couple of tickets so the roll-up has something to count.
+    await h.call('/support-tickets', { tok: owner, org: ACME, method: 'POST', body: { subject: 'Printer down', body: 'x', priority: 'urgent', category: 'incident' } });
+    await h.call('/support-tickets', { tok: owner, org: ACME, method: 'POST', body: { subject: 'How do I export?', body: 'y', priority: 'low', category: 'question' } });
+
+    const a = await json<{
+      total: number; open: number; unanswered: number;
+      byStatus: { status: string; count: number }[];
+      byPriority: { priority: string; count: number }[];
+      byCategory: { category: string; count: number }[];
+      sla: { responseBreached: number; resolutionBreached: number; responseBreachRate: number | null };
+      avgFirstResponseHours: number | null; avgResolutionHours: number | null;
+    }>(await h.call('/support-tickets/analytics', { tok: owner, org: ACME }));
+
+    expect(a.total).toBeGreaterThanOrEqual(2);
+    expect(a.open).toBeGreaterThanOrEqual(2);
+    expect(a.unanswered).toBeGreaterThanOrEqual(2); // freshly raised, no first response
+    expect(a.byPriority.find((p) => p.priority === 'urgent')!.count).toBeGreaterThanOrEqual(1);
+    expect(a.byStatus.find((s) => s.status === 'open')!.count).toBeGreaterThanOrEqual(2);
+    expect(a.sla.responseBreachRate).not.toBeNull();
+
+    // A Worker has ticket:read/create/comment but NOT ticket:manage → 403.
+    expect((await h.call('/support-tickets/analytics', { tok: await h.token(WORKER), org: ACME })).status).toBe(403);
+    // A Client has no help-desk access at all.
+    expect((await h.call('/support-tickets/analytics', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('isolates tenants', async () => {
     const t = await json<Ticket>(
       await h.call('/support-tickets', { tok: await h.token(OWNER), org: ACME, method: 'POST', body: { subject: 'Acme only', body: 'secret' } }),

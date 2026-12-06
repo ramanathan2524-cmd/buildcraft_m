@@ -16,11 +16,14 @@ import {
   requiresResolution,
   shouldStampFirstResponse,
   slaPolicyFromRow,
+  summarizeTicketAnalytics,
   transitionError,
   visibleComments,
   type SlaPolicy,
   type SlaSettingsRow,
   type SlaStatus,
+  type TicketAnalytics,
+  type TicketStatRow,
 } from './support-tickets.util';
 
 export interface Ticket {
@@ -195,6 +198,28 @@ export class SupportTicketsService {
         )
       ).rows as TicketComment[];
       return { ticket: withSla(ticket, now, policy), comments: visibleComments(all, canSeeInternal) };
+    });
+  }
+
+  /**
+   * Help-desk analytics across the org's tickets: status/priority/category
+   * breakdowns, open backlog + unanswered, SLA breach counts/rates (judged
+   * against the org's effective policy) and mean first-response / resolution
+   * times. Read-only; the maths lives in a pure util.
+   */
+  async analytics(ctx: Ctx): Promise<TicketAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const policy = await this.loadSlaPolicy(client);
+      const rows = (
+        await client.query(
+          `select priority, category, status, created_at, first_response_at, resolved_at, closed_at,
+                  waiting_ms, waiting_since
+             from support_tickets`,
+        )
+      ).rows as TicketStatRow[];
+      return summarizeTicketAnalytics(rows, now, policy);
     });
   }
 

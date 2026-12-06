@@ -39,6 +39,13 @@ export class SupportTicketsController {
     return { data: await this.tickets.updateSlaSettings(ctx, dto) };
   }
 
+  // Triage/reporting view — agents only.
+  @Get('analytics')
+  @RequirePermission('ticket:manage')
+  async analytics(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.tickets.analytics(ctx) };
+  }
+
   @Get(':id')
   @RequirePermission('ticket:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

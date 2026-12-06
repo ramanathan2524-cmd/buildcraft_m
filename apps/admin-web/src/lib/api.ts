@@ -1803,6 +1803,23 @@ export async function updateSlaSettings(
   return (await apiFetch<{ data: SlaPolicy }>('/support-tickets/sla', orgId, { method: 'PUT', body: JSON.stringify(input) })).data;
 }
 
+export interface TicketAnalytics {
+  total: number;
+  open: number;
+  resolved: number;
+  closed: number;
+  unanswered: number;
+  byStatus: { status: string; count: number }[];
+  byPriority: { priority: string; count: number }[];
+  byCategory: { category: string; count: number }[];
+  sla: { responseBreached: number; resolutionBreached: number; responseBreachRate: number | null; resolutionBreachRate: number | null };
+  avgFirstResponseHours: number | null;
+  avgResolutionHours: number | null;
+}
+export async function getTicketAnalytics(orgId: string): Promise<TicketAnalytics> {
+  return (await apiFetch<{ data: TicketAnalytics }>('/support-tickets/analytics', orgId)).data;
+}
+
 // --- Custom branding -------------------------------------------------------
 export interface Branding {
   displayName: string | null;

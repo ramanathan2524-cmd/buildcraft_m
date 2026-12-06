@@ -9,8 +9,10 @@ import {
   shouldStampFirstResponse,
   slaPolicyFromRow,
   slaTargets,
+  summarizeTicketAnalytics,
   transitionError,
   visibleComments,
+  type TicketStatRow,
 } from '../support-tickets.util';
 
 const HOUR = 3_600_000;
@@ -273,6 +275,75 @@ describe('support-tickets.util', () => {
       // response due stays created + 4h regardless of the (huge) pause.
       expect(s.responseDueAt).toBe('2026-01-01T04:00:00.000Z');
       expect(s.responded).toBe(true); // first_response_at at 0.5h
+    });
+  });
+
+  describe('summarizeTicketAnalytics', () => {
+    const NOW = '2026-01-10T00:00:00.000Z';
+    const row = (r: Partial<TicketStatRow> & Pick<TicketStatRow, 'priority' | 'category' | 'status' | 'created_at'>): TicketStatRow => ({
+      first_response_at: null, resolved_at: null, closed_at: null, waiting_ms: 0, waiting_since: null, ...r,
+    });
+    const rows: TicketStatRow[] = [
+      // urgent, open, never answered, a day old → response (1h) & resolution (8h) breached
+      row({ priority: 'urgent', category: 'incident', status: 'open', created_at: '2026-01-09T00:00:00.000Z' }),
+      // high, in_progress, answered in 1h (ok), unresolved 2 days → resolution (24h) breached, response ok
+      row({ priority: 'high', category: 'bug', status: 'in_progress', created_at: '2026-01-08T00:00:00.000Z', first_response_at: '2026-01-08T01:00:00.000Z' }),
+      // medium, resolved in 24h (within 72h) answered in 2h → no breach
+      row({ priority: 'medium', category: 'request', status: 'resolved', created_at: '2026-01-01T00:00:00.000Z', first_response_at: '2026-01-01T02:00:00.000Z', resolved_at: '2026-01-02T00:00:00.000Z' }),
+      // low, closed in 72h (within 168h) answered in 5h → no breach; done = closed_at
+      row({ priority: 'low', category: 'question', status: 'closed', created_at: '2026-01-01T00:00:00.000Z', first_response_at: '2026-01-01T05:00:00.000Z', closed_at: '2026-01-04T00:00:00.000Z' }),
+      // medium, waiting, never answered, a day old → response (8h) breached, resolution (72h) not yet
+      row({ priority: 'medium', category: 'request', status: 'waiting', created_at: '2026-01-09T00:00:00.000Z' }),
+    ];
+
+    it('counts the funnel, backlog and unanswered', () => {
+      const a = summarizeTicketAnalytics(rows, NOW);
+      expect(a.total).toBe(5);
+      expect(a.open).toBe(3); // open + in_progress + waiting
+      expect(a.resolved).toBe(1);
+      expect(a.closed).toBe(1);
+      expect(a.unanswered).toBe(2); // #1 open + #5 waiting, both without a first response
+    });
+
+    it('breaks down by status, priority and category', () => {
+      const a = summarizeTicketAnalytics(rows, NOW);
+      expect(a.byStatus).toEqual([
+        { status: 'open', count: 1 },
+        { status: 'in_progress', count: 1 },
+        { status: 'waiting', count: 1 },
+        { status: 'resolved', count: 1 },
+        { status: 'closed', count: 1 },
+      ]);
+      expect(a.byPriority).toEqual([
+        { priority: 'urgent', count: 1 },
+        { priority: 'high', count: 1 },
+        { priority: 'medium', count: 2 },
+        { priority: 'low', count: 1 },
+      ]);
+      expect(a.byCategory.find((c) => c.category === 'request')).toEqual({ category: 'request', count: 2 });
+    });
+
+    it('counts SLA breaches (open overdue tickets included) and rates', () => {
+      const a = summarizeTicketAnalytics(rows, NOW);
+      expect(a.sla.responseBreached).toBe(2); // #1 urgent, #5 medium
+      expect(a.sla.resolutionBreached).toBe(2); // #1 urgent, #2 high
+      expect(a.sla.responseBreachRate).toBe(40); // 2 / 5
+      expect(a.sla.resolutionBreachRate).toBe(40);
+    });
+
+    it('averages first-response and resolution times over the tickets that reached them', () => {
+      const a = summarizeTicketAnalytics(rows, NOW);
+      expect(a.avgFirstResponseHours).toBe(2.7); // (1 + 2 + 5) / 3
+      expect(a.avgResolutionHours).toBe(48); // (24 + 72) / 2
+    });
+
+    it('handles an empty set with null rates and averages', () => {
+      const a = summarizeTicketAnalytics([], NOW);
+      expect(a.total).toBe(0);
+      expect(a.byStatus).toEqual([]);
+      expect(a.sla.responseBreachRate).toBeNull();
+      expect(a.avgFirstResponseHours).toBeNull();
+      expect(a.avgResolutionHours).toBeNull();
     });
   });
 });
