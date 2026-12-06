@@ -4,6 +4,7 @@ import { DbService } from '../../db/db.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { isFollowUpDue } from '../leads/leads.util';
 import { budgetStatus, round2 } from '../finance/finance.util';
+import { rfiResponseState } from '../rfis/rfis.util';
 import {
   computeSla,
   escalationDue,
@@ -17,7 +18,7 @@ const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number; rfiAnswerers: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
@@ -28,6 +29,7 @@ export interface AlertsSummary {
     ticketsEscalating: number;
     leadFollowUpsDue: number;
     budgetOverruns: number;
+    rfisOverdue: number;
   };
   notificationsCreated: number;
 }
@@ -67,6 +69,7 @@ export class AlertsService {
       const ticketEscalators = await this.membersWithPermission(client, 'ticket:escalation');
       const leadManagers = await this.membersWithPermission(client, 'lead:manage');
       const financeManagers = await this.membersWithPermission(client, 'finance:manage');
+      const rfiAnswerers = await this.membersWithPermission(client, 'rfi:answer');
 
       let created = 0;
       const fanOut = async (
@@ -282,9 +285,35 @@ export class AlertsService {
         });
       }
 
+      // Open RFIs past their response due date — nudge the assignee who owes
+      // the answer (or, for an unassigned RFI, whoever can answer RFIs so it
+      // doesn't fall through). The worklist and this sweep share the same pure
+      // rfiResponseState, so what the RFI page flags overdue is what fires here.
+      const overdueRfis = (
+        await client.query(
+          `select id, number, subject, project_id, assignee_id, status, due_date, answered_at
+             from rfis
+            where status = 'open' and due_date is not null and due_date < current_date`,
+        )
+      ).rows as {
+        id: string; number: string; subject: string; project_id: string;
+        assignee_id: string | null; status: string; due_date: string; answered_at: string | null;
+      }[];
+      const rfisOverdue = new Set<string>();
+      for (const r of overdueRfis) {
+        const resp = rfiResponseState(r, nowIso);
+        if (resp.state !== 'overdue') continue; // belt-and-suspenders over the SQL date filter
+        rfisOverdue.add(r.id);
+        const recipients = r.assignee_id ? [r.assignee_id] : rfiAnswerers;
+        await fanOut(recipients, 'rfi.response_overdue', `rfi_overdue:${r.id}`, {
+          rfiId: r.id, number: r.number, subject: r.subject, projectId: r.project_id,
+          assigneeId: r.assignee_id, dueDate: resp.dueDate, daysOverdue: -(resp.daysRemaining ?? 0),
+        });
+      }
+
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length, rfiAnswerers: rfiAnswerers.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
@@ -295,6 +324,7 @@ export class AlertsService {
           ticketsEscalating: escalating.size,
           leadFollowUpsDue: leadFollowUpsDue.size,
           budgetOverruns: budgetOverruns.size,
+          rfisOverdue: rfisOverdue.size,
         },
         notificationsCreated: created,
       };

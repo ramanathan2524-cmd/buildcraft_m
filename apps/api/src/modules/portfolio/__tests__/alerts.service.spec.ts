@@ -34,6 +34,7 @@ function rowsFor(spec: {
   ticketesc?: string[];
   leadmgr?: string[];
   financemgr?: string[];
+  rfianswer?: string[];
   sla?: Record<string, unknown>[];
   warranty?: Record<string, unknown>[];
   dlp?: Record<string, unknown>[];
@@ -43,6 +44,7 @@ function rowsFor(spec: {
   tickets?: Record<string, unknown>[];
   leads?: Record<string, unknown>[];
   budget?: Record<string, unknown>[];
+  rfis?: Record<string, unknown>[];
 }) {
   return (sql: string, params: unknown[]): Record<string, unknown>[] => {
     if (sql.includes('from memberships')) {
@@ -54,6 +56,7 @@ function rowsFor(spec: {
         : key === 'ticket:escalation' ? spec.ticketesc ?? []
         : key === 'lead:manage' ? spec.leadmgr ?? []
         : key === 'finance:manage' ? spec.financemgr ?? []
+        : key === 'rfi:answer' ? spec.rfianswer ?? []
         : [];
       return ids.map((user_id) => ({ user_id }));
     }
@@ -66,6 +69,7 @@ function rowsFor(spec: {
     if (sql.includes('from support_tickets')) return spec.tickets ?? [];
     if (sql.includes('from leads')) return spec.leads ?? [];
     if (sql.includes('budget_lines')) return spec.budget ?? [];
+    if (sql.includes('from rfis')) return spec.rfis ?? [];
     return [];
   };
 }
@@ -81,8 +85,8 @@ describe('AlertsService.run', () => {
     }));
     const out = await new AlertsService(db, svc).run(CTX);
 
-    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0, financeManagers: 0 });
-    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0, budgetOverruns: 0 });
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0, financeManagers: 0, rfiAnswerers: 0 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0, budgetOverruns: 0, rfisOverdue: 0 });
     expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
 
     const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');
@@ -230,6 +234,30 @@ describe('AlertsService.run', () => {
     expect(overruns.every((c) => c.payload.costCodeId === 'CC1')).toBe(true);
     expect(overruns[0].payload.overBy).toBe(12500);
     expect(overruns[0].key).toMatch(/^budget_overrun:PR1:CC1:\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('nudges the assignee of an overdue RFI (and falls back to answerers when unassigned)', async () => {
+    const { svc, calls } = fakeNotifs();
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const db = fakeDb(rowsFor({
+      rfianswer: ['ANS1'],
+      rfis: [
+        // Assigned & overdue → the assignee.
+        { id: 'RF1', number: 'RFI-001', subject: 'Clash', project_id: 'PR1', assignee_id: 'ENG1', status: 'open', due_date: twoDaysAgo, answered_at: null },
+        // Unassigned & overdue → the rfi:answer holders.
+        { id: 'RF2', number: 'RFI-002', subject: 'Spec', project_id: 'PR1', assignee_id: null, status: 'open', due_date: twoDaysAgo, answered_at: null },
+      ],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.recipients.rfiAnswerers).toBe(1);
+    expect(out.subjects.rfisOverdue).toBe(2);
+
+    const nudges = calls.filter((c) => c.type === 'rfi.response_overdue');
+    expect(nudges.map((c) => `${c.payload.rfiId as string}→${c.userId}`).sort()).toEqual(['RF1→ENG1', 'RF2→ANS1']);
+    const rf1 = nudges.find((c) => c.payload.rfiId === 'RF1')!;
+    expect(rf1.payload.daysOverdue).toBe(2);
+    expect(rf1.key).toMatch(/^rfi_overdue:RF1:\d{4}-\d{2}-\d{2}$/);
   });
 
   it('does not count a notification that already existed (idempotent re-run)', async () => {

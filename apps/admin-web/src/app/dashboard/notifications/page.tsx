@@ -28,6 +28,11 @@ function describe(n: Notification): string {
       const overBy = n.payload.overBy;
       return `Budget overrun: ${code} on ${project}${overBy != null ? ` — over by ${overBy}` : ''}`;
     }
+    case 'rfi.response_overdue': {
+      const num = (n.payload.number as string) ?? 'an RFI';
+      const days = n.payload.daysOverdue;
+      return `RFI response overdue: ${num}${days != null ? ` — ${days}d late` : ''}`;
+    }
     default: return n.type;
   }
 }

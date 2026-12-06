@@ -23,7 +23,7 @@ const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 interface Notification { type: string; payload: Record<string, unknown> }
-interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number; budgetOverruns: number }; recipients: { financeManagers: number }; notificationsCreated: number }
+interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number; budgetOverruns: number; rfisOverdue: number }; recipients: { financeManagers: number; rfiAnswerers: number }; notificationsCreated: number }
 
 d('HTTP e2e — portfolio alerts sweep', () => {
   let h: E2EHarness;
@@ -72,6 +72,7 @@ d('HTTP e2e — portfolio alerts sweep', () => {
     // chain with a second project member (maker-checker).
     expect(typeof first.subjects.budgetOverruns).toBe('number');
     expect(first.recipients.financeManagers).toBeGreaterThanOrEqual(1);
+    expect(typeof first.subjects.rfisOverdue).toBe('number');
     expect(first.notificationsCreated).toBeGreaterThanOrEqual(2); // warranty + schedule, to the owner
 
     // The owner received the warranty alert for this very asset.
@@ -116,6 +117,38 @@ d('HTTP e2e — portfolio alerts sweep', () => {
     await runAlerts(owner);
     const after = (await feed(owner)).filter(
       (nn) => nn.type === 'lead.followup_due' && nn.payload.leadId === lead.id,
+    );
+    expect(after).toHaveLength(1);
+  });
+
+  it('nudges the assignee of an overdue RFI', async () => {
+    const owner = await h.token(OWNER);
+    const eng = await h.token(ENGINEER);
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+
+    // The engineer (a project member) raises an RFI assigned to themselves,
+    // with a response due yesterday → overdue. (The due date is back-datable
+    // through the API, so this fan-out is provable end-to-end, unlike a ticket.)
+    const rfi = ((await h.call('/rfis', {
+      tok: eng, org: ACME, method: 'POST',
+      body: { projectId: PROJECT, subject: 'Overdue clash', question: 'Resolve C3', assigneeId: ENGINEER, dueDate: yesterday },
+    }).then((r) => r.json())) as { data: { id: string; response: { state: string } } }).data;
+    expect(rfi.response.state).toBe('overdue');
+
+    const summary = ((await runAlerts(owner).then((r) => r.json())) as { data: Summary }).data;
+    expect(summary.subjects.rfisOverdue).toBeGreaterThanOrEqual(1);
+
+    // The assignee (engineer) received the nudge for this RFI.
+    const nudges = (await feed(eng)).filter(
+      (nn) => nn.type === 'rfi.response_overdue' && nn.payload.rfiId === rfi.id,
+    );
+    expect(nudges).toHaveLength(1);
+    expect(Number(nudges[0].payload.daysOverdue)).toBeGreaterThanOrEqual(1);
+
+    // Idempotent per day.
+    await runAlerts(owner);
+    const after = (await feed(eng)).filter(
+      (nn) => nn.type === 'rfi.response_overdue' && nn.payload.rfiId === rfi.id,
     );
     expect(after).toHaveLength(1);
   });

@@ -57,7 +57,7 @@ export default function PortfolioPage() {
             setSweep(null); setError(null);
             try {
               const s = await runPortfolioAlerts(activeOrg.id);
-              setSweep(`Alerts sweep: ${s.notificationsCreated} new notification(s) for ${s.subjects.warrantyExpiring} warranty, ${s.subjects.dlpExpiring} DLP, ${s.subjects.workOrdersOverdue} overdue work order(s), ${s.subjects.schedulesOverdue} overdue schedule(s), ${s.subjects.leadFollowUpsDue ?? 0} lead follow-up(s) due, ${s.subjects.budgetOverruns ?? 0} budget overrun(s).`);
+              setSweep(`Alerts sweep: ${s.notificationsCreated} new notification(s) for ${s.subjects.warrantyExpiring} warranty, ${s.subjects.dlpExpiring} DLP, ${s.subjects.workOrdersOverdue} overdue work order(s), ${s.subjects.schedulesOverdue} overdue schedule(s), ${s.subjects.leadFollowUpsDue ?? 0} lead follow-up(s) due, ${s.subjects.budgetOverruns ?? 0} budget overrun(s), ${s.subjects.rfisOverdue ?? 0} overdue RFI(s).`);
             } catch (e) { setError(e instanceof Error ? e.message : 'Sweep failed'); }
           }}>Run alerts sweep</button>
           <button className="bc-btn" disabled={loading} onClick={() => load()}>Refresh</button>
