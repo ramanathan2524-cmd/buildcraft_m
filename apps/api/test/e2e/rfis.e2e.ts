@@ -17,7 +17,11 @@ const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
-interface Rfi { id: string; number: string; status: string; version: number; answered_by: string | null; closed_by: string | null }
+interface RfiResponse { state: string; dueDate: string | null; daysRemaining: number | null; overdue: boolean; answeredLate: boolean | null }
+interface Rfi { id: string; number: string; status: string; version: number; answered_by: string | null; closed_by: string | null; response?: RfiResponse }
+interface WorklistItem { id: string; number: string; state: string; daysRemaining: number }
+
+const dateOffset = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 d('HTTP e2e — RFIs', () => {
   let h: E2EHarness;
@@ -98,6 +102,33 @@ d('HTTP e2e — RFIs', () => {
     expect(ok.status).toBe(200);
     const stale = await h.call(`/rfis/${rfi.id}`, { tok: eng, org: ACME, method: 'PATCH', body: { status: 'closed' }, headers: { 'if-match': String(rfi.version) } });
     expect(stale.status).toBe(409);
+  });
+
+  it('computes response state and lists an overdue RFI on the worklist', async () => {
+    const eng = await h.token(ENGINEER);
+
+    // An RFI whose response was due two days ago → overdue.
+    const overdue = ((await (await raise(eng, {
+      projectId: PROJECT, subject: 'Overdue clash', question: 'Resolve clash at grid C3', dueDate: dateOffset(-2),
+    })).json()) as { data: Rfi }).data;
+    expect(overdue.response?.state).toBe('overdue');
+    expect(overdue.response?.overdue).toBe(true);
+    expect(overdue.response?.daysRemaining).toBe(-2);
+
+    // An RFI due well in the future → on_track, not on the worklist.
+    const future = ((await (await raise(eng, {
+      projectId: PROJECT, subject: 'Future query', question: 'Later', dueDate: dateOffset(30),
+    })).json()) as { data: Rfi }).data;
+    expect(future.response?.state).toBe('on_track');
+
+    // The worklist carries the overdue one (most-overdue first) but not the future one.
+    const wl = ((await (await h.call(`/rfis/response-due?projectId=${PROJECT}`, { tok: eng, org: ACME })).json()) as { data: WorklistItem[] }).data;
+    const mine = wl.find((i) => i.id === overdue.id);
+    expect(mine?.state).toBe('overdue');
+    expect(wl.some((i) => i.id === future.id)).toBe(false);
+
+    // A client without rfi:read cannot reach the worklist.
+    expect((await h.call(`/rfis/response-due?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
   it('another tenant cannot see this org’s RFIs [§15.17]', async () => {

@@ -6,11 +6,26 @@ import {
   answerRfi,
   createRfi,
   listProjects,
+  listRfiResponseDue,
   listRfis,
   updateRfi,
   type Project,
   type Rfi,
+  type RfiResponse,
+  type RfiWorklistItem,
 } from '@/lib/api';
+
+/** Colour + label for an RFI's response state. */
+function responseChip(resp: RfiResponse | undefined): { label: string; bg: string } | null {
+  if (!resp) return null;
+  switch (resp.state) {
+    case 'overdue': return { label: `Overdue ${Math.abs(resp.daysRemaining ?? 0)}d`, bg: '#b23b3b' };
+    case 'due_soon': return { label: resp.daysRemaining === 0 ? 'Due today' : `Due in ${resp.daysRemaining}d`, bg: '#8a6d1f' };
+    case 'on_track': return { label: `Due in ${resp.daysRemaining}d`, bg: '#1f7a4d' };
+    case 'answered': return resp.answeredLate ? { label: 'Answered late', bg: '#c2570f' } : { label: 'Answered', bg: '#1f7a4d' };
+    default: return null; // no_due_date / closed → no chip
+  }
+}
 
 export default function RfisPage() {
   const { activeOrg } = useOrg();
@@ -20,6 +35,8 @@ export default function RfisPage() {
   const [subject, setSubject] = useState('');
   const [question, setQuestion] = useState('');
   const [priority, setPriority] = useState('medium');
+  const [dueDate, setDueDate] = useState('');
+  const [worklist, setWorklist] = useState<RfiWorklistItem[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,6 +51,7 @@ export default function RfisPage() {
     if (!activeOrg || !projectId) return;
     try {
       setRfis(await listRfis(activeOrg.id, projectId));
+      setWorklist(await listRfiResponseDue(activeOrg.id, { projectId }));
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load RFIs'); }
   }, [activeOrg, projectId]);
 
@@ -43,8 +61,8 @@ export default function RfisPage() {
     e.preventDefault();
     if (!activeOrg || !projectId || subject.trim().length < 2 || question.trim().length < 2) return;
     try {
-      await createRfi(activeOrg.id, { projectId, subject: subject.trim(), question: question.trim(), priority });
-      setSubject(''); setQuestion('');
+      await createRfi(activeOrg.id, { projectId, subject: subject.trim(), question: question.trim(), priority, dueDate: dueDate || undefined });
+      setSubject(''); setQuestion(''); setDueDate('');
       await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to raise RFI'); }
   }
@@ -76,6 +94,33 @@ export default function RfisPage() {
         </select>
       </div>
 
+      {worklist.length > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 8 }}>
+            <div style={{ fontWeight: 700 }}>Response due</div>
+            {worklist.some((i) => i.state === 'overdue') && (
+              <span className="bc-chip" style={{ background: '#b23b3b', color: '#fff' }}>{worklist.filter((i) => i.state === 'overdue').length} overdue</span>
+            )}
+            {worklist.some((i) => i.state === 'due_soon') && (
+              <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>{worklist.filter((i) => i.state === 'due_soon').length} due soon</span>
+            )}
+            <span className="bc-muted" style={{ fontSize: 13 }}>worst first</span>
+          </div>
+          <div style={{ display: 'grid', gap: 4 }}>
+            {worklist.map((i) => (
+              <div key={i.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <span className="bc-chip" style={{ background: i.state === 'overdue' ? '#b23b3b' : '#8a6d1f', color: '#fff', minWidth: 92, textAlign: 'center' }}>
+                  {i.state === 'overdue' ? `Overdue ${Math.abs(i.daysRemaining)}d` : i.daysRemaining === 0 ? 'Due today' : `Due in ${i.daysRemaining}d`}
+                </span>
+                <span className="bc-muted" style={{ fontSize: 12, width: 64 }}>{i.number}</span>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.subject}</span>
+                <span className="bc-muted" style={{ fontSize: 12 }}>{i.dueDate}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {projectId && (
         <form onSubmit={raise} className="bc-card">
           <div style={{ display: 'flex', gap: 10 }}>
@@ -84,6 +129,9 @@ export default function RfisPage() {
               <select id="rpri" className="bc-input" value={priority} onChange={(e) => setPriority(e.target.value)}>
                 {['low', 'medium', 'high'].map((x) => <option key={x} value={x}>{x}</option>)}
               </select>
+            </div>
+            <div><label className="bc-label" htmlFor="rdue">Response due</label>
+              <input id="rdue" type="date" className="bc-input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             </div>
           </div>
           <label className="bc-label" htmlFor="rq" style={{ marginTop: 8 }}>Question</label>
@@ -100,6 +148,7 @@ export default function RfisPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div><strong>{r.number}</strong> — {r.subject} <span className="bc-chip" style={{ marginLeft: 6 }}>{r.priority}</span></div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {(() => { const c = responseChip(r.response); return c ? <span className="bc-chip" style={{ background: c.bg, color: '#fff' }}>{c.label}</span> : null; })()}
                 <span className="bc-chip">{r.status}</span>
                 {r.status === 'open' && <button className="bc-btn" onClick={() => answer(r)}>Answer</button>}
                 {r.status !== 'closed' && <button className="bc-btn" style={{ background: 'var(--bc-primary)' }} onClick={() => setStatus(r, 'closed')}>Close</button>}

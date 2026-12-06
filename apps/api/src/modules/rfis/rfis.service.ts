@@ -8,6 +8,13 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { AnswerRfiDto, CreateRfiDto, UpdateRfiDto } from './dto/rfis.dto';
+import {
+  buildRfiResponseWorklist,
+  rfiResponseState,
+  type RfiResponse,
+  type RfiWorklistItem,
+  type RfiWorklistRow,
+} from './rfis.util';
 
 export interface Rfi {
   id: string;
@@ -22,12 +29,21 @@ export interface Rfi {
   answer: string | null;
   answered_by: string | null;
   closed_by: string | null;
+  due_date: string | null;
+  answered_at: string | null;
   version: number;
   created_at: string;
 }
 
+export type RfiWithResponse = Rfi & { response: RfiResponse };
+
 const COLS = `id, project_id, number, subject, question, drawing_id, assignee_id, status,
-  priority, answer, answered_by, closed_by, version, created_at`;
+  priority, answer, answered_by, closed_by, due_date, answered_at, version, created_at`;
+
+/** Attach the computed day-granular response (due/overdue) state to an RFI. */
+function withResponse(rfi: Rfi, nowIso: string): RfiWithResponse {
+  return { ...rfi, response: rfiResponseState(rfi, nowIso) };
+}
 
 interface Ctx {
   orgId: string | null;
@@ -106,26 +122,65 @@ export class RfisService {
     throw new ConflictException('Could not allocate an RFI number — please retry');
   }
 
-  async list(ctx: Ctx, projectId: string): Promise<Rfi[]> {
+  async list(ctx: Ctx, projectId: string): Promise<RfiWithResponse[]> {
     const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
-      client.query(`select ${COLS} from rfis where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as Rfi[]),
+      client
+        .query(`select ${COLS} from rfis where project_id = $1 order by created_at desc`, [projectId])
+        .then((r) => (r.rows as Rfi[]).map((x) => withResponse(x, now))),
     );
   }
 
-  async get(ctx: Ctx, id: string): Promise<Rfi> {
+  async get(ctx: Ctx, id: string): Promise<RfiWithResponse> {
     const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
     const r = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${COLS} from rfis where id = $1`, [id]).then((x) => x.rows[0] as Rfi | undefined),
     );
     if (!r) throw new NotFoundException('RFI not found');
-    return r;
+    return withResponse(r, now);
+  }
+
+  /**
+   * The actionable RFI worklist: open RFIs with a due date that are overdue or
+   * due soon, most-urgent-first. Scoped to the projects the caller can see (org
+   * RLS + project access); `projectId` narrows to one project, `scope=mine` to
+   * the RFIs assigned to the caller. The ranking lives in a pure util.
+   */
+  async responseDue(
+    ctx: Ctx,
+    opts: { projectId?: string; scope?: string } = {},
+  ): Promise<RfiWorklistItem[]> {
+    const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const where: string[] = [`status = 'open'`, `due_date is not null`];
+      const params: unknown[] = [];
+      if (opts.projectId) {
+        params.push(opts.projectId);
+        where.push(`project_id = $${params.length}`);
+      }
+      if (opts.scope === 'mine') {
+        params.push(ctx.userId);
+        where.push(`assignee_id = $${params.length}`);
+      }
+      const rows = (
+        await client.query(
+          `select id, number, subject, project_id, priority, assignee_id, status, due_date, answered_at
+             from rfis where ${where.join(' and ')}`,
+          params,
+        )
+      ).rows as RfiWorklistRow[];
+      return buildRfiResponseWorklist(rows, now);
+    });
   }
 
   /** Answer an open RFI (requires rfi:answer). */
-  async answer(ctx: Ctx, id: string, dto: AnswerRfiDto, expectedVersion: number): Promise<Rfi> {
+  async answer(ctx: Ctx, id: string, dto: AnswerRfiDto, expectedVersion: number): Promise<RfiWithResponse> {
     const orgId = this.requireOrg(ctx);
     if (Number.isNaN(expectedVersion)) throw new BadRequestException('If-Match version is required');
+    const now = new Date().toISOString();
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const cur = (await client.query(`select status, version from rfis where id = $1`, [id])).rows[0] as { status: string; version: number } | undefined;
       if (!cur) throw new NotFoundException('RFI not found');
@@ -139,14 +194,15 @@ export class RfisService {
         )
       ).rows[0] as Rfi | undefined;
       if (!updated) throw new ConflictException('Concurrent modification');
-      return updated;
+      return withResponse(updated, now);
     });
   }
 
   /** Close / reopen / reassign (requires rfi:update). */
-  async update(ctx: Ctx, id: string, dto: UpdateRfiDto, expectedVersion: number): Promise<Rfi> {
+  async update(ctx: Ctx, id: string, dto: UpdateRfiDto, expectedVersion: number): Promise<RfiWithResponse> {
     const orgId = this.requireOrg(ctx);
     if (Number.isNaN(expectedVersion)) throw new BadRequestException('If-Match version is required');
+    const now = new Date().toISOString();
     const current = await this.get(ctx, id);
     if (current.version !== expectedVersion) throw new ConflictException('RFI changed — refetch and retry');
 
@@ -174,7 +230,7 @@ export class RfisService {
         )
       ).rows[0] as Rfi | undefined;
       if (!updated) throw new ConflictException('Concurrent modification');
-      return updated;
+      return withResponse(updated, now);
     });
   }
 }

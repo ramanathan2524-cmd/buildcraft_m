@@ -516,6 +516,14 @@ export async function approveDrawingRevision(orgId: string, drawingId: string, r
   return (await apiFetch<{ data: DrawingRevision }>(`/drawings/${drawingId}/revisions/${revId}/approve`, orgId, { method: 'POST' })).data;
 }
 
+export type RfiResponseState = 'no_due_date' | 'on_track' | 'due_soon' | 'overdue' | 'answered' | 'closed';
+export interface RfiResponse {
+  state: RfiResponseState;
+  dueDate: string | null;
+  daysRemaining: number | null;
+  overdue: boolean;
+  answeredLate: boolean | null;
+}
 export interface Rfi {
   id: string;
   number: string;
@@ -524,15 +532,37 @@ export interface Rfi {
   status: string;
   priority: string;
   answer: string | null;
+  response?: RfiResponse;
   version: number;
+}
+export interface RfiWorklistItem {
+  id: string;
+  number: string;
+  subject: string;
+  projectId: string;
+  priority: string;
+  assigneeId: string | null;
+  state: 'overdue' | 'due_soon';
+  dueDate: string;
+  daysRemaining: number;
 }
 
 export async function listRfis(orgId: string, projectId: string): Promise<Rfi[]> {
   return (await apiFetch<{ data: Rfi[] }>(`/rfis?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
+export async function listRfiResponseDue(
+  orgId: string,
+  opts: { projectId?: string; scope?: string } = {},
+): Promise<RfiWorklistItem[]> {
+  const qs = new URLSearchParams();
+  if (opts.projectId) qs.set('projectId', opts.projectId);
+  if (opts.scope) qs.set('scope', opts.scope);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return (await apiFetch<{ data: RfiWorklistItem[] }>(`/rfis/response-due${suffix}`, orgId)).data;
+}
 export async function createRfi(
   orgId: string,
-  input: { projectId: string; subject: string; question: string; priority?: string },
+  input: { projectId: string; subject: string; question: string; priority?: string; dueDate?: string },
 ): Promise<Rfi> {
   return (await apiFetch<{ data: Rfi }>('/rfis', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }

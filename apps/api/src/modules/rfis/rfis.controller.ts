@@ -22,6 +22,17 @@ export class RfisController {
     return { data: await this.rfis.create(ctx, dto) };
   }
 
+  // The actionable worklist — literal path declared before ':id'.
+  @Get('response-due')
+  @RequirePermission('rfi:read')
+  async responseDue(
+    @CurrentContext() ctx: RequestContext,
+    @Query('projectId') projectId?: string,
+    @Query('scope') scope?: string,
+  ) {
+    return { data: await this.rfis.responseDue(ctx, { projectId, scope }) };
+  }
+
   @Get(':id')
   @RequirePermission('rfi:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
