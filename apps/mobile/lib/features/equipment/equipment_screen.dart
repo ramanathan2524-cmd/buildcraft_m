@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import 'equipment_repository.dart';
 
 const _statuses = ['available', 'assigned', 'maintenance', 'retired'];
@@ -49,23 +51,46 @@ class EquipmentScreen extends ConsumerWidget {
           ),
           Expanded(
             child: equipment.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Failed: $e')),
+              loading: () => const LoadingState(),
+              error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(equipmentListProvider)),
               data: (list) {
-                if (list.isEmpty) return const Center(child: Text('No equipment.'));
+                if (list.isEmpty) {
+                  return const EmptyState(icon: Icons.precision_manufacturing, title: 'No equipment', message: 'Register plant & machinery to track it here.');
+                }
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(equipmentListProvider),
                   child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
                       final e = list[i];
-                      return ListTile(
-                        leading: Icon(_icon(e.category)),
-                        title: Text('${e.code} · ${e.name}'),
-                        subtitle: Text('${_label(e.category)} · ${e.ownership}'),
-                        trailing: _StatusChip(e.status),
+                      return AppCard(
                         onTap: () => context.push('/equipment/${e.id}'),
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(color: statusColor(e.status).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                              child: Icon(_icon(e.category), color: statusColor(e.status)),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('${e.code} · ${e.name}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 2),
+                                  Text('${_label(e.category)} · ${e.ownership}', style: const TextStyle(color: BrandColors.textMuted, fontSize: 13)),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            StatusPill(e.status),
+                          ],
+                        ),
                       );
                     },
                   ),
@@ -156,24 +181,3 @@ class EquipmentScreen extends ConsumerWidget {
   }
 }
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip(this.status);
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = switch (status) {
-      'available' => Colors.green,
-      'assigned' => Colors.blue,
-      'maintenance' => Colors.orange,
-      'retired' => Colors.grey,
-      _ => Colors.grey,
-    };
-    return Chip(
-      label: Text(status, style: const TextStyle(fontSize: 12)),
-      backgroundColor: color.withValues(alpha: 0.15),
-      side: BorderSide(color: color.withValues(alpha: 0.4)),
-      visualDensity: VisualDensity.compact,
-    );
-  }
-}

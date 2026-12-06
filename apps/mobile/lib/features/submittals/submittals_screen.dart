@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/selected_project.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import '../common/project_picker.dart';
 import 'submittals_repository.dart';
 
@@ -27,22 +29,40 @@ class SubmittalsScreen extends ConsumerWidget {
           const ProjectPicker(),
           Expanded(
             child: submittals.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Failed: $e')),
+              loading: () => const LoadingState(),
+              error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(submittalsProvider)),
               data: (list) {
-                if (list.isEmpty) return const Center(child: Text('No submittals on this project.'));
+                if (list.isEmpty) {
+                  return const EmptyState(icon: Icons.upload_file, title: 'No submittals', message: 'No submittals on this project yet.');
+                }
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(submittalsProvider),
                   child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
                       final s = list[i];
-                      return ListTile(
-                        title: Text('${s.number} · ${s.title}'),
-                        subtitle: Text(s.submittalType.replaceAll('_', ' ')),
-                        trailing: Chip(label: Text(s.status)),
+                      return AppCard(
                         onTap: () => context.push('/submittals/${s.id}'),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('${s.number} · ${s.title}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 6),
+                                  Text(s.submittalType.replaceAll('_', ' '), style: const TextStyle(color: BrandColors.textMuted, fontSize: 13)),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            StatusPill(s.status),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.chevron_right, color: BrandColors.textMuted),
+                          ],
+                        ),
                       );
                     },
                   ),

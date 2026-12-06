@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/selected_project.dart';
+import '../../core/ui/ui.dart';
 import '../common/project_picker.dart';
 import 'inspections_repository.dart';
 
@@ -27,22 +28,39 @@ class InspectionsScreen extends ConsumerWidget {
           const ProjectPicker(),
           Expanded(
             child: inspections.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Failed: $e')),
+              loading: () => const LoadingState(),
+              error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(inspectionsProvider)),
               data: (list) {
-                if (list.isEmpty) return const Center(child: Text('No inspections on this project.'));
+                if (list.isEmpty) {
+                  return const EmptyState(icon: Icons.fact_check_outlined, title: 'No inspections', message: 'No inspections on this project yet.');
+                }
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(inspectionsProvider),
                   child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
                       final it = list[i];
-                      return ListTile(
-                        leading: const Icon(Icons.fact_check_outlined),
-                        title: Text(it.title.isEmpty ? '(untitled)' : it.title),
-                        trailing: Chip(label: Text(it.status)),
+                      return AppCard(
                         onTap: () => context.push('/inspections/${it.id}'),
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44, height: 44,
+                              decoration: BoxDecoration(color: statusColor(it.status).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                              child: Icon(Icons.fact_check_outlined, color: statusColor(it.status)),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(it.title.isEmpty ? '(untitled)' : it.title,
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                            ),
+                            const SizedBox(width: 10),
+                            StatusPill(it.status),
+                          ],
+                        ),
                       );
                     },
                   ),

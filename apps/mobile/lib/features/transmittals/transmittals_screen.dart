@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import '../projects/projects_provider.dart';
 import 'transmittals_repository.dart';
 
@@ -48,22 +50,38 @@ class TransmittalsScreen extends ConsumerWidget {
               ),
               Expanded(
                 child: transmittals.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Center(child: Text('Failed: $e')),
+                  loading: () => const LoadingState(),
+                  error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(transmittalsProvider)),
                   data: (list) {
-                    if (list.isEmpty) return const Center(child: Text('No transmittals yet.'));
+                    if (list.isEmpty) {
+                      return const EmptyState(icon: Icons.outgoing_mail, title: 'No transmittals', message: 'Create a transmittal to issue documents.');
+                    }
                     return RefreshIndicator(
                       onRefresh: () async => ref.invalidate(transmittalsProvider),
                       child: ListView.separated(
+                        padding: const EdgeInsets.all(16),
                         itemCount: list.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, i) {
                           final t = list[i];
-                          return ListTile(
-                            title: Text('${t.number} · ${t.subject}'),
-                            subtitle: Text('To ${t.toParty} · ${_label(t.purpose)}'),
-                            trailing: Chip(label: Text(t.status)),
+                          return AppCard(
                             onTap: () => context.push('/transmittals/${t.id}'),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('${t.number} · ${t.subject}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                                      const SizedBox(height: 4),
+                                      Text('To ${t.toParty} · ${_label(t.purpose)}', style: const TextStyle(color: BrandColors.textMuted, fontSize: 13)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                StatusPill(t.status),
+                              ],
+                            ),
                           );
                         },
                       ),

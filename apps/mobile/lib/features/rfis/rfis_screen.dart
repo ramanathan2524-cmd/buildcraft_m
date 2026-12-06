@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/selected_project.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import '../common/project_picker.dart';
 import 'rfis_repository.dart';
 
@@ -26,22 +28,46 @@ class RfisScreen extends ConsumerWidget {
           const ProjectPicker(),
           Expanded(
             child: rfis.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Failed: $e')),
+              loading: () => const LoadingState(),
+              error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(rfisProvider)),
               data: (list) {
-                if (list.isEmpty) return const Center(child: Text('No RFIs on this project.'));
+                if (list.isEmpty) {
+                  return const EmptyState(icon: Icons.help_outline, title: 'No RFIs', message: 'No requests for information on this project yet.');
+                }
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(rfisProvider),
                   child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
                       final r = list[i];
-                      return ListTile(
-                        title: Text('${r.number} · ${r.subject}'),
-                        subtitle: Text('${r.priority} · ${r.status}${r.answer != null ? '\nA: ${r.answer}' : ''}'),
-                        isThreeLine: r.answer != null,
-                        trailing: _actions(context, ref, r),
+                      return AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text('${r.number} · ${r.subject}',
+                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                                ),
+                                if (_actions(context, ref, r) case final w?) w,
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(spacing: 6, children: [StatusPill(r.priority), StatusPill(r.status)]),
+                            if (r.answer != null) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(color: BrandColors.surfaceMuted, borderRadius: BorderRadius.circular(10)),
+                                child: Text('Answer: ${r.answer}', style: const TextStyle(fontSize: 13, color: BrandColors.textPrimary)),
+                              ),
+                            ],
+                          ],
+                        ),
                       );
                     },
                   ),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/selected_project.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import '../common/project_picker.dart';
 import 'drawings_repository.dart';
 
@@ -27,23 +29,45 @@ class DrawingsScreen extends ConsumerWidget {
           const ProjectPicker(),
           Expanded(
             child: drawings.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Failed: $e')),
+              loading: () => const LoadingState(),
+              error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(drawingsProvider)),
               data: (list) {
-                if (list.isEmpty) return const Center(child: Text('No drawings on this project.'));
+                if (list.isEmpty) {
+                  return const EmptyState(icon: Icons.architecture, title: 'No drawings', message: 'The drawing register for this project is empty.');
+                }
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(drawingsProvider),
                   child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
                       final d = list[i];
-                      return ListTile(
-                        leading: const Icon(Icons.architecture),
-                        title: Text('${d.number} · ${d.title}'),
-                        subtitle: Text(d.discipline),
-                        trailing: Chip(label: Text(d.status)),
+                      return AppCard(
                         onTap: () => context.push('/drawings/${d.id}'),
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44, height: 44,
+                              decoration: BoxDecoration(color: BrandColors.secondary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                              child: const Icon(Icons.architecture, color: BrandColors.secondary),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('${d.number} · ${d.title}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 2),
+                                  Text(d.discipline, style: const TextStyle(color: BrandColors.textMuted, fontSize: 13)),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            StatusPill(d.status),
+                          ],
+                        ),
                       );
                     },
                   ),

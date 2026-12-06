@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/selected_project.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import '../common/project_picker.dart';
 import 'daily_reports_repository.dart';
 
@@ -27,23 +29,46 @@ class DailyReportsScreen extends ConsumerWidget {
           const ProjectPicker(),
           Expanded(
             child: reports.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Failed: $e')),
+              loading: () => const LoadingState(),
+              error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(dailyReportsProvider)),
               data: (list) {
-                if (list.isEmpty) return const Center(child: Text("No reports yet — generate today's."));
+                if (list.isEmpty) {
+                  return const EmptyState(icon: Icons.article_outlined, title: 'No reports yet', message: "Generate today's report to get started.");
+                }
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(dailyReportsProvider),
                   child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
                       final r = list[i];
-                      return ListTile(
-                        leading: const Icon(Icons.article_outlined),
-                        title: Text(r.reportDate),
-                        subtitle: Text('Attendance ${r.metrics['attendance_count'] ?? 0} · Tasks ${r.metrics['tasks_completed'] ?? 0}'),
-                        trailing: Chip(label: Text(r.status)),
+                      return AppCard(
                         onTap: () => context.push('/daily-reports/${r.id}'),
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44, height: 44,
+                              decoration: BoxDecoration(color: BrandColors.info.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                              child: const Icon(Icons.article_outlined, color: BrandColors.info),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(r.reportDate, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 2),
+                                  Text('Attendance ${r.metrics['attendance_count'] ?? 0} · Tasks ${r.metrics['tasks_completed'] ?? 0}',
+                                      style: const TextStyle(color: BrandColors.textMuted, fontSize: 13)),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            StatusPill(r.status),
+                          ],
+                        ),
                       );
                     },
                   ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/ui/ui.dart';
 import '../projects/projects_provider.dart';
 import '../procurement/vendors_repository.dart';
 import 'rfqs_repository.dart';
@@ -49,21 +50,29 @@ class RfqsScreen extends ConsumerWidget {
               ),
               Expanded(
                 child: rfqs.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Center(child: Text('Failed: $e')),
+                  loading: () => const LoadingState(),
+                  error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(rfqsProvider)),
                   data: (list) {
-                    if (list.isEmpty) return const Center(child: Text('No RFQs yet.'));
+                    if (list.isEmpty) {
+                      return const EmptyState(icon: Icons.request_quote, title: 'No RFQs', message: 'Raise a request for quotation to invite vendors.');
+                    }
                     return RefreshIndicator(
                       onRefresh: () async => ref.invalidate(rfqsProvider),
                       child: ListView.separated(
+                        padding: const EdgeInsets.all(16),
                         itemCount: list.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, i) {
                           final r = list[i];
-                          return ListTile(
-                            title: Text('${r.number} · ${r.title}'),
-                            trailing: Chip(label: Text(r.status)),
+                          return AppCard(
                             onTap: () => context.push('/rfqs/${r.id}'),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text('${r.number} · ${r.title}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+                                const SizedBox(width: 10),
+                                StatusPill(r.status),
+                              ],
+                            ),
                           );
                         },
                       ),
