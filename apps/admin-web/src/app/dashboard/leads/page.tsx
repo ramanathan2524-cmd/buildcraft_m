@@ -7,6 +7,7 @@ import {
   convertLead,
   createLead,
   getLead,
+  leadAnalytics,
   leadFollowUps,
   leadPipeline,
   listLeads,
@@ -14,6 +15,7 @@ import {
   updateLead,
   type Lead,
   type LeadActivity,
+  type LeadAnalytics,
   type LeadFollowUp,
   type Pipeline,
 } from '@/lib/api';
@@ -43,6 +45,7 @@ export default function LeadsPage() {
   const { activeOrg } = useOrg();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
+  const [analytics, setAnalytics] = useState<LeadAnalytics | null>(null);
   const [dueFollowUps, setDueFollowUps] = useState<LeadFollowUp[]>([]);
   const [followUpAt, setFollowUpAt] = useState('');
   const [filter, setFilter] = useState('');
@@ -64,12 +67,13 @@ export default function LeadsPage() {
   const load = useCallback(async () => {
     if (!activeOrg) return;
     try {
-      const [ls, pipe, due] = await Promise.all([
+      const [ls, pipe, due, ana] = await Promise.all([
         listLeads(activeOrg.id, filter ? { stage: filter } : undefined),
         leadPipeline(activeOrg.id),
         leadFollowUps(activeOrg.id, 'due'),
+        leadAnalytics(activeOrg.id),
       ]);
-      setLeads(ls); setPipeline(pipe); setDueFollowUps(due); setError(null);
+      setLeads(ls); setPipeline(pipe); setDueFollowUps(due); setAnalytics(ana); setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, filter]);
 
@@ -125,6 +129,53 @@ export default function LeadsPage() {
             <div style={{ fontWeight: 700 }}>Pipeline</div>
             <div style={{ marginTop: 6 }}>value {money(pipeline.totalValue)}</div>
             <div className="bc-muted" style={{ fontSize: 13 }}>weighted {money(pipeline.totalWeighted)}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Win/loss analytics */}
+      {analytics && analytics.closed > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 10 }}>
+            <div style={{ fontWeight: 700 }}>Win / loss</div>
+            <span className="bc-chip" style={{ background: '#1f7a4d', color: '#fff' }}>
+              win rate {analytics.winRate === null ? '—' : `${analytics.winRate}%`}
+            </span>
+            <span className="bc-muted" style={{ fontSize: 13 }}>
+              {analytics.won} won · {analytics.lost} lost · {analytics.open} open
+            </span>
+            <span className="bc-muted" style={{ fontSize: 13 }}>
+              · won {money(analytics.wonValue)} · lost {money(analytics.lostValue)}
+              {analytics.avgWonValue !== null && ` · avg won ${money(analytics.avgWonValue)}`}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 260px', minWidth: 240 }}>
+              <div className="bc-muted" style={{ fontSize: 12, marginBottom: 4 }}>By source</div>
+              <div style={{ display: 'grid', gap: 4 }}>
+                {analytics.bySource.map((s) => (
+                  <div key={s.source} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                    <span style={{ fontWeight: 600, minWidth: 80 }}>{s.source}</span>
+                    <span className="bc-muted">{s.count} leads</span>
+                    <span className="bc-muted">· {s.won}W/{s.lost}L</span>
+                    <span style={{ marginLeft: 'auto' }}>{s.winRate === null ? '—' : `${s.winRate}%`}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {analytics.lostReasons.length > 0 && (
+              <div style={{ flex: '1 1 220px', minWidth: 200 }}>
+                <div className="bc-muted" style={{ fontSize: 12, marginBottom: 4 }}>Why we lost</div>
+                <div style={{ display: 'grid', gap: 4 }}>
+                  {analytics.lostReasons.map((r) => (
+                    <div key={r.reason} style={{ display: 'flex', gap: 8, fontSize: 13 }}>
+                      <span style={{ minWidth: 0 }}>{r.reason}</span>
+                      <span className="bc-muted" style={{ marginLeft: 'auto' }}>{r.count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -9,7 +9,16 @@ import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { AddActivityDto, ConvertLeadDto, CreateLeadDto, SetFollowUpDto, UpdateLeadDto } from './dto/leads.dto';
-import { canConvertFrom, type FollowUpState, followUpError, followUpState, stageTransitionError } from './leads.util';
+import {
+  canConvertFrom,
+  type FollowUpState,
+  followUpError,
+  followUpState,
+  type LeadAnalytics,
+  type LeadStatRow,
+  stageTransitionError,
+  summarizeLeadAnalytics,
+} from './leads.util';
 
 export interface Lead {
   id: string;
@@ -357,6 +366,21 @@ export class LeadsService {
       const now = new Date().toISOString();
       const tagged = rows.map((lead) => ({ lead, state: followUpState(lead.next_follow_up_at, now) }));
       return opts.scope === 'due' ? tagged.filter((t) => t.state === 'due' || t.state === 'overdue') : tagged;
+    });
+  }
+
+  /**
+   * Win/loss analytics across the org's leads — a read model complementing the
+   * (stage-centric) pipeline: win rate, money won/lost/open, a per-source
+   * breakdown and the lost-reason tally. Read-only. RLS scopes the rows to the
+   * caller's org; the maths lives in a pure util.
+   */
+  async analytics(ctx: Ctx): Promise<LeadAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const rows = (await client.query(`select stage, source, estimated_value, lost_reason from leads`))
+        .rows as LeadStatRow[];
+      return summarizeLeadAnalytics(rows);
     });
   }
 

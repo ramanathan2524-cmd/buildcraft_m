@@ -1829,6 +1829,30 @@ export interface Pipeline {
   totalValue: number;
   totalWeighted: number;
 }
+export interface LeadSourceStat {
+  source: string;
+  count: number;
+  won: number;
+  lost: number;
+  open: number;
+  value: number;
+  wonValue: number;
+  winRate: number | null;
+}
+export interface LeadAnalytics {
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+  closed: number;
+  winRate: number | null;
+  openValue: number;
+  wonValue: number;
+  lostValue: number;
+  avgWonValue: number | null;
+  bySource: LeadSourceStat[];
+  lostReasons: { reason: string; count: number }[];
+}
 
 export async function listLeads(orgId: string, filter?: { stage?: string }): Promise<Lead[]> {
   const qs = filter?.stage ? `?stage=${encodeURIComponent(filter.stage)}` : '';
@@ -1837,6 +1861,10 @@ export async function listLeads(orgId: string, filter?: { stage?: string }): Pro
 
 export async function leadPipeline(orgId: string): Promise<Pipeline> {
   return (await apiFetch<{ data: Pipeline }>('/leads/pipeline', orgId)).data;
+}
+
+export async function leadAnalytics(orgId: string): Promise<LeadAnalytics> {
+  return (await apiFetch<{ data: LeadAnalytics }>('/leads/analytics', orgId)).data;
 }
 
 export async function getLead(orgId: string, id: string): Promise<{ lead: Lead; activities: LeadActivity[] }> {

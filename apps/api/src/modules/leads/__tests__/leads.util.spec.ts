@@ -7,7 +7,9 @@ import {
   isFollowUpDue,
   stageTransitionError,
   STAGE_PROBABILITY,
+  summarizeLeadAnalytics,
   weightedValue,
+  type LeadStatRow,
 } from '../leads.util';
 
 describe('leads.util', () => {
@@ -83,6 +85,70 @@ describe('leads.util', () => {
         expect(isFollowUpDue('2026-12-10T09:00:00Z', now)).toBe(false); // upcoming
         expect(isFollowUpDue(null, now)).toBe(false);
       });
+    });
+  });
+
+  describe('summarizeLeadAnalytics', () => {
+    const rows: LeadStatRow[] = [
+      { stage: 'won', source: 'referral', estimated_value: 100000, lost_reason: null },
+      { stage: 'won', source: 'tender', estimated_value: 300000, lost_reason: null },
+      { stage: 'lost', source: 'referral', estimated_value: 50000, lost_reason: 'Budget cut' },
+      { stage: 'lost', source: 'cold', estimated_value: 20000, lost_reason: 'Budget cut' },
+      { stage: 'lost', source: 'cold', estimated_value: 10000, lost_reason: null }, // → Unspecified
+      { stage: 'qualified', source: 'referral', estimated_value: 80000, lost_reason: null },
+      { stage: 'new', source: null, estimated_value: '40000', lost_reason: null }, // null source → other; numeric string
+    ];
+
+    it('rolls up the funnel, money buckets and win rate', () => {
+      const a = summarizeLeadAnalytics(rows);
+      expect(a.total).toBe(7);
+      expect(a.won).toBe(2);
+      expect(a.lost).toBe(3);
+      expect(a.open).toBe(2);
+      expect(a.closed).toBe(5);
+      expect(a.winRate).toBe(40); // 2 / 5
+      expect(a.wonValue).toBe(400000);
+      expect(a.lostValue).toBe(80000);
+      expect(a.openValue).toBe(120000); // 80000 + 40000
+      expect(a.avgWonValue).toBe(200000); // 400000 / 2
+    });
+
+    it('breaks down by source, most leads first, with a per-source win rate', () => {
+      const a = summarizeLeadAnalytics(rows);
+      const ref = a.bySource.find((s) => s.source === 'referral')!;
+      expect(ref.count).toBe(3);
+      expect(ref.won).toBe(1);
+      expect(ref.lost).toBe(1);
+      expect(ref.open).toBe(1);
+      expect(ref.winRate).toBe(50); // 1 / 2 closed
+      expect(ref.value).toBe(230000);
+      // referral leads the list (3), cold next (2); a null-source lead folds into 'other'.
+      expect(a.bySource[0].source).toBe('referral');
+      expect(a.bySource.some((s) => s.source === 'other')).toBe(true);
+      const cold = a.bySource.find((s) => s.source === 'cold')!;
+      expect(cold.winRate).toBe(0); // 0 / 2 closed
+    });
+
+    it('tallies lost reasons, most frequent first, defaulting a blank to Unspecified', () => {
+      const a = summarizeLeadAnalytics(rows);
+      expect(a.lostReasons[0]).toEqual({ reason: 'Budget cut', count: 2 });
+      expect(a.lostReasons).toContainEqual({ reason: 'Unspecified', count: 1 });
+    });
+
+    it('leaves rates null when nothing is closed, and handles no leads', () => {
+      const openOnly = summarizeLeadAnalytics([
+        { stage: 'new', source: 'website', estimated_value: 1000, lost_reason: null },
+      ]);
+      expect(openOnly.winRate).toBeNull();
+      expect(openOnly.avgWonValue).toBeNull();
+      expect(openOnly.bySource[0].winRate).toBeNull();
+
+      const empty = summarizeLeadAnalytics([]);
+      expect(empty.total).toBe(0);
+      expect(empty.winRate).toBeNull();
+      expect(empty.avgWonValue).toBeNull();
+      expect(empty.bySource).toEqual([]);
+      expect(empty.lostReasons).toEqual([]);
     });
   });
 });

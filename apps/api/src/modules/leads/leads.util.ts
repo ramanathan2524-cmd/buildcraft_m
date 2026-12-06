@@ -81,3 +81,124 @@ export function isFollowUpDue(nextFollowUpAt: string | null, now: string): boole
   const s = followUpState(nextFollowUpAt, now);
   return s === 'due' || s === 'overdue';
 }
+
+// ── Win/loss analytics ───────────────────────────────────────────────────────
+
+/** The minimal shape the analytics roll-up reads off each lead row. */
+export interface LeadStatRow {
+  stage: string;
+  source: string | null;
+  estimated_value: string | number;
+  lost_reason: string | null;
+}
+
+export interface LeadSourceStat {
+  source: string;
+  count: number;
+  won: number;
+  lost: number;
+  open: number;
+  value: number; // total estimated value of every lead from this source
+  wonValue: number; // won value only
+  winRate: number | null; // won / (won + lost) as a 1-dp percentage; null if none closed
+}
+
+export interface LeadAnalytics {
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+  closed: number; // won + lost
+  winRate: number | null; // won / closed as a 1-dp percentage; null if nothing closed
+  openValue: number; // Σ estimated_value over open stages (live pipeline)
+  wonValue: number;
+  lostValue: number;
+  avgWonValue: number | null; // wonValue / won; null if nothing won
+  bySource: LeadSourceStat[]; // most leads first, then source name
+  lostReasons: { reason: string; count: number }[]; // most frequent first, then name
+}
+
+function money(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** num/den as a percentage to 1 dp, or null when den ≤ 0 (undefined rate). */
+function ratePct(num: number, den: number): number | null {
+  if (den <= 0) return null;
+  return Math.round((num / den) * 1000) / 10;
+}
+
+/**
+ * Roll a set of leads into a win/loss read model: the funnel (open/won/lost),
+ * the win rate (won over everything closed), the money in each bucket, a
+ * per-source breakdown with its own win rate, and a tally of why leads were
+ * lost. Pure and decimal-safe so it unit-tests without a database; the caller
+ * supplies only the org's own rows (RLS already scopes them).
+ */
+export function summarizeLeadAnalytics(rows: LeadStatRow[]): LeadAnalytics {
+  let open = 0;
+  let won = 0;
+  let lost = 0;
+  let openValue = 0;
+  let wonValue = 0;
+  let lostValue = 0;
+  const sources = new Map<string, { count: number; won: number; lost: number; open: number; value: number; wonValue: number }>();
+  const reasons = new Map<string, number>();
+
+  for (const r of rows) {
+    const value = Number(r.estimated_value) || 0;
+    const source = (r.source && r.source.trim()) || 'other';
+    const s = sources.get(source) ?? { count: 0, won: 0, lost: 0, open: 0, value: 0, wonValue: 0 };
+    s.count += 1;
+    s.value += value;
+    if (r.stage === 'won') {
+      won += 1;
+      wonValue += value;
+      s.won += 1;
+      s.wonValue += value;
+    } else if (r.stage === 'lost') {
+      lost += 1;
+      lostValue += value;
+      s.lost += 1;
+      const reason = (r.lost_reason && r.lost_reason.trim()) || 'Unspecified';
+      reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    } else {
+      open += 1;
+      openValue += value;
+      s.open += 1;
+    }
+    sources.set(source, s);
+  }
+
+  const closed = won + lost;
+  const bySource: LeadSourceStat[] = [...sources.entries()]
+    .map(([source, s]) => ({
+      source,
+      count: s.count,
+      won: s.won,
+      lost: s.lost,
+      open: s.open,
+      value: money(s.value),
+      wonValue: money(s.wonValue),
+      winRate: ratePct(s.won, s.won + s.lost),
+    }))
+    .sort((a, b) => b.count - a.count || a.source.localeCompare(b.source));
+  const lostReasons = [...reasons.entries()]
+    .map(([reason, count]) => ({ reason, count }))
+    .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+
+  return {
+    total: rows.length,
+    open,
+    won,
+    lost,
+    closed,
+    winRate: ratePct(won, closed),
+    openValue: money(openValue),
+    wonValue: money(wonValue),
+    lostValue: money(lostValue),
+    avgWonValue: won > 0 ? money(wonValue / won) : null,
+    bySource,
+    lostReasons,
+  };
+}

@@ -22,6 +22,12 @@ export class LeadsController {
     return { data: await this.leads.followUps(ctx, { scope }) };
   }
 
+  @Get('analytics')
+  @RequirePermission('lead:read')
+  async analytics(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.leads.analytics(ctx) };
+  }
+
   @Get()
   @RequirePermission('lead:read')
   async list(

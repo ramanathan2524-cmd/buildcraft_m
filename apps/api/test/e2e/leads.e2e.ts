@@ -138,6 +138,39 @@ d('HTTP e2e — CRM leads', () => {
     })).status).toBe(400);
   });
 
+  it('rolls up win/loss analytics and gates it by lead:read', async () => {
+    const owner = await h.token(OWNER);
+
+    // A won lead (via convert) and a lost lead with a reason both exist from the
+    // earlier cases; add one more lost lead sharing that reason to make the tally
+    // observable, plus a fresh open lead.
+    const open = await json<Lead>(await create(owner, { title: 'Open opp', estimatedValue: 25000, source: 'website' }));
+    expect(open.stage).toBe('new');
+    const l = await json<Lead>(await create(owner, { title: 'Another dead end', estimatedValue: 700, source: 'cold' }));
+    await json<Lead>(await h.call(`/leads/${l.id}`, {
+      tok: owner, org: ACME, method: 'PATCH', headers: { 'if-match': String(l.version) }, body: { stage: 'lost', lostReason: 'Budget cut' },
+    }));
+
+    const a = await json<{
+      total: number; won: number; lost: number; open: number; closed: number; winRate: number | null;
+      wonValue: number; lostValue: number; avgWonValue: number | null;
+      bySource: { source: string; count: number; won: number; lost: number; winRate: number | null }[];
+      lostReasons: { reason: string; count: number }[];
+    }>(await h.call('/leads/analytics', { tok: owner, org: ACME }));
+
+    expect(a.won).toBeGreaterThanOrEqual(1);
+    expect(a.lost).toBeGreaterThanOrEqual(2);
+    expect(a.open).toBeGreaterThanOrEqual(1);
+    expect(a.closed).toBe(a.won + a.lost);
+    // A 'Budget cut' loss was recorded here and in the stage-machine case.
+    const budgetCut = a.lostReasons.find((r) => r.reason === 'Budget cut');
+    expect(budgetCut && budgetCut.count).toBeGreaterThanOrEqual(2);
+    expect(a.bySource.some((s) => s.source === 'website')).toBe(true);
+
+    // A worker lacks lead:read → 403.
+    expect((await h.call('/leads/analytics', { tok: await h.token(WORKER), org: ACME })).status).toBe(403);
+  });
+
   it('isolates tenants', async () => {
     const lead = await json<Lead>(await create(await h.token(OWNER), { title: 'Acme secret opp' }));
     expect((await h.call(`/leads/${lead.id}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX })).status).toBe(404);
