@@ -22,7 +22,7 @@ class ApiClient {
   final Dio _dio;
 
   Future<void> _onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    final token = supabase.auth.currentSession?.accessToken;
+    final token = Env.configured ? supabase.auth.currentSession?.accessToken : null;
     if (token != null) options.headers['authorization'] = 'Bearer $token';
     final orgId = _ref.read(activeOrgIdProvider);
     if (orgId != null) options.headers['x-org-id'] = orgId;

@@ -1,16 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/env.dart';
 import '../../core/supabase_client.dart';
 
 /// Streams Supabase auth state so the router can react to sign-in/out.
 final authStateProvider = StreamProvider<AuthState>((ref) {
+  if (!Env.configured) return const Stream.empty();
   return supabase.auth.onAuthStateChange;
 });
 
 /// Whether a user session currently exists (used by the router redirect).
 final isSignedInProvider = Provider<bool>((ref) {
   ref.watch(authStateProvider); // rebuild on changes
-  return supabase.auth.currentSession != null;
+  return Env.configured && supabase.auth.currentSession != null;
 });
 
 class AuthController {
@@ -23,6 +25,7 @@ class AuthController {
   }
 
   Future<void> signOut() async {
+    if (!Env.configured) return; // preview / unconfigured: nothing to sign out of
     await supabase.auth.signOut();
   }
 }

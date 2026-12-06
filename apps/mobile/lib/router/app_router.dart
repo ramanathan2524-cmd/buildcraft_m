@@ -54,8 +54,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final loc = state.matchedLocation;
-      final signedIn = Env.configured && supabase.auth.currentSession != null;
+      // PREVIEW bypasses the auth gate so the UI can be walked without a backend.
+      final signedIn = Env.preview || (Env.configured && supabase.auth.currentSession != null);
       if (!signedIn) return loc == '/login' ? null : '/login';
+      if (Env.preview) return (loc == '/login' || loc == '/onboarding') ? '/' : null;
 
       final onboarding = ref.read(onboardingProvider).valueOrNull;
       final needsOnboarding = onboarding?.needsOnboarding ?? false;
