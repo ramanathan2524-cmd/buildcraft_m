@@ -361,3 +361,130 @@ export function summarizeTicketAnalytics(
     avgResolutionHours: resoN > 0 ? hours1(resoSum / resoN) : null,
   };
 }
+
+// ── SLA watchlist (the at-risk queue agents work from) ──────────────────────────
+
+/** How urgent a pending SLA milestone is, worst first. */
+export type WatchLevel = 'escalating' | 'breached' | 'due_soon';
+/** Which SLA clock drives a watchlist entry. */
+export type WatchMilestone = 'response' | 'resolution';
+
+/** Default lead time (hours) before a due milestone counts as "due soon". */
+export const DEFAULT_DUE_SOON_HOURS = 4;
+
+const WATCH_RANK: Record<WatchLevel, number> = { escalating: 3, breached: 2, due_soon: 1 };
+
+export interface WatchlistTicket extends SlaInput {
+  id: string;
+  number: string;
+  subject: string;
+  assignee_id: string | null;
+}
+
+export interface WatchlistItem {
+  id: string;
+  number: string;
+  subject: string;
+  priority: string;
+  status: string;
+  assigneeId: string | null;
+  /** The worst level across the ticket's pending milestones. */
+  level: WatchLevel;
+  /** The milestone that set that level. */
+  milestone: WatchMilestone;
+  dueAt: string | null;
+  /** Signed ms to due for the governing milestone (negative = overdue). */
+  remainingMs: number;
+  /** Ms overdue for the governing milestone (0 when still within target). */
+  overdueMs: number;
+}
+
+export interface SlaWatchlist {
+  items: WatchlistItem[];
+  counts: { escalating: number; breached: number; dueSoon: number };
+}
+
+/**
+ * Level of a single pending milestone given its (signed) remaining time and the
+ * org's escalation grace. Overdue beyond the grace is `escalating`; any other
+ * overdue is `breached`; within the due-soon window is `due_soon`; else null
+ * (healthy, not on the list).
+ */
+function milestoneLevel(
+  remainingMs: number | null,
+  escalationHours: number | null,
+  dueSoonMs: number,
+): WatchLevel | null {
+  if (remainingMs === null) return null;
+  if (remainingMs <= 0) return escalationDue(remainingMs, escalationHours) ? 'escalating' : 'breached';
+  if (remainingMs <= dueSoonMs) return 'due_soon';
+  return null;
+}
+
+/**
+ * Build the at-risk queue from a set of still-actionable tickets: for each, take
+ * the worse of its pending first-response and resolution milestones (a milestone
+ * already met is ignored), keep only those that are due-soon, breached or
+ * escalating, and sort most-urgent-first (worst level, then most overdue, then
+ * oldest). Pure — `now`, the policy, the escalation grace and the due-soon
+ * window are all passed in, so it unit-tests directly.
+ */
+export function buildSlaWatchlist(
+  rows: WatchlistTicket[],
+  nowIso: string,
+  policy: SlaPolicy = DEFAULT_SLA_POLICY,
+  escalationHours: number | null = null,
+  dueSoonHours: number = DEFAULT_DUE_SOON_HOURS,
+): SlaWatchlist {
+  const dueSoonMs = Math.max(0, dueSoonHours) * 3_600_000;
+  const items: WatchlistItem[] = [];
+
+  for (const r of rows) {
+    if (!isOpenStatus(r.status)) continue; // resolved/closed are not actionable
+    const sla = computeSla(r, nowIso, policy);
+
+    const candidates: { milestone: WatchMilestone; level: WatchLevel; remainingMs: number; dueAt: string | null }[] = [];
+    if (!sla.responded) {
+      const level = milestoneLevel(sla.responseRemainingMs, escalationHours, dueSoonMs);
+      if (level) candidates.push({ milestone: 'response', level, remainingMs: sla.responseRemainingMs!, dueAt: sla.responseDueAt });
+    }
+    if (!sla.resolved) {
+      const level = milestoneLevel(sla.resolutionRemainingMs, escalationHours, dueSoonMs);
+      if (level) candidates.push({ milestone: 'resolution', level, remainingMs: sla.resolutionRemainingMs!, dueAt: sla.resolutionDueAt });
+    }
+    if (candidates.length === 0) continue;
+
+    // Governing milestone: worst level, then the one most overdue (least remaining).
+    candidates.sort((a, b) => WATCH_RANK[b.level] - WATCH_RANK[a.level] || a.remainingMs - b.remainingMs);
+    const worst = candidates[0];
+    items.push({
+      id: r.id,
+      number: r.number,
+      subject: r.subject,
+      priority: r.priority,
+      status: r.status,
+      assigneeId: r.assignee_id,
+      level: worst.level,
+      milestone: worst.milestone,
+      dueAt: worst.dueAt,
+      remainingMs: worst.remainingMs,
+      overdueMs: worst.remainingMs < 0 ? -worst.remainingMs : 0,
+    });
+  }
+
+  items.sort(
+    (a, b) =>
+      WATCH_RANK[b.level] - WATCH_RANK[a.level] ||
+      a.remainingMs - b.remainingMs ||
+      a.number.localeCompare(b.number),
+  );
+
+  return {
+    items,
+    counts: {
+      escalating: items.filter((i) => i.level === 'escalating').length,
+      breached: items.filter((i) => i.level === 'breached').length,
+      dueSoon: items.filter((i) => i.level === 'due_soon').length,
+    },
+  };
+}

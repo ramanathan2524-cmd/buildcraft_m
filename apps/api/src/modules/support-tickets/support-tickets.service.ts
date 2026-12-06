@@ -10,6 +10,7 @@ import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { AddCommentDto, CreateTicketDto, UpdateSlaSettingsDto, UpdateTicketDto } from './dto/support-tickets.dto';
 import {
+  buildSlaWatchlist,
   computeSla,
   DEFAULT_SLA_POLICY,
   escalationHoursFromRow,
@@ -22,8 +23,10 @@ import {
   type SlaPolicy,
   type SlaSettingsRow,
   type SlaStatus,
+  type SlaWatchlist,
   type TicketAnalytics,
   type TicketStatRow,
+  type WatchlistTicket,
 } from './support-tickets.util';
 
 export interface Ticket {
@@ -220,6 +223,32 @@ export class SupportTicketsService {
         )
       ).rows as TicketStatRow[];
       return summarizeTicketAnalytics(rows, now, policy);
+    });
+  }
+
+  /**
+   * The at-risk queue: still-actionable tickets that are due-soon, breached or
+   * escalating on their first-response or resolution SLA, worst-first. The same
+   * escalation grace that drives SLA alert fan-out classifies the queue, so what
+   * an agent sees here lines up with what gets escalated. Read-only; the ranking
+   * lives in a pure util.
+   */
+  async watchlist(ctx: Ctx): Promise<SlaWatchlist> {
+    const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const row = await this.loadSlaRow(client);
+      const policy = slaPolicyFromRow(row);
+      const escalationHours = escalationHoursFromRow(row?.escalation_hours);
+      const rows = (
+        await client.query(
+          `select id, number, subject, priority, status, assignee_id, created_at,
+                  first_response_at, resolved_at, closed_at, waiting_ms, waiting_since
+             from support_tickets
+            where status in ('open', 'in_progress', 'waiting')`,
+        )
+      ).rows as WatchlistTicket[];
+      return buildSlaWatchlist(rows, now, policy, escalationHours);
     });
   }
 

@@ -46,6 +46,13 @@ export class SupportTicketsController {
     return { data: await this.tickets.analytics(ctx) };
   }
 
+  // The at-risk SLA queue — agents only.
+  @Get('watchlist')
+  @RequirePermission('ticket:manage')
+  async watchlist(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.tickets.watchlist(ctx) };
+  }
+
   @Get(':id')
   @RequirePermission('ticket:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

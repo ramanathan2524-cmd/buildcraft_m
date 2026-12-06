@@ -8,10 +8,12 @@ import {
   getSlaSettings,
   getTicket,
   getTicketAnalytics,
+  getTicketWatchlist,
   listTickets,
   updateSlaSettings,
   updateTicket,
   type SlaSettings,
+  type SlaWatchlist,
   type Ticket,
   type TicketAnalytics,
   type TicketComment,
@@ -102,6 +104,7 @@ export default function SupportPage() {
   // SLA policy + analytics (only load for ticket:manage holders; a 403 just hides them)
   const [sla, setSla] = useState<SlaSettings | null>(null);
   const [analytics, setAnalytics] = useState<TicketAnalytics | null>(null);
+  const [watchlist, setWatchlist] = useState<SlaWatchlist | null>(null);
 
   const load = useCallback(async () => {
     if (!activeOrg) return;
@@ -115,6 +118,7 @@ export default function SupportPage() {
     if (!activeOrg) return;
     getSlaSettings(activeOrg.id).then(setSla).catch(() => setSla(null));
     getTicketAnalytics(activeOrg.id).then(setAnalytics).catch(() => setAnalytics(null));
+    getTicketWatchlist(activeOrg.id).then(setWatchlist).catch(() => setWatchlist(null));
   }, [activeOrg, tickets]);
 
   const refreshDetail = useCallback(async (id: string) => {
@@ -190,6 +194,47 @@ export default function SupportPage() {
           </div>
         </div>
       )}
+
+      {/* SLA watchlist — the at-risk queue (agents only) */}
+      {watchlist && watchlist.items.length > 0 && (() => {
+        const meta: Record<string, { label: string; bg: string }> = {
+          escalating: { label: 'Escalating', bg: '#b23b3b' },
+          breached: { label: 'Breached', bg: '#c2570f' },
+          due_soon: { label: 'Due soon', bg: '#8a6d1f' },
+        };
+        const fmtH = (ms: number) => `${Math.round((ms / 3_600_000) * 10) / 10}h`;
+        return (
+          <div className="bc-card" style={{ marginBottom: 16 }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 8 }}>
+              <div style={{ fontWeight: 700 }}>SLA watchlist</div>
+              {watchlist.counts.escalating > 0 && <span className="bc-chip" style={{ background: '#b23b3b', color: '#fff' }}>{watchlist.counts.escalating} escalating</span>}
+              {watchlist.counts.breached > 0 && <span className="bc-chip" style={{ background: '#c2570f', color: '#fff' }}>{watchlist.counts.breached} breached</span>}
+              {watchlist.counts.dueSoon > 0 && <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>{watchlist.counts.dueSoon} due soon</span>}
+              <span className="bc-muted" style={{ fontSize: 13 }}>worst first</span>
+            </div>
+            <div style={{ display: 'grid', gap: 4 }}>
+              {watchlist.items.slice(0, 8).map((i) => (
+                <button
+                  key={i.id}
+                  onClick={() => void openTicket(i.id)}
+                  style={{ display: 'flex', gap: 8, alignItems: 'center', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0' }}
+                >
+                  <span className="bc-chip" style={{ background: meta[i.level].bg, color: '#fff', minWidth: 78, textAlign: 'center' }}>{meta[i.level].label}</span>
+                  <span className="bc-muted" style={{ fontSize: 12, width: 64 }}>{i.number}</span>
+                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.subject}</span>
+                  <span className="bc-muted" style={{ fontSize: 12 }}>{i.milestone === 'response' ? 'first response' : 'resolution'}</span>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: i.overdueMs > 0 ? '#b23b3b' : '#8a6d1f', width: 96, textAlign: 'right' }}>
+                    {i.overdueMs > 0 ? `${fmtH(i.overdueMs)} overdue` : `in ${fmtH(i.remainingMs)}`}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {watchlist.items.length > 8 && (
+              <div className="bc-muted" style={{ fontSize: 12, marginTop: 6 }}>+{watchlist.items.length - 8} more at risk</div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Create */}
       <div className="bc-card" style={{ marginBottom: 16 }}>

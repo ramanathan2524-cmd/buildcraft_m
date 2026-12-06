@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  buildSlaWatchlist,
   computeSla,
   DEFAULT_SLA_POLICY,
   escalationDue,
@@ -13,6 +14,7 @@ import {
   transitionError,
   visibleComments,
   type TicketStatRow,
+  type WatchlistTicket,
 } from '../support-tickets.util';
 
 const HOUR = 3_600_000;
@@ -344,6 +346,67 @@ describe('support-tickets.util', () => {
       expect(a.sla.responseBreachRate).toBeNull();
       expect(a.avgFirstResponseHours).toBeNull();
       expect(a.avgResolutionHours).toBeNull();
+    });
+  });
+
+  describe('buildSlaWatchlist', () => {
+    const WNOW = '2026-01-10T12:00:00.000Z';
+    const ago = (h: number) => new Date(Date.parse(WNOW) - h * HOUR).toISOString();
+
+    function ticket(over: Partial<WatchlistTicket> & Pick<WatchlistTicket, 'id' | 'number' | 'priority' | 'status' | 'created_at'>): WatchlistTicket {
+      return {
+        subject: `subject ${over.number}`,
+        assignee_id: null,
+        first_response_at: null,
+        resolved_at: null,
+        closed_at: null,
+        waiting_ms: 0,
+        waiting_since: null,
+        ...over,
+      };
+    }
+
+    // T1 urgent (1h/8h), unanswered, 3h old → response overdue 2h, resolution fine.
+    const t1 = ticket({ id: 't1', number: 'TKT-001', priority: 'urgent', status: 'open', created_at: ago(3) });
+    // T2 high (4h/24h), answered in time, 30h old → resolution overdue 6h.
+    const t2 = ticket({ id: 't2', number: 'TKT-002', priority: 'high', status: 'in_progress', created_at: ago(30), first_response_at: ago(29) });
+    // T3 medium (8h/72h), unanswered, 5h old → response due in 3h (within the 4h window).
+    const t3 = ticket({ id: 't3', number: 'TKT-003', priority: 'medium', status: 'open', created_at: ago(5) });
+    // T4 low, answered, 10h old → nothing due for ~a week: healthy, off the list.
+    const t4 = ticket({ id: 't4', number: 'TKT-004', priority: 'low', status: 'in_progress', created_at: ago(10), first_response_at: ago(9) });
+    // T5 urgent but resolved → not actionable.
+    const t5 = ticket({ id: 't5', number: 'TKT-005', priority: 'urgent', status: 'resolved', created_at: ago(20), first_response_at: ago(19), resolved_at: ago(1) });
+    const rows = [t1, t2, t3, t4, t5];
+
+    it('keeps only actionable at-risk tickets, worst milestone and most-overdue first', () => {
+      const w = buildSlaWatchlist(rows, WNOW);
+      expect(w.items.map((i) => i.id)).toEqual(['t2', 't1', 't3']); // breached (-6h, -2h) then due_soon
+      expect(w.counts).toEqual({ escalating: 0, breached: 2, dueSoon: 1 });
+
+      const [first, second, third] = w.items;
+      expect(first).toMatchObject({ id: 't2', level: 'breached', milestone: 'resolution', overdueMs: 6 * HOUR });
+      expect(second).toMatchObject({ id: 't1', level: 'breached', milestone: 'response', overdueMs: 2 * HOUR });
+      expect(third).toMatchObject({ id: 't3', level: 'due_soon', milestone: 'response', overdueMs: 0 });
+      expect(third.remainingMs).toBe(3 * HOUR);
+    });
+
+    it('promotes overdue-past-grace tickets to escalating when a grace is set', () => {
+      const w = buildSlaWatchlist(rows, WNOW, DEFAULT_SLA_POLICY, 1);
+      expect(w.counts).toEqual({ escalating: 2, breached: 0, dueSoon: 1 });
+      expect(w.items.filter((i) => i.level === 'escalating').map((i) => i.id)).toEqual(['t2', 't1']);
+    });
+
+    it('widening the due-soon window pulls in more tickets', () => {
+      const wNarrow = buildSlaWatchlist([t3], WNOW, DEFAULT_SLA_POLICY, null, 2);
+      expect(wNarrow.items).toEqual([]); // due in 3h, outside a 2h window
+      const wWide = buildSlaWatchlist([t3], WNOW, DEFAULT_SLA_POLICY, null, 4);
+      expect(wWide.items.map((i) => i.id)).toEqual(['t3']);
+    });
+
+    it('returns an empty queue when nothing is at risk', () => {
+      const w = buildSlaWatchlist([t4, t5], WNOW);
+      expect(w.items).toEqual([]);
+      expect(w.counts).toEqual({ escalating: 0, breached: 0, dueSoon: 0 });
     });
   });
 });

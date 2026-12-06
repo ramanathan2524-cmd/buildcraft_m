@@ -254,6 +254,37 @@ d('HTTP e2e — support tickets', () => {
     expect((await h.call('/support-tickets/analytics', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
+  it('surfaces an at-risk SLA watchlist, gated by ticket:manage', async () => {
+    const owner = await h.token(OWNER);
+
+    // A fresh urgent ticket: response is due within the hour, inside the due-soon window.
+    const fresh = await json<Ticket>(
+      await h.call('/support-tickets', {
+        tok: owner, org: ACME, method: 'POST',
+        body: { subject: 'Watchlist urgent', body: 'z', priority: 'urgent', category: 'incident' },
+      }),
+    );
+
+    const w = await json<{
+      items: { id: string; level: string; milestone: string; remainingMs: number; overdueMs: number }[];
+      counts: { escalating: number; breached: number; dueSoon: number };
+    }>(await h.call('/support-tickets/watchlist', { tok: owner, org: ACME }));
+
+    const row = w.items.find((i) => i.id === fresh.id);
+    expect(row).toBeTruthy();
+    expect(row!.milestone).toBe('response'); // unanswered
+    expect(['due_soon', 'breached', 'escalating']).toContain(row!.level);
+    // The queue is ordered worst-first: no due_soon entry precedes a breached one.
+    const ranks: Record<string, number> = { escalating: 3, breached: 2, due_soon: 1 };
+    for (let k = 1; k < w.items.length; k++) {
+      expect(ranks[w.items[k - 1].level]).toBeGreaterThanOrEqual(ranks[w.items[k].level]);
+    }
+
+    // ticket:manage gates it — Worker and Client are refused.
+    expect((await h.call('/support-tickets/watchlist', { tok: await h.token(WORKER), org: ACME })).status).toBe(403);
+    expect((await h.call('/support-tickets/watchlist', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('isolates tenants', async () => {
     const t = await json<Ticket>(
       await h.call('/support-tickets', { tok: await h.token(OWNER), org: ACME, method: 'POST', body: { subject: 'Acme only', body: 'secret' } }),

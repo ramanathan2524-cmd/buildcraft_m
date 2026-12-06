@@ -1820,6 +1820,28 @@ export async function getTicketAnalytics(orgId: string): Promise<TicketAnalytics
   return (await apiFetch<{ data: TicketAnalytics }>('/support-tickets/analytics', orgId)).data;
 }
 
+export type WatchLevel = 'escalating' | 'breached' | 'due_soon';
+export interface WatchlistItem {
+  id: string;
+  number: string;
+  subject: string;
+  priority: string;
+  status: string;
+  assigneeId: string | null;
+  level: WatchLevel;
+  milestone: 'response' | 'resolution';
+  dueAt: string | null;
+  remainingMs: number;
+  overdueMs: number;
+}
+export interface SlaWatchlist {
+  items: WatchlistItem[];
+  counts: { escalating: number; breached: number; dueSoon: number };
+}
+export async function getTicketWatchlist(orgId: string): Promise<SlaWatchlist> {
+  return (await apiFetch<{ data: SlaWatchlist }>('/support-tickets/watchlist', orgId)).data;
+}
+
 // --- Custom branding -------------------------------------------------------
 export interface Branding {
   displayName: string | null;
