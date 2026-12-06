@@ -13,6 +13,11 @@ import {
   ReviewRevisionDto,
   UpdateSubmittalDto,
 } from './dto/submittals.dto';
+import {
+  buildSubmittalReviewWorklist,
+  SubmittalWorklistItem,
+  SubmittalWorklistRow,
+} from './submittals.util';
 
 export interface Submittal {
   id: string;
@@ -122,6 +127,36 @@ export class SubmittalsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${SUB_COLS} from submittals where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as Submittal[]),
     );
+  }
+
+  /**
+   * The actionable review worklist: open submittals with a `required_by` that are
+   * overdue or due soon, most-urgent-first. `scope: 'mine'` narrows to submittals
+   * where the caller holds the ball; `projectId` narrows to one project.
+   */
+  async reviewDue(ctx: Ctx, opts: { projectId?: string; scope?: string } = {}): Promise<SubmittalWorklistItem[]> {
+    const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const where: string[] = [`status = 'open'`, `required_by is not null`];
+      const params: unknown[] = [];
+      if (opts.projectId) {
+        params.push(opts.projectId);
+        where.push(`project_id = $${params.length}`);
+      }
+      if (opts.scope === 'mine') {
+        params.push(ctx.userId);
+        where.push(`ball_in_court = $${params.length}`);
+      }
+      const rows = (
+        await client.query(
+          `select id, number, title, project_id, submittal_type, ball_in_court, status, required_by
+             from submittals where ${where.join(' and ')}`,
+          params,
+        )
+      ).rows as SubmittalWorklistRow[];
+      return buildSubmittalReviewWorklist(rows, now);
+    });
   }
 
   async get(ctx: Ctx, id: string): Promise<{ submittal: Submittal; revisions: Revision[]; latestDisposition: string | null }> {

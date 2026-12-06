@@ -1116,9 +1116,30 @@ export interface SubmittalRevision {
   submitted_by: string | null; reviewed_by: string | null; version: number; created_at: string;
 }
 export interface SubmittalDetail { submittal: Submittal; revisions: SubmittalRevision[]; latestDisposition: string | null }
+export interface SubmittalWorklistItem {
+  id: string;
+  number: string;
+  title: string;
+  projectId: string;
+  submittalType: string;
+  ballInCourt: string | null;
+  state: 'overdue' | 'due_soon';
+  requiredBy: string;
+  daysRemaining: number;
+}
 
 export async function listSubmittals(orgId: string, projectId: string): Promise<Submittal[]> {
   return (await apiFetch<{ data: Submittal[] }>(`/submittals?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function listSubmittalReviewDue(
+  orgId: string,
+  opts: { projectId?: string; scope?: string } = {},
+): Promise<SubmittalWorklistItem[]> {
+  const qs = new URLSearchParams();
+  if (opts.projectId) qs.set('projectId', opts.projectId);
+  if (opts.scope) qs.set('scope', opts.scope);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return (await apiFetch<{ data: SubmittalWorklistItem[] }>(`/submittals/review-due${suffix}`, orgId)).data;
 }
 export async function createSubmittal(
   orgId: string,

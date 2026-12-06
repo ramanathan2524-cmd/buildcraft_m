@@ -45,6 +45,17 @@ export class SubmittalsController {
     return { data: await this.submittals.reviewRevision(ctx, revisionId, dto, Number(ifMatch)) };
   }
 
+  // The actionable review worklist — literal path declared before ':id'.
+  @Get('review-due')
+  @RequirePermission('submittal:read')
+  async reviewDue(
+    @CurrentContext() ctx: RequestContext,
+    @Query('projectId') projectId?: string,
+    @Query('scope') scope?: string,
+  ) {
+    return { data: await this.submittals.reviewDue(ctx, { projectId, scope }) };
+  }
+
   // --- A submittal by id (+ its revisions) -------------------------------
   @Get(':id')
   @RequirePermission('submittal:read')

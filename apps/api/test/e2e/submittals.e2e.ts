@@ -20,8 +20,11 @@ const ACME = '11111111-1111-1111-1111-111111111111';
 const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
+const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
+
+const dayFromNow = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
 
 interface Submittal { id: string; number: string; status: string; ball_in_court: string | null; current_revision_id: string | null; version: number }
 interface Revision { id: string; revision: string; status: string; disposition: string | null; submitted_by: string | null; version: number }
@@ -117,6 +120,31 @@ d('HTTP e2e — submittals', () => {
     const rev = await addRevision(eng, sub.id);
     expect((await submitRev(eng, rev.id, rev.version)).status).toBe(201);
     expect((await submitRev(eng, rev.id, rev.version)).status).toBe(409); // stale version
+  });
+
+  it('the review worklist carries overdue submittals, scopes to the ball-holder, and excludes on-track ones', async () => {
+    const eng = await h.token(ENGINEER);
+
+    interface WorklistItem { id: string; number: string; state: string; requiredBy: string; daysRemaining: number; ballInCourt: string | null }
+    const worklist = async (q: string) =>
+      ((await (await h.call(`/submittals/review-due${q}`, { tok: eng, org: ACME })).json()) as { data: WorklistItem[] }).data;
+
+    // Overdue (required_by in the past), on the engineer's court; and a future one.
+    const overdue = await createSubmittal(eng, { requiredBy: dayFromNow(-2), ballInCourt: ENGINEER });
+    const future = await createSubmittal(eng, { requiredBy: dayFromNow(20), ballInCourt: ENGINEER });
+
+    const all = await worklist(`?projectId=${PROJECT}`);
+    const mineOverdue = all.find((i) => i.id === overdue.id);
+    expect(mineOverdue?.state).toBe('overdue');
+    expect(mineOverdue?.daysRemaining).toBeLessThan(0);
+    expect(all.some((i) => i.id === future.id)).toBe(false); // on_track → excluded
+
+    // scope=mine keeps the engineer's overdue submittal (ball-in-court === caller).
+    const mine = await worklist(`?projectId=${PROJECT}&scope=mine`);
+    expect(mine.some((i) => i.id === overdue.id)).toBe(true);
+
+    // A client without submittal:read cannot reach the worklist.
+    expect((await h.call(`/submittals/review-due?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
   it('another tenant cannot see this org’s submittals [§15.17]', async () => {

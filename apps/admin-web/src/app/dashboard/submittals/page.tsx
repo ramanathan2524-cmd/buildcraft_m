@@ -8,12 +8,14 @@ import {
   getSubmittal,
   listProjects,
   listSubmittals,
+  listSubmittalReviewDue,
   reviewSubmittalRevision,
   submitSubmittalRevision,
   type Project,
   type Submittal,
   type SubmittalDetail,
   type SubmittalRevision,
+  type SubmittalWorklistItem,
 } from '@/lib/api';
 
 const TYPE_LABEL: Record<string, string> = {
@@ -28,6 +30,7 @@ export default function SubmittalsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [submittals, setSubmittals] = useState<Submittal[]>([]);
+  const [worklist, setWorklist] = useState<SubmittalWorklistItem[]>([]);
   const [selected, setSelected] = useState<SubmittalDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,8 +48,15 @@ export default function SubmittalsPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setSubmittals(await listSubmittals(activeOrg.id, projectId)); setError(null); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
+    try {
+      const [rows, due] = await Promise.all([
+        listSubmittals(activeOrg.id, projectId),
+        listSubmittalReviewDue(activeOrg.id, { projectId }).catch(() => []),
+      ]);
+      setSubmittals(rows);
+      setWorklist(due);
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
   useEffect(() => { void load(); setSelected(null); }, [load]);
@@ -99,6 +109,33 @@ export default function SubmittalsPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {worklist.length > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 8 }}>
+            <div style={{ fontWeight: 700 }}>Review due</div>
+            {worklist.some((i) => i.state === 'overdue') && (
+              <span className="bc-chip" style={{ background: '#b23b3b', color: '#fff' }}>{worklist.filter((i) => i.state === 'overdue').length} overdue</span>
+            )}
+            {worklist.some((i) => i.state === 'due_soon') && (
+              <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>{worklist.filter((i) => i.state === 'due_soon').length} due soon</span>
+            )}
+            <span className="bc-muted" style={{ fontSize: 13 }}>worst first</span>
+          </div>
+          <div style={{ display: 'grid', gap: 4 }}>
+            {worklist.map((i) => (
+              <div key={i.id} style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }} onClick={() => open(i.id)}>
+                <span className="bc-chip" style={{ background: i.state === 'overdue' ? '#b23b3b' : '#8a6d1f', color: '#fff', minWidth: 92, textAlign: 'center' }}>
+                  {i.state === 'overdue' ? `Overdue ${Math.abs(i.daysRemaining)}d` : i.daysRemaining === 0 ? 'Due today' : `Due in ${i.daysRemaining}d`}
+                </span>
+                <span className="bc-muted" style={{ fontSize: 12, width: 64 }}>{i.number}</span>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.title}</span>
+                <span className="bc-muted" style={{ fontSize: 12 }}>{i.requiredBy}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={add} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ flex: 1, minWidth: 180 }}><label className="bc-label" htmlFor="st">Title</label><input id="st" className="bc-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Rebar shop drawings" /></div>
