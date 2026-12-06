@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/selected_project.dart';
+import '../../core/ui/ui.dart';
 import '../common/project_picker.dart';
 import 'issues_repository.dart';
 
@@ -34,27 +35,45 @@ class IssuesScreen extends ConsumerWidget {
           const ProjectPicker(),
           Expanded(
             child: issues.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Failed: $e')),
+              loading: () => const LoadingState(),
+              error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(issuesProvider)),
               data: (list) {
-                if (list.isEmpty) return const Center(child: Text('No issues on this project.'));
+                if (list.isEmpty) {
+                  return const EmptyState(icon: Icons.verified, title: 'No open issues', message: 'Nothing has been raised on this project.');
+                }
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(issuesProvider),
                   child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
                       final it = list[i];
                       final nexts = _next[it.status] ?? const <String>[];
-                      return ListTile(
-                        title: Text(it.title),
-                        subtitle: Text('${it.severity} · ${it.status}'),
-                        trailing: nexts.isEmpty
-                            ? null
-                            : PopupMenuButton<String>(
-                                onSelected: (s) => _move(context, ref, it, s),
-                                itemBuilder: (_) => nexts.map((s) => PopupMenuItem(value: s, child: Text('→ ${s.replaceAll('_', ' ')}'))).toList(),
+                      return AppCard(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(it.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 8),
+                                  Wrap(spacing: 6, children: [StatusPill(it.severity), StatusPill(it.status)]),
+                                ],
                               ),
+                            ),
+                            if (nexts.isNotEmpty)
+                              PopupMenuButton<String>(
+                                icon: const Icon(Icons.more_vert),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                onSelected: (s) => _move(context, ref, it, s),
+                                itemBuilder: (_) => nexts
+                                    .map((s) => PopupMenuItem(value: s, child: Text('→ ${s.replaceAll('_', ' ')}')))
+                                    .toList(),
+                              ),
+                          ],
+                        ),
                       );
                     },
                   ),

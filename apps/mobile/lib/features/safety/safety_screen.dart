@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import '../projects/projects_provider.dart';
 import 'safety_repository.dart';
 
@@ -17,6 +19,8 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
   final _title = TextEditingController();
   bool _busy = false;
   String? _message;
+
+  static const _types = {'incident': 'Incident', 'near_miss': 'Near miss', 'hazard': 'Hazard'};
 
   @override
   void dispose() {
@@ -49,51 +53,94 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Report Safety')),
       body: projects.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
+        loading: () => const LoadingState(),
+        error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(projectsProvider)),
         data: (list) {
-          if (list.isEmpty) return const Padding(padding: EdgeInsets.all(16), child: Text('No projects available yet.'));
+          if (list.isEmpty) {
+            return const EmptyState(icon: Icons.health_and_safety, title: 'No projects', message: 'No projects are available yet.');
+          }
           _projectId ??= list.first.id;
           final contacts = ref.watch(_emergencyProvider(_projectId!));
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              DropdownButtonFormField<String>(
-                initialValue: _projectId,
-                decoration: const InputDecoration(labelText: 'Project'),
-                items: list.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
-                onChanged: (v) => setState(() => _projectId = v),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        initialValue: _projectId,
+                        decoration: const InputDecoration(labelText: 'Project', prefixIcon: Icon(Icons.apartment)),
+                        items: list.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
+                        onChanged: (v) => setState(() => _projectId = v),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text('Type', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: BrandColors.textMuted)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: _types.entries.map((e) {
+                          final sel = _type == e.key;
+                          return ChoiceChip(
+                            label: Text(e.value),
+                            selected: sel,
+                            onSelected: (_) => setState(() => _type = e.key),
+                            selectedColor: BrandColors.secondary,
+                            labelStyle: TextStyle(color: sel ? Colors.white : BrandColors.textPrimary, fontWeight: FontWeight.w700),
+                            showCheckmark: false,
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(controller: _title, maxLines: 3, decoration: const InputDecoration(labelText: 'What happened?', alignLabelWithHint: true)),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _type,
-                decoration: const InputDecoration(labelText: 'Type'),
-                items: const [
-                  DropdownMenuItem(value: 'incident', child: Text('Incident')),
-                  DropdownMenuItem(value: 'near_miss', child: Text('Near miss')),
-                  DropdownMenuItem(value: 'hazard', child: Text('Hazard')),
-                ],
-                onChanged: (v) => setState(() => _type = v ?? 'incident'),
-              ),
-              const SizedBox(height: 12),
-              TextField(controller: _title, decoration: const InputDecoration(labelText: 'What happened?')),
               const SizedBox(height: 16),
-              FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Reporting…' : 'Report')),
-              if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_message!)),
-              const Divider(height: 32),
-              const Text('Emergency contacts', style: TextStyle(fontWeight: FontWeight.w700)),
+              FilledButton.icon(
+                onPressed: _busy ? null : _submit,
+                icon: const Icon(Icons.send),
+                label: Text(_busy ? 'Reporting…' : 'Report'),
+              ),
+              if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: InlineBanner(message: _message!, kind: BannerKind.success)),
+              const SizedBox(height: 24),
+              const SectionHeader('Emergency contacts'),
               contacts.when(
                 loading: () => const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
-                error: (e, _) => Text('$e'),
+                error: (e, _) => Text('$e', style: const TextStyle(color: BrandColors.textMuted)),
                 data: (cs) => cs.isEmpty
-                    ? const Text('None configured.')
+                    ? const Text('None configured.', style: TextStyle(color: BrandColors.textMuted))
                     : Column(
                         children: cs
-                            .map((c) => ListTile(
-                                  dense: true,
-                                  title: Text('${c['name']} ${c['role'] != null ? '(${c['role']})' : ''}'),
-                                  subtitle: Text('${c['phone']}'),
-                                  trailing: const Icon(Icons.call),
+                            .map((c) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: AppCard(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(color: BrandColors.danger.withValues(alpha: 0.12), shape: BoxShape.circle),
+                                          child: const Icon(Icons.call, color: BrandColors.danger, size: 20),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text('${c['name']}${c['role'] != null ? ' · ${c['role']}' : ''}',
+                                                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                                              Text('${c['phone']}', style: const TextStyle(color: BrandColors.textMuted, fontSize: 13)),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ))
                             .toList(),
                       ),

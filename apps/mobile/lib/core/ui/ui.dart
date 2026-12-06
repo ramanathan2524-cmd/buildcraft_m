@@ -206,6 +206,37 @@ class AppCard extends StatelessWidget {
   }
 }
 
+// ── Inline banner (success / error / info) ────────────────────────────────────
+
+enum BannerKind { success, error, info, warning }
+
+class InlineBanner extends StatelessWidget {
+  const InlineBanner({super.key, required this.message, this.kind = BannerKind.info});
+  final String message;
+  final BannerKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, icon) = switch (kind) {
+      BannerKind.success => (BrandColors.success, Icons.check_circle),
+      BannerKind.error => (BrandColors.danger, Icons.error_outline),
+      BannerKind.warning => (BrandColors.warning, Icons.warning_amber_rounded),
+      BannerKind.info => (BrandColors.info, Icons.info_outline),
+    };
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(message, style: TextStyle(color: color, fontWeight: FontWeight.w600))),
+        ],
+      ),
+    );
+  }
+}
+
 // ── Empty / loading / error states ────────────────────────────────────────────
 
 class EmptyState extends StatelessWidget {
