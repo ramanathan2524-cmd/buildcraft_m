@@ -5,10 +5,12 @@ import '../auth/auth_providers.dart';
 import '../org/org_providers.dart';
 import '../../core/offline/offline_queue.dart';
 import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 
-/// Role-adaptive home. Workers get a simplified three-action layout (Attendance,
-/// My Tasks, Safety); other roles get the fuller action list. A single app, one
-/// navigation that adapts by role (spec §3/§11).
+/// Role-adaptive home. Workers get a focused set of large actions (Attendance,
+/// My Tasks, Safety, Issues); other roles also get the engineering / document
+/// surfaces, grouped into sections. One app, one navigation that adapts by role
+/// (spec §3/§11).
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -16,69 +18,132 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final role = ref.watch(activeRoleProvider) ?? 'member';
     final isWorker = role == 'Worker';
+    final pending = ref.watch(offlineQueueProvider).pendingCount;
 
-    final actions = <_Action>[
-      const _Action('Attendance', Icons.how_to_reg, '/attendance'),
-      const _Action('My Tasks', Icons.checklist, '/tasks'),
-      const _Action('Report Safety', Icons.health_and_safety, '/safety'),
-      const _Action('Issues', Icons.report_problem, '/issues'),
-      // Engineering / document-control actions are for site engineers / managers,
-      // not workers.
-      if (!isWorker) ...const [
-        _Action('Inspections', Icons.fact_check, '/inspections'),
-        _Action('Daily reports', Icons.article, '/daily-reports'),
-        _Action('RFIs', Icons.help_outline, '/rfis'),
-        _Action('Drawings', Icons.architecture, '/drawings'),
-        _Action('Submittals', Icons.upload_file, '/submittals'),
-        _Action('NCRs', Icons.rule, '/ncrs'),
-        _Action('Transmittals', Icons.outgoing_mail, '/transmittals'),
-        _Action('Equipment', Icons.precision_manufacturing, '/equipment'),
-        _Action('RFQs', Icons.request_quote, '/rfqs'),
-      ],
+    const field = <_Action>[
+      _Action('Attendance', Icons.how_to_reg, '/attendance', BrandColors.secondary),
+      _Action('My Tasks', Icons.checklist, '/tasks', BrandColors.info),
+      _Action('Report Safety', Icons.health_and_safety, '/safety', BrandColors.danger),
+      _Action('Issues', Icons.report_problem, '/issues', BrandColors.warning),
+    ];
+    const quality = <_Action>[
+      _Action('Inspections', Icons.fact_check, '/inspections', BrandColors.secondary),
+      _Action('Daily reports', Icons.article, '/daily-reports', BrandColors.info),
+      _Action('NCRs', Icons.rule, '/ncrs', BrandColors.danger),
+      _Action('Equipment', Icons.precision_manufacturing, '/equipment', BrandColors.warning),
+    ];
+    const documents = <_Action>[
+      _Action('RFIs', Icons.help_outline, '/rfis', BrandColors.info),
+      _Action('Drawings', Icons.architecture, '/drawings', BrandColors.secondary),
+      _Action('Submittals', Icons.upload_file, '/submittals', BrandColors.warning),
+      _Action('Transmittals', Icons.outgoing_mail, '/transmittals', BrandColors.secondary),
+      _Action('RFQs', Icons.request_quote, '/rfqs', BrandColors.info),
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('BuildCraft'),
-        actions: [
-          _SyncAction(pending: ref.watch(offlineQueueProvider).pendingCount),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: () => ref.read(authControllerProvider).signOut(),
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Role: $role', style: const TextStyle(color: Colors.black54)),
-            const SizedBox(height: 16),
-            Expanded(
-              child: GridView.count(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: isWorker ? 1.0 : 1.3,
-                children: actions
-                    .map((a) => _ActionCard(action: a, big: isWorker))
-                    .toList(),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: () async => ref.invalidate(offlineQueueProvider),
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              _Header(role: role, pending: pending),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SectionHeader('On site'),
+                    _Grid(actions: field, big: isWorker),
+                    if (!isWorker) ...[
+                      const SizedBox(height: 24),
+                      const SectionHeader('Quality & field'),
+                      const _Grid(actions: quality, big: false),
+                      const SizedBox(height: 24),
+                      const SectionHeader('Documents & procurement'),
+                      const _Grid(actions: documents, big: false),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
+class _Header extends ConsumerWidget {
+  const _Header({required this.role, required this.pending});
+  final String role;
+  final int pending;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return GradientHeader(
+      padding: const EdgeInsets.fromLTRB(20, 16, 12, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: BrandLogo(size: 40, onDark: true)),
+              _SyncAction(pending: pending),
+              IconButton(
+                tooltip: 'Sign out',
+                color: Colors.white,
+                onPressed: () => ref.read(authControllerProvider).signOut(),
+                icon: const Icon(Icons.logout),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const Text('Welcome back', style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const Text('Your workspace', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
+                child: Text(role, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Grid extends StatelessWidget {
+  const _Grid({required this.actions, required this.big});
+  final List<_Action> actions;
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 12,
+      childAspectRatio: big ? 1.15 : 1.5,
+      children: actions.map((a) => _ActionCard(action: a, big: big)).toList(),
+    );
+  }
+}
+
 class _Action {
-  const _Action(this.label, this.icon, this.route);
+  const _Action(this.label, this.icon, this.route, this.color);
   final String label;
   final IconData icon;
   final String route;
+  final Color color;
 }
 
 /// App-bar action that opens the offline outbox, badged with the pending count.
@@ -89,9 +154,10 @@ class _SyncAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final button = IconButton(
-      tooltip: pending > 0 ? '$pending waiting to sync' : 'Sync',
+      tooltip: pending > 0 ? '$pending waiting to sync' : 'Synced',
+      color: Colors.white,
       onPressed: () => context.push('/sync'),
-      icon: Icon(pending > 0 ? Icons.cloud_upload : Icons.cloud_done),
+      icon: Icon(pending > 0 ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined),
     );
     if (pending == 0) return button;
     return Stack(
@@ -124,23 +190,27 @@ class _ActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => context.push(action.route),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(action.icon, size: big ? 48 : 36, color: BrandColors.secondary),
-              const SizedBox(height: 12),
-              Text(action.label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: big ? 18 : 15)),
-            ],
+    final tile = big ? 60.0 : 46.0;
+    return AppCard(
+      onTap: () => context.push(action.route),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Container(
+            width: tile,
+            height: tile,
+            decoration: BoxDecoration(
+              color: action.color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(action.icon, size: big ? 32 : 24, color: action.color),
           ),
-        ),
+          const SizedBox(height: 12),
+          Text(action.label,
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: big ? 18 : 15, color: BrandColors.textPrimary)),
+        ],
       ),
     );
   }

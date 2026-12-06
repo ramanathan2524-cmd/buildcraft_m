@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import 'tasks_repository.dart';
 
 const _next = {
@@ -18,24 +20,42 @@ class TasksScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('My Tasks')),
       body: tasks.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
+        loading: () => const LoadingState(label: 'Loading your tasks…'),
+        error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(myTasksProvider)),
         data: (list) {
-          if (list.isEmpty) return const Center(child: Text('No tasks assigned to you.'));
+          if (list.isEmpty) {
+            return const EmptyState(
+              icon: Icons.task_alt,
+              title: 'All clear',
+              message: 'No tasks are assigned to you right now.',
+            );
+          }
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(myTasksProvider),
             child: ListView.separated(
+              padding: const EdgeInsets.all(16),
               itemCount: list.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (context, i) {
                 final t = list[i];
                 final nexts = _next[t.status] ?? const <String>[];
-                return ListTile(
-                  title: Text(t.title),
-                  subtitle: Text(t.status),
-                  trailing: nexts.isEmpty
-                      ? null
-                      : PopupMenuButton<String>(
+                return AppCard(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(t.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 8),
+                            StatusPill(t.status),
+                          ],
+                        ),
+                      ),
+                      if (nexts.isNotEmpty)
+                        PopupMenuButton<String>(
+                          tooltip: 'Advance',
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           onSelected: (s) async {
                             try {
                               await ref.read(tasksRepositoryProvider).setStatus(t, s);
@@ -46,9 +66,36 @@ class TasksScreen extends ConsumerWidget {
                               }
                             }
                           },
-                          itemBuilder: (_) => nexts.map((s) => PopupMenuItem(value: s, child: Text('→ $s'))).toList(),
-                          child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.more_vert)),
+                          itemBuilder: (_) => nexts
+                              .map((s) => PopupMenuItem(
+                                    value: s,
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.arrow_forward, size: 16, color: statusColor(s)),
+                                        const SizedBox(width: 8),
+                                        Text(s.replaceAll('_', ' ')),
+                                      ],
+                                    ),
+                                  ))
+                              .toList(),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: BrandColors.surfaceMuted,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('Advance', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: BrandColors.primary)),
+                                SizedBox(width: 4),
+                                Icon(Icons.expand_more, size: 18, color: BrandColors.primary),
+                              ],
+                            ),
+                          ),
                         ),
+                    ],
+                  ),
                 );
               },
             ),

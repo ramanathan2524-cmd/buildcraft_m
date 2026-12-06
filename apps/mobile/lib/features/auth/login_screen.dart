@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/env.dart';
 import '../../core/theme.dart';
+import '../../core/ui/ui.dart';
 import 'auth_providers.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -14,6 +15,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+  bool _obscure = true;
   String? _error;
 
   @override
@@ -41,33 +43,105 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('BuildCraft',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: BrandColors.primary)),
-                const SizedBox(height: 4),
-                const Text('Build smarter. Deliver better.', style: TextStyle(color: Colors.black54)),
-                const SizedBox(height: 28),
-                if (!Env.configured)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: Text('Supabase is not configured — pass SUPABASE_URL / SUPABASE_ANON_KEY via --dart-define.',
-                        style: TextStyle(color: BrandColors.danger)),
-                  ),
-                TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-                const SizedBox(height: 12),
-                TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
-                if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: BrandColors.danger))),
-                const SizedBox(height: 20),
-                FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Signing in…' : 'Sign in')),
-              ],
+      body: Container(
+        decoration: const BoxDecoration(gradient: brandGradient),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Branded hero.
+                    const Center(child: BrandLogo(size: 56, onDark: true)),
+                    const SizedBox(height: 36),
+                    // Sign-in card.
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: BrandColors.surface,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 30, offset: const Offset(0, 12))],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('Welcome back', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: BrandColors.textPrimary)),
+                          const SizedBox(height: 4),
+                          const Text('Sign in to your site workspace', style: TextStyle(color: BrandColors.textMuted)),
+                          const SizedBox(height: 24),
+                          if (!Env.configured)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 16),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: BrandColors.warning.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.info_outline, size: 18, color: BrandColors.warning),
+                                  SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text('Supabase isn’t configured — pass SUPABASE_URL / SUPABASE_ANON_KEY via --dart-define.',
+                                        style: TextStyle(color: BrandColors.warning, fontSize: 12, fontWeight: FontWeight.w600)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          TextField(
+                            controller: _email,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline)),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: _password,
+                            obscureText: _obscure,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _busy ? null : _submit(),
+                            decoration: InputDecoration(
+                              labelText: 'Password',
+                              prefixIcon: const Icon(Icons.lock_outline),
+                              suffixIcon: IconButton(
+                                icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                                onPressed: () => setState(() => _obscure = !_obscure),
+                              ),
+                            ),
+                          ),
+                          if (_error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.error_outline, size: 18, color: BrandColors.danger),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: Text(_error!, style: const TextStyle(color: BrandColors.danger, fontWeight: FontWeight.w600))),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(height: 22),
+                          FilledButton(
+                            onPressed: _busy ? null : _submit,
+                            child: _busy
+                                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                                : const Text('Sign in'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Center(
+                      child: Text('Multi-tenant construction management',
+                          style: TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w500)),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

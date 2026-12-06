@@ -1,0 +1,291 @@
+import 'package:flutter/material.dart';
+import '../theme.dart';
+
+/// Shared, reusable UI primitives so every BuildCraft screen reads as one
+/// system: status pills, the branded gradient header, async-state views, empty
+/// states and section labels. Pure presentation — no data or routing.
+
+// ── Status colours ──────────────────────────────────────────────────────────
+
+/// Map a free-text status/priority to a semantic colour. Covers the vocab used
+/// across tasks, RFIs, tickets, inspections, NCRs, equipment, etc.; anything
+/// unknown falls back to a neutral slate so it still renders cleanly.
+Color statusColor(String raw) {
+  switch (raw.toLowerCase().trim()) {
+    case 'done':
+    case 'verified':
+    case 'answered':
+    case 'approved':
+    case 'passed':
+    case 'pass':
+    case 'closed':
+    case 'active':
+    case 'resolved':
+    case 'completed':
+    case 'accepted':
+    case 'low':
+      return BrandColors.success;
+    case 'in_progress':
+    case 'in progress':
+    case 'open':
+    case 'submitted':
+    case 'issued':
+    case 'pending':
+    case 'medium':
+    case 'draft':
+      return BrandColors.info;
+    case 'waiting':
+    case 'blocked':
+    case 'on_hold':
+    case 'overdue':
+    case 'due_soon':
+    case 'due soon':
+    case 'high':
+    case 'maintenance':
+      return BrandColors.warning;
+    case 'rejected':
+    case 'failed':
+    case 'fail':
+    case 'cancelled':
+    case 'canceled':
+    case 'urgent':
+    case 'breached':
+    case 'escalating':
+    case 'retired':
+      return BrandColors.danger;
+    default:
+      return BrandColors.textMuted;
+  }
+}
+
+/// A compact, colour-coded status chip. Tinted background + solid dot + label.
+class StatusPill extends StatelessWidget {
+  const StatusPill(this.label, {super.key, this.color, this.icon});
+  final String label;
+  final Color? color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? statusColor(label);
+    final pretty = label.replaceAll('_', ' ');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 13, color: c), const SizedBox(width: 5)]
+          else ...[
+            Container(width: 7, height: 7, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+            const SizedBox(width: 6),
+          ],
+          Text(pretty, style: TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Branded gradient header ───────────────────────────────────────────────────
+
+/// A rounded, deep-forest→teal gradient panel. Used as the home header and can
+/// back any hero area. Children are laid out in a left-aligned column.
+class GradientHeader extends StatelessWidget {
+  const GradientHeader({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(20, 20, 20, 22)});
+  final Widget child;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: const BoxDecoration(
+        gradient: brandGradient,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The BuildCraft logo mark: a rounded amber-accented tile with a wordmark.
+class BrandLogo extends StatelessWidget {
+  const BrandLogo({super.key, this.size = 44, this.showWordmark = true, this.onDark = false});
+  final double size;
+  final bool showWordmark;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [BrandColors.secondary, BrandColors.accent]),
+        borderRadius: BorderRadius.circular(size * 0.28),
+      ),
+      child: Icon(Icons.architecture, color: Colors.white, size: size * 0.6),
+    );
+    if (!showWordmark) return mark;
+    final color = onDark ? Colors.white : BrandColors.primary;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        mark,
+        const SizedBox(width: 12),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('BuildCraft', style: TextStyle(fontSize: size * 0.5, fontWeight: FontWeight.w800, color: color, letterSpacing: -0.4)),
+            Text('Build smarter. Deliver better.',
+                style: TextStyle(fontSize: size * 0.26, color: onDark ? Colors.white70 : BrandColors.textMuted)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ── Section label ─────────────────────────────────────────────────────────────
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.trailing});
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10, top: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title.toUpperCase(),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: BrandColors.textMuted)),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
+}
+
+// ── A soft, bordered content card ─────────────────────────────────────────────
+
+/// A padded surface panel matching the card theme — for content that isn't a
+/// Material [Card] (e.g. tappable rows) but should share the look.
+class AppCard extends StatelessWidget {
+  const AppCard({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(16)});
+  final Widget child;
+  final VoidCallback? onTap;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: BrandColors.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: BrandColors.border),
+          ),
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Empty / loading / error states ────────────────────────────────────────────
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.title, this.message, this.action});
+  final IconData icon;
+  final String title;
+  final String? message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: const BoxDecoration(color: BrandColors.surfaceMuted, shape: BoxShape.circle),
+              child: Icon(icon, size: 34, color: BrandColors.secondary),
+            ),
+            const SizedBox(height: 16),
+            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            if (message != null) ...[
+              const SizedBox(height: 6),
+              Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: BrandColors.textMuted)),
+            ],
+            if (action != null) ...[const SizedBox(height: 18), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class LoadingState extends StatelessWidget {
+  const LoadingState({super.key, this.label});
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator(),
+          if (label != null) ...[const SizedBox(height: 14), Text(label!, style: const TextStyle(color: BrandColors.textMuted))],
+        ],
+      ),
+    );
+  }
+}
+
+class ErrorStateView extends StatelessWidget {
+  const ErrorStateView({super.key, required this.message, this.onRetry});
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.cloud_off, size: 40, color: BrandColors.textMuted),
+            const SizedBox(height: 14),
+            const Text('Something went wrong', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: BrandColors.textMuted)),
+            if (onRetry != null) ...[
+              const SizedBox(height: 18),
+              OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
