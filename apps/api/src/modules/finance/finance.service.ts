@@ -14,6 +14,12 @@ import {
   SetBudgetLineDto,
   UpdateExpenseDto,
 } from './dto/finance.dto';
+import {
+  type BudgetRow,
+  normalizeNearThreshold,
+  summarizeBudgetHealth,
+  toBudgetHealthLine,
+} from './finance.util';
 
 export interface Expense {
   id: string;
@@ -203,6 +209,34 @@ export class FinanceService {
         )
         .then((r) => r.rows),
     );
+  }
+
+  /**
+   * Budget health: the same budget-vs-actual rows enriched with utilisation %
+   * and an under/near/over status per cost code, plus a project rollup. The
+   * near threshold (percent consumed to flag "near") defaults to 90 and may be
+   * tuned per request. Read-only — it never blocks spend, only surfaces it.
+   */
+  async budgetHealth(ctx: Ctx, projectId: string, near?: number | string) {
+    const orgId = this.requireOrg(ctx);
+    const nearPct = normalizeNearThreshold(near);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const rows = (
+        await client.query(
+          `select cc.id as cost_code_id, cc.code, cc.name,
+                  coalesce(bl.amount, 0)::numeric as budget,
+                  coalesce((select sum(e.amount) from expenses e
+                             where e.project_id = $1 and e.cost_code_id = cc.id and e.status = 'approved'), 0)::numeric as actual
+             from cost_codes cc
+             left join budget_lines bl on bl.cost_code_id = cc.id and bl.project_id = $1
+            where cc.org_id = current_org_id()
+            order by cc.code`,
+          [projectId],
+        )
+      ).rows as BudgetRow[];
+      const lines = rows.map((r) => toBudgetHealthLine(r, nearPct));
+      return { nearThresholdPct: nearPct, lines, summary: summarizeBudgetHealth(lines, nearPct) };
+    });
   }
 
   // --- Expenses ------------------------------------------------------------

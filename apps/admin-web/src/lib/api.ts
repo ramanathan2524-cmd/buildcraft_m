@@ -637,6 +637,22 @@ export async function getBudgetVsActual(orgId: string, projectId: string): Promi
   return (await apiFetch<{ data: BudgetVsActual[] }>(`/finance/budget-vs-actual?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 
+export type BudgetStatus = 'no_budget' | 'under' | 'near' | 'over';
+export interface BudgetHealthLine {
+  costCodeId: string; code: string; name: string;
+  budget: number; actual: number; remaining: number;
+  utilizationPct: number | null; status: BudgetStatus;
+}
+export interface BudgetHealth {
+  nearThresholdPct: number;
+  lines: BudgetHealthLine[];
+  summary: { budget: number; actual: number; remaining: number; utilizationPct: number | null; status: BudgetStatus; overCount: number; nearCount: number; noBudgetCount: number };
+}
+export async function getBudgetHealth(orgId: string, projectId: string, near?: number): Promise<BudgetHealth> {
+  const q = near != null ? `&near=${near}` : '';
+  return (await apiFetch<{ data: BudgetHealth }>(`/finance/budget-health?projectId=${encodeURIComponent(projectId)}${q}`, orgId)).data;
+}
+
 export interface FinanceSummary {
   budget: { budgeted: string; actualCost: string; variance: string };
   commitments: { issuedPoTotal: string };

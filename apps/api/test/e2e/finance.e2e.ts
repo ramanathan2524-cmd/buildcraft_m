@@ -191,6 +191,47 @@ d('HTTP e2e — finance (cost codes, budgets, expenses)', () => {
     expect((await expAction(eng, exp.id, 'submit', exp.version)).status).toBe(409); // stale
   });
 
+  it('budget-health reports utilisation and under/near/over status, tunable threshold', async () => {
+    const eng = await h.token(ENGINEER);
+    const owner = await h.token(OWNER);
+
+    // A cost code budgeted 1000 with 950 approved → 95% consumed → near (default 90%).
+    const near = await newCostCode('CC-HEALTH-N');
+    await h.call('/finance/budget', { tok: owner, org: ACME, method: 'PUT', body: { projectId: PROJECT, costCodeId: near.id, amount: 1000 } });
+    let e = ((await (await createExpense(eng, near.id, 950)).json()) as { data: Expense }).data;
+    e = ((await (await expAction(eng, e.id, 'submit', e.version)).json()) as { data: Expense }).data;
+    await expAction(owner, e.id, 'approve', e.version);
+
+    // A cost code budgeted 100 with 150 approved → over.
+    const over = await newCostCode('CC-HEALTH-O');
+    await h.call('/finance/budget', { tok: owner, org: ACME, method: 'PUT', body: { projectId: PROJECT, costCodeId: over.id, amount: 100 } });
+    let eo = ((await (await createExpense(eng, over.id, 150)).json()) as { data: Expense }).data;
+    eo = ((await (await expAction(eng, eo.id, 'submit', eo.version)).json()) as { data: Expense }).data;
+    await expAction(owner, eo.id, 'approve', eo.version);
+
+    interface Health { nearThresholdPct: number; lines: { costCodeId: string; utilizationPct: number | null; status: string; remaining: number }[]; summary: { overCount: number; status: string } }
+    const fetchHealth = async (q = ''): Promise<Health> =>
+      ((await (await h.call(`/finance/budget-health?projectId=${PROJECT}${q}`, { tok: eng, org: ACME })).json()) as { data: Health }).data;
+
+    const health = await fetchHealth();
+    expect(health.nearThresholdPct).toBe(90);
+    const nearLine = health.lines.find((l) => l.costCodeId === near.id)!;
+    expect(nearLine.utilizationPct).toBe(95);
+    expect(nearLine.status).toBe('near');
+    const overLine = health.lines.find((l) => l.costCodeId === over.id)!;
+    expect(overLine.status).toBe('over');
+    expect(overLine.remaining).toBe(-50);
+    expect(health.summary.overCount).toBeGreaterThanOrEqual(1);
+
+    // Raising the near threshold to 99% drops the 95% line back to under.
+    const relaxed = await fetchHealth('&near=99');
+    expect(relaxed.nearThresholdPct).toBe(99);
+    expect(relaxed.lines.find((l) => l.costCodeId === near.id)!.status).toBe('under');
+
+    // finance:read gates it — a client without it is refused.
+    expect((await h.call(`/finance/budget-health?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s cost codes or expenses [§15.17]', async () => {
     const g = await h.token(GLOBEX_OWNER);
     const codes = await h.call('/finance/cost-codes', { tok: g, org: GLOBEX });

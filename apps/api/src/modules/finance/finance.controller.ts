@@ -40,6 +40,17 @@ export class FinanceController {
     return { data: await this.finance.budgetVsActual(ctx, projectId) };
   }
 
+  @Get('budget-health')
+  @RequirePermission('finance:read')
+  async budgetHealth(
+    @CurrentContext() ctx: RequestContext,
+    @Query('projectId') projectId?: string,
+    @Query('near') near?: string,
+  ) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.finance.budgetHealth(ctx, projectId, near) };
+  }
+
   @Get('summary')
   @RequirePermission('finance:read')
   async summary(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {

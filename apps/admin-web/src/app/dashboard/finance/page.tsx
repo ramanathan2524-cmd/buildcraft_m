@@ -6,12 +6,15 @@ import {
   createCostCode,
   createExpense,
   expenseAction,
+  getBudgetHealth,
   getBudgetVsActual,
   listCostCodes,
   listExpenses,
   listProjects,
   reverseExpense,
   setBudgetLine,
+  type BudgetHealth,
+  type BudgetStatus,
   type BudgetVsActual,
   type CostCode,
   type Expense,
@@ -19,6 +22,8 @@ import {
 } from '@/lib/api';
 
 const inr = (v: string | number) => `₹${Number(v).toLocaleString('en-IN')}`;
+const STATUS_COLOR: Record<BudgetStatus, string> = { over: '#b23b3b', near: '#8a6d1f', under: '#1f7a4d', no_budget: '#666' };
+const STATUS_LABEL: Record<BudgetStatus, string> = { over: 'over', near: 'near', under: 'under', no_budget: 'no budget' };
 
 export default function FinancePage() {
   const { activeOrg } = useOrg();
@@ -26,6 +31,7 @@ export default function FinancePage() {
   const [projectId, setProjectId] = useState('');
   const [costCodes, setCostCodes] = useState<CostCode[]>([]);
   const [bva, setBva] = useState<BudgetVsActual[]>([]);
+  const [health, setHealth] = useState<BudgetHealth | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,8 +52,12 @@ export default function FinancePage() {
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
     try {
-      const [b, e] = await Promise.all([getBudgetVsActual(activeOrg.id, projectId), listExpenses(activeOrg.id, projectId)]);
-      setBva(b); setExpenses(e);
+      const [b, e, hh] = await Promise.all([
+        getBudgetVsActual(activeOrg.id, projectId),
+        listExpenses(activeOrg.id, projectId),
+        getBudgetHealth(activeOrg.id, projectId),
+      ]);
+      setBva(b); setExpenses(e); setHealth(hh);
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
@@ -142,15 +152,17 @@ export default function FinancePage() {
               <th style={{ padding: '6px 8px', textAlign: 'right' }}>Budget</th>
               <th style={{ padding: '6px 8px', textAlign: 'right' }}>Actual</th>
               <th style={{ padding: '6px 8px', textAlign: 'right' }}>Variance</th>
+              <th style={{ padding: '6px 8px' }}>Status</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {bva.length === 0 ? (
-              <tr><td colSpan={6} className="bc-muted" style={{ padding: 8 }}>No cost codes yet.</td></tr>
+              <tr><td colSpan={7} className="bc-muted" style={{ padding: 8 }}>No cost codes yet.</td></tr>
             ) : bva.map((r) => {
               const variance = Number(r.budget) - Number(r.actual);
               const over = variance < 0;
+              const hl = health?.lines.find((l) => l.costCodeId === r.cost_code_id);
               return (
                 <tr key={r.cost_code_id} style={{ borderTop: '1px solid rgba(0,0,0,0.08)' }}>
                   <td style={{ padding: '6px 8px' }}><strong>{r.code}</strong></td>
@@ -158,6 +170,14 @@ export default function FinancePage() {
                   <td style={{ padding: '6px 8px', textAlign: 'right' }}>{inr(r.budget)}</td>
                   <td style={{ padding: '6px 8px', textAlign: 'right' }}>{inr(r.actual)}</td>
                   <td style={{ padding: '6px 8px', textAlign: 'right', color: over ? 'var(--bc-danger, #c0392b)' : 'inherit' }}>{over ? '-' : ''}{inr(Math.abs(variance))}</td>
+                  <td style={{ padding: '6px 8px' }}>
+                    {hl && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span className="bc-chip" style={{ background: STATUS_COLOR[hl.status], color: '#fff' }}>{STATUS_LABEL[hl.status]}</span>
+                        {hl.utilizationPct != null && <span className="bc-muted" style={{ fontSize: 12 }}>{hl.utilizationPct}%</span>}
+                      </span>
+                    )}
+                  </td>
                   <td style={{ padding: '6px 8px', textAlign: 'right' }}><button className="bc-btn" onClick={() => saveBudget(r)}>Set budget</button></td>
                 </tr>
               );
@@ -170,11 +190,24 @@ export default function FinancePage() {
                 <td style={{ padding: '6px 8px', textAlign: 'right' }}>{inr(totalBudget)}</td>
                 <td style={{ padding: '6px 8px', textAlign: 'right' }}>{inr(totalActual)}</td>
                 <td style={{ padding: '6px 8px', textAlign: 'right' }}>{totalBudget - totalActual < 0 ? '-' : ''}{inr(Math.abs(totalBudget - totalActual))}</td>
+                <td style={{ padding: '6px 8px' }}>
+                  {health && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span className="bc-chip" style={{ background: STATUS_COLOR[health.summary.status], color: '#fff' }}>{STATUS_LABEL[health.summary.status]}</span>
+                      {health.summary.utilizationPct != null && <span className="bc-muted" style={{ fontSize: 12 }}>{health.summary.utilizationPct}%</span>}
+                    </span>
+                  )}
+                </td>
                 <td />
               </tr>
             </tfoot>
           )}
         </table>
+        {health && (health.summary.overCount > 0 || health.summary.nearCount > 0) && (
+          <p className="bc-muted" style={{ fontSize: 13, margin: '8px 8px 0' }}>
+            {health.summary.overCount} cost code(s) over budget, {health.summary.nearCount} near the {health.nearThresholdPct}% threshold.
+          </p>
+        )}
       </div>
 
       <form onSubmit={addExpense} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
