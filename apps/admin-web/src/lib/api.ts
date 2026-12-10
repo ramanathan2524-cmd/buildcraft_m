@@ -1175,8 +1175,30 @@ export interface Ncr {
   version: number; created_at: string;
 }
 
+export interface NcrWorklistItem {
+  id: string;
+  number: string;
+  title: string;
+  projectId: string;
+  severity: string | null;
+  assigneeId: string | null;
+  state: 'overdue' | 'due_soon';
+  dueDate: string;
+  daysRemaining: number;
+}
+
 export async function listNcrs(orgId: string, projectId: string): Promise<Ncr[]> {
   return (await apiFetch<{ data: Ncr[] }>(`/ncrs?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function listNcrCloseDue(
+  orgId: string,
+  opts: { projectId?: string; scope?: string } = {},
+): Promise<NcrWorklistItem[]> {
+  const qs = new URLSearchParams();
+  if (opts.projectId) qs.set('projectId', opts.projectId);
+  if (opts.scope) qs.set('scope', opts.scope);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return (await apiFetch<{ data: NcrWorklistItem[] }>(`/ncrs/close-due${suffix}`, orgId)).data;
 }
 export async function createNcr(
   orgId: string,

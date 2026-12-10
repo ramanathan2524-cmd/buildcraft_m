@@ -6,9 +6,11 @@ import {
   createNcr,
   getNcr,
   listNcrs,
+  listNcrCloseDue,
   listProjects,
   updateNcr,
   type Ncr,
+  type NcrWorklistItem,
   type Project,
 } from '@/lib/api';
 
@@ -21,6 +23,7 @@ export default function NcrsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [ncrs, setNcrs] = useState<Ncr[]>([]);
+  const [worklist, setWorklist] = useState<NcrWorklistItem[]>([]);
   const [sel, setSel] = useState<Ncr | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,8 +46,15 @@ export default function NcrsPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setNcrs(await listNcrs(activeOrg.id, projectId)); setError(null); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
+    try {
+      const [rows, due] = await Promise.all([
+        listNcrs(activeOrg.id, projectId),
+        listNcrCloseDue(activeOrg.id, { projectId }).catch(() => []),
+      ]);
+      setNcrs(rows);
+      setWorklist(due);
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
   useEffect(() => { void load(); setSel(null); }, [load]);
@@ -109,6 +119,33 @@ export default function NcrsPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {worklist.length > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 8 }}>
+            <div style={{ fontWeight: 700 }}>Close-out due</div>
+            {worklist.some((i) => i.state === 'overdue') && (
+              <span className="bc-chip" style={{ background: '#b23b3b', color: '#fff' }}>{worklist.filter((i) => i.state === 'overdue').length} overdue</span>
+            )}
+            {worklist.some((i) => i.state === 'due_soon') && (
+              <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>{worklist.filter((i) => i.state === 'due_soon').length} due soon</span>
+            )}
+            <span className="bc-muted" style={{ fontSize: 13 }}>worst first</span>
+          </div>
+          <div style={{ display: 'grid', gap: 4 }}>
+            {worklist.map((i) => (
+              <div key={i.id} style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }} onClick={() => open(i.id)}>
+                <span className="bc-chip" style={{ background: i.state === 'overdue' ? '#b23b3b' : '#8a6d1f', color: '#fff', minWidth: 92, textAlign: 'center' }}>
+                  {i.state === 'overdue' ? `Overdue ${Math.abs(i.daysRemaining)}d` : i.daysRemaining === 0 ? 'Due today' : `Due in ${i.daysRemaining}d`}
+                </span>
+                <span className="bc-muted" style={{ fontSize: 12, width: 64 }}>{i.number}</span>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.title}</span>
+                <span className="bc-muted" style={{ fontSize: 12 }}>{i.dueDate}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={add} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ minWidth: 180, flex: 1 }}><label className="bc-label" htmlFor="nt">Title</label><input id="nt" className="bc-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Honeycombing in slab" /></div>

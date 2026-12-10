@@ -22,6 +22,17 @@ export class NcrsController {
     return { data: await this.ncrs.create(ctx, dto) };
   }
 
+  // The actionable close-out worklist — literal path declared before ':id'.
+  @Get('close-due')
+  @RequirePermission('ncr:read')
+  async closeDue(
+    @CurrentContext() ctx: RequestContext,
+    @Query('projectId') projectId?: string,
+    @Query('scope') scope?: string,
+  ) {
+    return { data: await this.ncrs.closeDue(ctx, { projectId, scope }) };
+  }
+
   @Get(':id')
   @RequirePermission('ncr:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

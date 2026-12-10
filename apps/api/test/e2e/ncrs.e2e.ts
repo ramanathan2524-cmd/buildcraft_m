@@ -18,8 +18,11 @@ const ACME = '11111111-1111-1111-1111-111111111111';
 const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
+const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
+
+const dayFromNow = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 interface Ncr { id: string; number: string; status: string; disposition: string | null; raised_by: string | null; verified_by: string | null; version: number }
 
@@ -87,6 +90,31 @@ d('HTTP e2e — NCRs', () => {
     expect((await patch(eng, ncr.id, ncr.version, { status: 'verified' })).status).toBe(400); // open → verified not allowed
     expect((await patch(eng, ncr.id, ncr.version, { status: 'in_progress' })).status).toBe(200);
     expect((await patch(eng, ncr.id, ncr.version, { status: 'in_progress' })).status).toBe(409); // stale version
+  });
+
+  it('the close-out worklist carries overdue NCRs, scopes to the assignee, and excludes on-track ones', async () => {
+    const eng = await h.token(ENGINEER);
+
+    interface WorklistItem { id: string; number: string; state: string; dueDate: string; daysRemaining: number; assigneeId: string | null }
+    const worklist = async (q: string) =>
+      ((await (await h.call(`/ncrs/close-due${q}`, { tok: eng, org: ACME })).json()) as { data: WorklistItem[] }).data;
+
+    // Overdue (due yesterday), assigned to the engineer; and a future one.
+    const overdue = await raise(eng, { assigneeId: ENGINEER, dueDate: dayFromNow(-2) });
+    const future = await raise(eng, { assigneeId: ENGINEER, dueDate: dayFromNow(20) });
+
+    const all = await worklist(`?projectId=${PROJECT}`);
+    const mineOverdue = all.find((i) => i.id === overdue.id);
+    expect(mineOverdue?.state).toBe('overdue');
+    expect(mineOverdue?.daysRemaining).toBeLessThan(0);
+    expect(all.some((i) => i.id === future.id)).toBe(false); // on_track → excluded
+
+    // scope=mine keeps the engineer's overdue NCR (assignee === caller).
+    const mine = await worklist(`?projectId=${PROJECT}&scope=mine`);
+    expect(mine.some((i) => i.id === overdue.id)).toBe(true);
+
+    // A client without ncr:read cannot reach the worklist.
+    expect((await h.call(`/ncrs/close-due?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
   it('another tenant cannot see this org’s NCRs [§15.17]', async () => {

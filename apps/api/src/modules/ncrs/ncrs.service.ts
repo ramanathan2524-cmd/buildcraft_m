@@ -9,6 +9,7 @@ import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { CreateNcrDto, UpdateNcrDto } from './dto/ncrs.dto';
+import { buildNcrCloseWorklist, NcrWorklistItem, NcrWorklistRow } from './ncrs.util';
 
 export interface Ncr {
   id: string;
@@ -131,6 +132,36 @@ export class NcrsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${COLS} from ncrs where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as Ncr[]),
     );
+  }
+
+  /**
+   * The actionable close-out worklist: active NCRs (open / in_progress) with a
+   * `due_date` that are overdue or due soon, most-urgent-first. `scope: 'mine'`
+   * narrows to NCRs assigned to the caller; `projectId` narrows to one project.
+   */
+  async closeDue(ctx: Ctx, opts: { projectId?: string; scope?: string } = {}): Promise<NcrWorklistItem[]> {
+    const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const where: string[] = [`status in ('open','in_progress')`, `due_date is not null`];
+      const params: unknown[] = [];
+      if (opts.projectId) {
+        params.push(opts.projectId);
+        where.push(`project_id = $${params.length}`);
+      }
+      if (opts.scope === 'mine') {
+        params.push(ctx.userId);
+        where.push(`assignee_id = $${params.length}`);
+      }
+      const rows = (
+        await client.query(
+          `select id, number, title, project_id, severity, assignee_id, status, due_date
+             from ncrs where ${where.join(' and ')}`,
+          params,
+        )
+      ).rows as NcrWorklistRow[];
+      return buildNcrCloseWorklist(rows, now);
+    });
   }
 
   async get(ctx: Ctx, id: string): Promise<Ncr> {
