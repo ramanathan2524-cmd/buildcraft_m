@@ -1595,6 +1595,25 @@ export async function getPortfolioOverview(orgId: string): Promise<PortfolioOver
   return (await apiFetch<{ data: PortfolioOverview }>('/portfolio/overview', orgId)).data;
 }
 
+export interface ActionCounts { overdue: number; dueSoon: number }
+export interface ProjectActionRollup {
+  projectId: string;
+  projectName: string;
+  rfis: ActionCounts;
+  submittals: ActionCounts;
+  ncrs: ActionCounts;
+  overdue: number;
+  dueSoon: number;
+}
+export interface PortfolioActionItems {
+  generatedAt: string;
+  totals: { rfis: ActionCounts; submittals: ActionCounts; ncrs: ActionCounts; overdue: number; dueSoon: number };
+  byProject: ProjectActionRollup[];
+}
+export async function getPortfolioActionItems(orgId: string): Promise<PortfolioActionItems> {
+  return (await apiFetch<{ data: PortfolioActionItems }>('/portfolio/action-items', orgId)).data;
+}
+
 export interface AlertsSummary {
   date: string;
   recipients: { assetManagers: number; ppmPlanners: number };

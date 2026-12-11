@@ -18,6 +18,12 @@ export class PortfolioController {
     return { data: await this.portfolio.overview(ctx) };
   }
 
+  @Get('action-items')
+  @RequirePermission('portfolio:read')
+  async actionItems(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.portfolio.actionItems(ctx) };
+  }
+
   @Post('alerts/run')
   @RequirePermission('portfolio:alerts')
   async runAlerts(@CurrentContext() ctx: RequestContext) {

@@ -1,6 +1,10 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import { buildActionRollup, type ActionRollup } from './portfolio.util';
+import type { RfiWorklistRow } from '../rfis/rfis.util';
+import type { SubmittalWorklistRow } from '../submittals/submittals.util';
+import type { NcrWorklistRow } from '../ncrs/ncrs.util';
 
 /** How many days ahead counts as "expiring soon" for warranty / DLP. */
 const HORIZON_DAYS = 90;
@@ -118,6 +122,47 @@ export class PortfolioService {
         horizonDays: HORIZON_DAYS,
         totals,
         byProject,
+      };
+    });
+  }
+
+  /**
+   * The unified action rollup: overdue / due-soon counts across the three
+   * date-driven work cycles (RFI responses, submittal reviews, NCR close-outs)
+   * per active project and in total. The maths is the pure buildActionRollup,
+   * which reuses the same worklist builders the per-module endpoints use.
+   */
+  async actionItems(ctx: Ctx): Promise<ActionRollup & { generatedAt: string }> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const projects = (
+        await client.query(`select id, name from projects where status = 'active' and deleted_at is null order by name`)
+      ).rows as { id: string; name: string }[];
+
+      const rfis = (
+        await client.query(
+          `select id, number, subject, project_id, priority, assignee_id, status, due_date, answered_at
+             from rfis where status = 'open' and due_date is not null`,
+        )
+      ).rows as RfiWorklistRow[];
+
+      const submittals = (
+        await client.query(
+          `select id, number, title, project_id, submittal_type, ball_in_court, status, required_by
+             from submittals where status = 'open' and required_by is not null`,
+        )
+      ).rows as SubmittalWorklistRow[];
+
+      const ncrs = (
+        await client.query(
+          `select id, number, title, project_id, severity, assignee_id, status, due_date
+             from ncrs where status in ('open','in_progress') and due_date is not null`,
+        )
+      ).rows as NcrWorklistRow[];
+
+      return {
+        generatedAt: new Date().toISOString(),
+        ...buildActionRollup({ projects, rfis, submittals, ncrs }, new Date().toISOString()),
       };
     });
   }

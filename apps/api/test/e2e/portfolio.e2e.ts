@@ -15,6 +15,7 @@ const d = HAS_DB ? describe : describe.skip;
 
 const ACME = '11111111-1111-1111-1111-111111111111';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
+const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
 const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
@@ -88,5 +89,37 @@ d('HTTP e2e — portfolio dashboard', () => {
     // Org totals move too.
     expect(after.totals.assets).toBeGreaterThanOrEqual(before.totals.assets + 1);
     expect(after.totals.openDefects).toBeGreaterThanOrEqual(before.totals.openDefects + 1);
+  });
+
+  it('action-items rolls up overdue RFI/submittal/NCR across the three cycles', async () => {
+    const owner = await h.token(OWNER);
+    const eng = await h.token(ENGINEER);
+    const yesterday = dateIn(-1);
+
+    interface Counts { overdue: number; dueSoon: number }
+    interface ProjectAction { projectId: string; rfis: Counts; submittals: Counts; ncrs: Counts; overdue: number; dueSoon: number }
+    interface Rollup { generatedAt: string; totals: { rfis: Counts; submittals: Counts; ncrs: Counts; overdue: number; dueSoon: number }; byProject: ProjectAction[] }
+    const actionItems = async (tok: string): Promise<Rollup> =>
+      ((await (await h.call('/portfolio/action-items', { tok, org: ACME })).json()) as { data: Rollup }).data;
+
+    // portfolio:read gates it — a client is refused.
+    expect((await h.call('/portfolio/action-items', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+
+    const before = await actionItems(owner);
+    const b = before.byProject.find((p) => p.projectId === PROJECT) ?? { rfis: { overdue: 0, dueSoon: 0 }, submittals: { overdue: 0, dueSoon: 0 }, ncrs: { overdue: 0, dueSoon: 0 }, overdue: 0, dueSoon: 0 } as ProjectAction;
+
+    // One overdue of each kind on PROJECT (due_date / required_by back-dated).
+    await h.call('/rfis', { tok: eng, org: ACME, method: 'POST', body: { projectId: PROJECT, subject: 'Rollup clash', question: 'Q', dueDate: yesterday } });
+    await h.call('/submittals', { tok: eng, org: ACME, method: 'POST', body: { projectId: PROJECT, title: 'Rollup submittal', requiredBy: yesterday } });
+    await h.call('/ncrs', { tok: eng, org: ACME, method: 'POST', body: { projectId: PROJECT, title: 'Rollup NCR', description: 'd', dueDate: yesterday } });
+
+    const after = await actionItems(owner);
+    const a = after.byProject.find((p) => p.projectId === PROJECT)!;
+
+    expect(a.rfis.overdue).toBeGreaterThanOrEqual(b.rfis.overdue + 1);
+    expect(a.submittals.overdue).toBeGreaterThanOrEqual(b.submittals.overdue + 1);
+    expect(a.ncrs.overdue).toBeGreaterThanOrEqual(b.ncrs.overdue + 1);
+    expect(a.overdue).toBeGreaterThanOrEqual(b.overdue + 3);
+    expect(after.totals.overdue).toBeGreaterThanOrEqual(before.totals.overdue + 3);
   });
 });

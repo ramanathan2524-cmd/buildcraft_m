@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
-import { getPortfolioOverview, runPortfolioAlerts, type PortfolioOverview } from '@/lib/api';
+import { getPortfolioActionItems, getPortfolioOverview, runPortfolioAlerts, type PortfolioActionItems, type PortfolioOverview } from '@/lib/api';
 
 function Tile({ label, value, tone }: { label: string; value: number; tone?: 'warn' | 'bad' | 'ok' }) {
   const color = tone === 'bad' ? '#b23b3b' : tone === 'warn' ? '#b57f00' : tone === 'ok' ? '#1f7a4d' : 'var(--bc-text)';
@@ -23,6 +23,7 @@ function num(n: number, tone?: 'warn' | 'bad') {
 export default function PortfolioPage() {
   const { activeOrg } = useOrg();
   const [data, setData] = useState<PortfolioOverview | null>(null);
+  const [actions, setActions] = useState<PortfolioActionItems | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sweep, setSweep] = useState<string | null>(null);
@@ -30,7 +31,15 @@ export default function PortfolioPage() {
   const load = useCallback(async () => {
     if (!activeOrg) return;
     setLoading(true);
-    try { setData(await getPortfolioOverview(activeOrg.id)); setError(null); }
+    try {
+      const [overview, act] = await Promise.all([
+        getPortfolioOverview(activeOrg.id),
+        getPortfolioActionItems(activeOrg.id).catch(() => null),
+      ]);
+      setData(overview);
+      setActions(act);
+      setError(null);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
     finally { setLoading(false); }
   }, [activeOrg]);
@@ -78,6 +87,29 @@ export default function PortfolioPage() {
             <Tile label="Open NCRs" value={t!.openNcrs} tone={t!.openNcrs ? 'bad' : 'ok'} />
             <Tile label="Handover issued (awaiting client)" value={t!.handover.issued} tone={t!.handover.issued ? 'warn' : undefined} />
           </div>
+
+          {actions && (actions.totals.overdue > 0 || actions.totals.dueSoon > 0) && (
+            <div className="bc-card" style={{ marginBottom: 16 }}>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 10 }}>
+                <strong>Action items</strong>
+                <span className="bc-chip" style={{ background: '#b23b3b', color: '#fff' }}>{actions.totals.overdue} overdue</span>
+                <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>{actions.totals.dueSoon} due soon</span>
+                <span className="bc-muted" style={{ fontSize: 13 }}>
+                  RFI {actions.totals.rfis.overdue}/{actions.totals.rfis.dueSoon} · submittal {actions.totals.submittals.overdue}/{actions.totals.submittals.dueSoon} · NCR {actions.totals.ncrs.overdue}/{actions.totals.ncrs.dueSoon} (overdue/due-soon)
+                </span>
+              </div>
+              <div style={{ display: 'grid', gap: 4 }}>
+                {actions.byProject.filter((p) => p.overdue > 0 || p.dueSoon > 0).map((p) => (
+                  <div key={p.projectId} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.projectName}</span>
+                    {p.overdue > 0 && <span className="bc-chip" style={{ background: '#b23b3b', color: '#fff' }}>{p.overdue} overdue</span>}
+                    {p.dueSoon > 0 && <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>{p.dueSoon} due soon</span>}
+                    <span className="bc-muted" style={{ fontSize: 12, width: 160, textAlign: 'right' }}>R {p.rfis.overdue}/{p.rfis.dueSoon} · S {p.submittals.overdue}/{p.submittals.dueSoon} · N {p.ncrs.overdue}/{p.ncrs.dueSoon}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="bc-card" style={{ marginBottom: 16 }}>
             <strong>Open defects by severity:</strong>{' '}
