@@ -10,6 +10,7 @@ import { DbService } from '../../db/db.service';
 import { ReportIncidentDto } from './dto/report-incident.dto';
 import { UpdateIncidentDto } from './dto/update-incident.dto';
 import { CreateEmergencyContactDto } from './dto/emergency-contact.dto';
+import { safetyAnalytics, type SafetyAnalytics, type SafetyAnalyticsRow } from './safety.util';
 
 export interface SafetyIncident {
   id: string;
@@ -137,6 +138,17 @@ export class SafetyService {
         .query(`select ${COLS} from safety_incidents where project_id = $1 order by created_at desc`, [projectId])
         .then((r) => r.rows as SafetyIncident[]),
     );
+  }
+
+  /** Site-safety analytics for one project: status/type/severity mix + indicators. */
+  async analytics(ctx: Ctx, projectId: string): Promise<SafetyAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select type, severity, status from safety_incidents where project_id = $1`, [projectId])
+        .then((r) => r.rows as SafetyAnalyticsRow[]),
+    );
+    return safetyAnalytics(rows);
   }
 
   async get(ctx: Ctx, id: string): Promise<SafetyIncident> {

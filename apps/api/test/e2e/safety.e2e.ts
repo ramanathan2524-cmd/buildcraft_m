@@ -120,6 +120,31 @@ d('HTTP e2e — safety', () => {
     expect([200, 201]).toContain(owner.status);
   });
 
+  it('analytics reports the status/type/severity mix and the serious-open queue', async () => {
+    const owner = await h.token(OWNER);
+    // Seed a fresh high-severity report, then look at the project rollup.
+    await report(owner, { projectId: PROJECT, type: 'incident', title: 'Scaffold collapse risk', severity: 'critical' });
+
+    interface Analytics {
+      total: number; open: number; closed: number; openSerious: number;
+      byType: { incident: number; near_miss: number; hazard: number };
+      bySeverity: { low: number; medium: number; high: number; critical: number };
+      byStatus: { reported: number; investigating: number; actioned: number; closed: number };
+      closureRate: number | null; nearMissRatio: number | null;
+    }
+    const res = await h.call(`/safety/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.total).toBeGreaterThanOrEqual(1);
+    expect(a.byType.incident).toBeGreaterThanOrEqual(1);
+    expect(a.bySeverity.critical).toBeGreaterThanOrEqual(1);
+    expect(a.openSerious).toBeGreaterThanOrEqual(1);
+    expect(a.closureRate === null || (a.closureRate >= 0 && a.closureRate <= 100)).toBe(true);
+
+    // safety:read gates it — a client with no project access is refused.
+    expect((await h.call(`/safety/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s safety incidents [§15.17]', async () => {
     const res = await h.call(`/safety/incidents?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);

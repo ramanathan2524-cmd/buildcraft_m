@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
+  getSafetyAnalytics,
   listEmergencyContacts,
   listProjects,
   listSafetyIncidents,
@@ -10,6 +11,7 @@ import {
   updateSafetyIncident,
   type EmergencyContact,
   type Project,
+  type SafetyAnalytics,
   type SafetyIncident,
 } from '@/lib/api';
 
@@ -26,6 +28,7 @@ export default function SafetyPage() {
   const [projectId, setProjectId] = useState('');
   const [incidents, setIncidents] = useState<SafetyIncident[]>([]);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
+  const [stats, setStats] = useState<SafetyAnalytics | null>(null);
   const [title, setTitle] = useState('');
   const [type, setType] = useState('incident');
   const [severity, setSeverity] = useState('medium');
@@ -45,12 +48,14 @@ export default function SafetyPage() {
     if (!activeOrg || !projectId) return;
     setError(null);
     try {
-      const [inc, con] = await Promise.all([
+      const [inc, con, an] = await Promise.all([
         listSafetyIncidents(activeOrg.id, projectId),
         listEmergencyContacts(activeOrg.id, projectId),
+        getSafetyAnalytics(activeOrg.id, projectId).catch(() => null),
       ]);
       setIncidents(inc);
       setContacts(con);
+      setStats(an);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load safety data');
     }
@@ -102,6 +107,39 @@ export default function SafetyPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {stats && stats.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>Safety summary — this project</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: stats.openSerious > 0 ? '#b23b3b' : undefined }}>{stats.openSerious}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Open high/critical</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>needs attention</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{stats.open}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Open events</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>of {stats.total} reported</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{stats.closureRate == null ? '—' : `${stats.closureRate}%`}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Closure rate</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>closed / all events</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{stats.nearMissRatio == null ? '—' : `${stats.nearMissRatio}%`}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Near-miss ratio</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>leading indicator</div>
+            </div>
+            <div style={{ marginLeft: 'auto', alignSelf: 'center', display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <span className="bc-chip">incident {stats.byType.incident}</span>
+              <span className="bc-chip">near-miss {stats.byType.near_miss}</span>
+              <span className="bc-chip">hazard {stats.byType.hazard}</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="bc-card" style={{ marginBottom: 16, background: 'rgba(192,57,43,0.06)' }}>
         <div className="bc-label" style={{ marginBottom: 6 }}>Emergency contacts</div>

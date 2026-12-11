@@ -38,6 +38,13 @@ export class SafetyController {
     return { data: await this.safety.list(ctx, projectId) };
   }
 
+  @Get('analytics')
+  @RequirePermission('safety:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.safety.analytics(ctx, projectId) };
+  }
+
   @Get('incidents/:id')
   @RequirePermission('safety:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

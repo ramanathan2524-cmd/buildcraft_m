@@ -322,6 +322,20 @@ export async function updateSafetyIncident(
 export async function listEmergencyContacts(orgId: string, projectId: string): Promise<EmergencyContact[]> {
   return (await apiFetch<{ data: EmergencyContact[] }>(`/safety/emergency-contacts?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
+export interface SafetyAnalytics {
+  total: number;
+  open: number;
+  closed: number;
+  openSerious: number;
+  byType: { incident: number; near_miss: number; hazard: number };
+  bySeverity: { low: number; medium: number; high: number; critical: number };
+  byStatus: { reported: number; investigating: number; actioned: number; closed: number };
+  closureRate: number | null;
+  nearMissRatio: number | null;
+}
+export async function getSafetyAnalytics(orgId: string, projectId: string): Promise<SafetyAnalytics> {
+  return (await apiFetch<{ data: SafetyAnalytics }>(`/safety/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 
 export interface InspectionTemplate {
   id: string;
