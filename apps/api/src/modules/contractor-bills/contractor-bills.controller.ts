@@ -59,6 +59,13 @@ export class ContractorBillsController {
     return { data: await this.bills.rejectPayment(ctx, paymentId, dto, Number(ifMatch)) };
   }
 
+  @Get('analytics')
+  @RequirePermission('contractorbill:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.bills.analytics(ctx, projectId) };
+  }
+
   // --- A bill by id (+ its settlement and payments) ----------------------
   @Get(':id')
   @RequirePermission('contractorbill:read')

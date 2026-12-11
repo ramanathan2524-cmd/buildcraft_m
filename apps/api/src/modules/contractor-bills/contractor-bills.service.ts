@@ -14,6 +14,7 @@ import {
   DecideDto,
   UpdateContractorBillDto,
 } from './dto/contractor-bills.dto';
+import { contractorBillAnalytics, type ContractorBillAnalytics } from './contractor-bills.util';
 
 export interface ContractorBill {
   id: string;
@@ -194,6 +195,17 @@ export class ContractorBillsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${COLS} from contractor_bills where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as ContractorBill[]),
     );
+  }
+
+  /** Project-wide payable certification rollup: status mix, certified gross/payable, retention held, pipeline. */
+  async analytics(ctx: Ctx, projectId: string): Promise<ContractorBillAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select status, gross_amount, retention_amount, net_payable from contractor_bills where project_id = $1`, [projectId])
+        .then((r) => r.rows as { status: string; gross_amount: string; retention_amount: string; net_payable: string }[]),
+    );
+    return contractorBillAnalytics(rows);
   }
 
   /** A bill plus the (sub)contract valuation context, when it is tied to one. */

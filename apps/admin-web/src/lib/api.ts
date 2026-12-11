@@ -1203,8 +1203,21 @@ export interface ContractorBillDetail {
   contractRevisedValue: string | null; certifiedToDate: string | null; remainingToCertify: string | null;
 }
 
+export interface ContractorBillAnalytics {
+  total: number;
+  byStatus: { draft: number; submitted: number; certified: number; rejected: number };
+  certifiedGross: number;
+  certifiedPayable: number;
+  retentionHeld: number;
+  submittedGross: number;
+  draftGross: number;
+}
+
 export async function listContractorBills(orgId: string, projectId: string): Promise<ContractorBill[]> {
   return (await apiFetch<{ data: ContractorBill[] }>(`/contractor-bills?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getContractorBillAnalytics(orgId: string, projectId: string): Promise<ContractorBillAnalytics> {
+  return (await apiFetch<{ data: ContractorBillAnalytics }>(`/contractor-bills/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 export async function createContractorBill(
   orgId: string, projectId: string,

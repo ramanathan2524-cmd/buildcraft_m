@@ -169,6 +169,30 @@ d('HTTP e2e — contractor (subcontractor) bills', () => {
     expect((await billAction(eng, b2.id, 'submit', b2.version)).status).toBe(409); // stale
   });
 
+  it('payable certification analytics rolls up the certified gross, payable and retention held', async () => {
+    const owner = await h.token(OWNER);
+    // Certify a subcontractor bill: gross 80000, retention 10% = 8000, no GST/TDS → net payable 72000.
+    const cert = await prepareSubmitCertify(80000);
+    expect(cert.status).toBe(201);
+
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; submitted: number; certified: number; rejected: number };
+      certifiedGross: number; certifiedPayable: number; retentionHeld: number;
+      submittedGross: number; draftGross: number;
+    }
+    const res = await h.call(`/contractor-bills/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.byStatus.certified).toBeGreaterThanOrEqual(1);
+    expect(a.certifiedGross).toBeGreaterThanOrEqual(80000);
+    expect(a.certifiedPayable).toBeGreaterThan(0);
+    expect(a.retentionHeld).toBeGreaterThan(0);
+
+    // contractorbill:read gates it — a client is refused.
+    expect((await h.call(`/contractor-bills/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s contractor bills [§15.17]', async () => {
     const res = await h.call(`/contractor-bills?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);

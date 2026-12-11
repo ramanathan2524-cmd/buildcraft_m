@@ -8,6 +8,7 @@ import {
   createContractorBill,
   createContractorBillPayment,
   getContractorBill,
+  getContractorBillAnalytics,
   getContractorBillSettlement,
   listContractorBills,
   listContracts,
@@ -15,6 +16,7 @@ import {
   listVendors,
   type Contract,
   type ContractorBill,
+  type ContractorBillAnalytics,
   type ContractorBillDetail,
   type ContractorBillSettlement,
   type Project,
@@ -30,6 +32,7 @@ export default function ContractorBillsPage() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [bills, setBills] = useState<ContractorBill[]>([]);
+  const [analytics, setAnalytics] = useState<ContractorBillAnalytics | null>(null);
   const [selected, setSelected] = useState<ContractorBillDetail | null>(null);
   const [settlement, setSettlement] = useState<ContractorBillSettlement | null>(null);
   const [payAmt, setPayAmt] = useState('');
@@ -56,9 +59,14 @@ export default function ContractorBillsPage() {
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
     try {
-      const [cs, bs] = await Promise.all([listContracts(activeOrg.id, projectId), listContractorBills(activeOrg.id, projectId)]);
+      const [cs, bs, an] = await Promise.all([
+        listContracts(activeOrg.id, projectId),
+        listContractorBills(activeOrg.id, projectId),
+        getContractorBillAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
       setContracts(cs.filter((c) => c.status === 'active'));
       setBills(bs);
+      setAnalytics(an);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
@@ -128,6 +136,22 @@ export default function ContractorBillsPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {analytics && analytics.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+            <strong>Payable certification — this project</strong>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.total} bill{analytics.total === 1 ? '' : 's'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 10 }}>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Certified gross</div><strong style={{ fontSize: 18 }}>{inr(analytics.certifiedGross)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Certified payable</div><strong style={{ fontSize: 18, color: '#b23b3b' }}>{inr(analytics.certifiedPayable)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Retention held</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{inr(analytics.retentionHeld)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Pipeline (submitted / draft)</div><strong style={{ fontSize: 18, color: analytics.submittedGross > 0 ? '#8a6d1f' : undefined }}>{inr(analytics.submittedGross)}</strong> <span className="bc-muted">/ {inr(analytics.draftGross)}</span></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Status mix</div><div style={{ fontSize: 13 }}>{analytics.byStatus.certified} certified · {analytics.byStatus.submitted} submitted · {analytics.byStatus.draft} draft · {analytics.byStatus.rejected} rejected</div></div>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={addBill} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div><label className="bc-label" htmlFor="cv">Subcontractor</label>
