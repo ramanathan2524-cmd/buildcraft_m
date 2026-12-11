@@ -562,6 +562,66 @@ export async function approveDrawingRevision(orgId: string, drawingId: string, r
   return (await apiFetch<{ data: DrawingRevision }>(`/drawings/${drawingId}/revisions/${revId}/approve`, orgId, { method: 'POST' })).data;
 }
 
+// --- Equipment / plant (phase 3) -----------------------------------------
+export interface Equipment {
+  id: string; code: string; name: string; category: string; ownership: string;
+  hire_vendor_id: string | null; daily_rate: string; status: string;
+  current_project_id: string | null; notes: string | null; version: number; created_at: string;
+}
+export interface EquipmentLog {
+  id: string; equipment_id: string; project_id: string | null; log_type: string;
+  log_date: string; hours: string; cost: string; note: string | null; logged_by: string | null; created_at: string;
+}
+export interface EquipmentDetail { equipment: Equipment; logs: EquipmentLog[] }
+export interface EquipmentLogTypeStat { count: number; hours: number; cost: number }
+export interface EquipmentAnalytics {
+  fleet: {
+    total: number; operational: number;
+    byStatus: { available: number; assigned: number; maintenance: number; retired: number };
+    utilizationRate: number | null; maintenanceRate: number | null; assignedDailyRate: number;
+  };
+  logs: {
+    byType: { usage: EquipmentLogTypeStat; maintenance: EquipmentLogTypeStat; breakdown: EquipmentLogTypeStat; transfer: EquipmentLogTypeStat };
+    totalHours: number; totalCost: number;
+  };
+}
+export const EQUIPMENT_CATEGORIES = ['excavator', 'crane', 'loader', 'vehicle', 'generator', 'pump', 'power_tool', 'other'] as const;
+export const EQUIPMENT_LOG_TYPES = ['usage', 'maintenance', 'breakdown', 'transfer'] as const;
+
+export async function listEquipment(orgId: string, filter: { status?: string; projectId?: string } = {}): Promise<Equipment[]> {
+  const qs = new URLSearchParams();
+  if (filter.status) qs.set('status', filter.status);
+  if (filter.projectId) qs.set('projectId', filter.projectId);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return (await apiFetch<{ data: Equipment[] }>(`/equipment${suffix}`, orgId)).data;
+}
+export async function getEquipmentAnalytics(orgId: string): Promise<EquipmentAnalytics> {
+  return (await apiFetch<{ data: EquipmentAnalytics }>('/equipment/analytics', orgId)).data;
+}
+export async function getEquipment(orgId: string, id: string): Promise<EquipmentDetail> {
+  return (await apiFetch<{ data: EquipmentDetail }>(`/equipment/${id}`, orgId)).data;
+}
+export async function createEquipment(
+  orgId: string,
+  input: { name: string; category?: string; ownership?: 'owned' | 'hired'; dailyRate?: number; notes?: string },
+): Promise<Equipment> {
+  return (await apiFetch<{ data: Equipment }>('/equipment', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function assignEquipment(orgId: string, id: string, projectId: string, version: number): Promise<Equipment> {
+  return (await apiFetch<{ data: Equipment }>(`/equipment/${id}/assign`, orgId, { method: 'POST', body: JSON.stringify({ projectId }), headers: { 'if-match': String(version) } })).data;
+}
+export async function equipmentAction(
+  orgId: string, id: string, action: 'release' | 'maintenance' | 'return' | 'retire', version: number,
+): Promise<Equipment> {
+  return (await apiFetch<{ data: Equipment }>(`/equipment/${id}/${action}`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+export async function addEquipmentLog(
+  orgId: string, id: string,
+  input: { logType: string; projectId?: string; logDate?: string; hours?: number; cost?: number; note?: string },
+): Promise<EquipmentLog> {
+  return (await apiFetch<{ data: EquipmentLog }>(`/equipment/${id}/logs`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+
 export type RfiResponseState = 'no_due_date' | 'on_track' | 'due_soon' | 'overdue' | 'answered' | 'closed';
 export interface RfiResponse {
   state: RfiResponseState;

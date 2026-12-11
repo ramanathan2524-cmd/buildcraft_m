@@ -83,6 +83,7 @@ function Header() {
     { href: '/dashboard/attendance', label: 'Attendance' },
     { href: '/dashboard/notifications', label: 'Notifications' },
     { href: '/dashboard/assets', label: 'Assets' },
+    { href: '/dashboard/equipment', label: 'Equipment' },
     { href: '/dashboard/maintenance', label: 'Maintenance' },
     { href: '/dashboard/handover', label: 'Handover' },
     { href: '/dashboard/meetings', label: 'Meetings' },
