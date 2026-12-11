@@ -8,9 +8,11 @@ import {
   createChangeOrder,
   createContract,
   getContract,
+  getContractAnalytics,
   listContracts,
   listProjects,
   type Contract,
+  type ContractAnalytics,
   type ContractDetail,
   type Project,
 } from '@/lib/api';
@@ -22,6 +24,7 @@ export default function ContractsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [contracts, setContracts] = useState<Contract[]>([]);
+  const [position, setPosition] = useState<ContractAnalytics | null>(null);
   const [selected, setSelected] = useState<ContractDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,8 +44,14 @@ export default function ContractsPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setContracts(await listContracts(activeOrg.id, projectId)); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
+    try {
+      const [list, pos] = await Promise.all([
+        listContracts(activeOrg.id, projectId),
+        getContractAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setContracts(list);
+      setPosition(pos);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
   useEffect(() => { void load(); setSelected(null); }, [load]);
@@ -100,6 +109,40 @@ export default function ContractsPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {position && position.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>Contract position — this project</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#1f7a4d' }}>{inr(position.client.revised)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Client (revenue)</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>
+                {position.client.count} contract{position.client.count === 1 ? '' : 's'}
+                {position.client.changeOrders !== 0 ? ` · ${inr(position.client.changeOrders)} COs` : ''}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#b23b3b' }}>{inr(position.subcontract.revised)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Subcontract (cost)</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>
+                {position.subcontract.count} contract{position.subcontract.count === 1 ? '' : 's'}
+                {position.subcontract.changeOrders !== 0 ? ` · ${inr(position.subcontract.changeOrders)} COs` : ''}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: position.netPosition >= 0 ? undefined : '#b23b3b' }}>{inr(position.netPosition)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Net position</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>revenue − committed cost</div>
+            </div>
+            <div style={{ marginLeft: 'auto', alignSelf: 'center', display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {(['draft', 'active', 'closed', 'cancelled'] as const).map((s) => (
+                <span key={s} className="bc-chip">{s} {position.byStatus[s]}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={addContract} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ flex: 1, minWidth: 160 }}><label className="bc-label" htmlFor="ct">Title</label><input id="ct" className="bc-input" value={title} onChange={(e) => setTitle(e.target.value)} /></div>

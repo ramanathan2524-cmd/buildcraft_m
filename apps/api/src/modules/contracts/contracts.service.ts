@@ -14,6 +14,7 @@ import {
   UpdateChangeOrderDto,
   UpdateContractDto,
 } from './dto/contracts.dto';
+import { contractAnalytics, type ContractAnalytics, type ContractRow } from './contracts.util';
 
 export interface Contract {
   id: string;
@@ -128,6 +129,28 @@ export class ContractsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${CON_COLS} from contracts where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as Contract[]),
     );
+  }
+
+  /**
+   * Contract-portfolio rollup for one project: status mix and the client vs
+   * subcontract committed value (original + approved change orders) with the net
+   * position. Approved change-order totals are summed per contract in SQL.
+   */
+  async analytics(ctx: Ctx, projectId: string): Promise<ContractAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select c.kind, c.status, c.original_value,
+                  coalesce((select sum(co.amount) from change_orders co
+                              where co.contract_id = c.id and co.status = 'approved'), 0) as change_orders_approved
+             from contracts c
+            where c.project_id = $1`,
+          [projectId],
+        )
+        .then((r) => r.rows as ContractRow[]),
+    );
+    return contractAnalytics(rows);
   }
 
   /** Contract with its change orders and valuation (approved COs only). */

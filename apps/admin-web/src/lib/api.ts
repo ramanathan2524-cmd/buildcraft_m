@@ -1074,6 +1074,17 @@ export interface ContractDetail {
 export async function listContracts(orgId: string, projectId: string): Promise<Contract[]> {
   return (await apiFetch<{ data: Contract[] }>(`/contracts?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
+export interface ContractKindRollup { count: number; original: number; changeOrders: number; revised: number }
+export interface ContractAnalytics {
+  total: number;
+  byStatus: { draft: number; active: number; closed: number; cancelled: number };
+  client: ContractKindRollup;
+  subcontract: ContractKindRollup;
+  netPosition: number;
+}
+export async function getContractAnalytics(orgId: string, projectId: string): Promise<ContractAnalytics> {
+  return (await apiFetch<{ data: ContractAnalytics }>(`/contracts/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 export async function createContract(
   orgId: string,
   input: { projectId: string; title: string; counterparty: string; kind?: string; originalValue?: number; startDate?: string; endDate?: string },

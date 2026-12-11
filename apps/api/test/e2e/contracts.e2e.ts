@@ -159,6 +159,29 @@ d('HTTP e2e — contracts & change orders', () => {
     expect((await coAction(eng, co.id, 'submit', co.version)).status).toBe(409);
   });
 
+  it('contract analytics rolls up the client-side revised value and net position', async () => {
+    const owner = await h.token(OWNER);
+    // An active client contract worth 100000 with a +25000 approved change order.
+    const c = await activeContract(100000);
+    await approvedCO(c.id, 25000);
+
+    interface KindRollup { count: number; original: number; changeOrders: number; revised: number }
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; active: number; closed: number; cancelled: number };
+      client: KindRollup; subcontract: KindRollup; netPosition: number;
+    }
+    const res = await h.call(`/contracts/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.client.count).toBeGreaterThanOrEqual(1);
+    expect(a.client.revised).toBeGreaterThanOrEqual(125000); // original + approved CO
+    expect(a.netPosition).toBe(Math.round((a.client.revised - a.subcontract.revised) * 100) / 100);
+
+    // contract:read gates it — a client is refused.
+    expect((await h.call(`/contracts/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s contracts [§15.17]', async () => {
     const res = await h.call(`/contracts?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);

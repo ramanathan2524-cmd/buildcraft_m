@@ -28,6 +28,13 @@ export class ContractsController {
     return { data: await this.contracts.createContract(ctx, dto) };
   }
 
+  @Get('analytics')
+  @RequirePermission('contract:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.contracts.analytics(ctx, projectId) };
+  }
+
   @Get(':id')
   @RequirePermission('contract:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
