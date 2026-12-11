@@ -637,6 +637,64 @@ export async function approveDrawingRevision(orgId: string, drawingId: string, r
   return (await apiFetch<{ data: DrawingRevision }>(`/drawings/${drawingId}/revisions/${revId}/approve`, orgId, { method: 'POST' })).data;
 }
 
+// --- RFQs / vendor comparison (phase 4) ----------------------------------
+export interface Rfq {
+  id: string; project_id: string; number: string; title: string; mr_id: string | null;
+  status: string; due_date: string | null; notes: string | null; awarded_quote_id: string | null;
+  version: number; created_at: string;
+}
+export interface RfqItem { id: string; description: string; quantity: string; unit: string }
+export interface RfqVendor { id: string; vendor_id: string; vendor_name: string; status: string }
+export interface Quotation {
+  id: string; vendor_id: string; vendor_name: string; status: string; total: string;
+  lead_time_days: number | null; notes: string | null; submitted_at: string; version: number;
+}
+export interface QuotationLine { quotation_id: string; rfq_item_id: string; unit_price: string; amount: string; note: string | null }
+export interface RfqDetail { rfq: Rfq; items: RfqItem[]; vendors: RfqVendor[]; quotations: Quotation[]; lines: QuotationLine[] }
+export interface RfqAnalytics {
+  total: number;
+  byStatus: { draft: number; sent: number; awarded: number; cancelled: number };
+  open: number;
+  overdue: number;
+  awardedValue: number;
+  invitedTotal: number;
+  quotedTotal: number;
+  responseRate: number | null;
+}
+
+export async function listRfqs(orgId: string, projectId: string): Promise<Rfq[]> {
+  return (await apiFetch<{ data: Rfq[] }>(`/rfqs?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getRfqAnalytics(orgId: string, projectId: string): Promise<RfqAnalytics> {
+  return (await apiFetch<{ data: RfqAnalytics }>(`/rfqs/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getRfq(orgId: string, id: string): Promise<RfqDetail> {
+  return (await apiFetch<{ data: RfqDetail }>(`/rfqs/${id}`, orgId)).data;
+}
+export async function createRfq(
+  orgId: string,
+  input: { projectId: string; title: string; dueDate?: string; items?: { description: string; quantity: number; unit?: string }[]; vendorIds?: string[] },
+): Promise<Rfq> {
+  return (await apiFetch<{ data: Rfq }>('/rfqs', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function addRfqItem(orgId: string, id: string, input: { description: string; quantity: number; unit?: string }): Promise<RfqItem> {
+  return (await apiFetch<{ data: RfqItem }>(`/rfqs/${id}/items`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function addRfqVendor(orgId: string, id: string, input: { vendorId: string }): Promise<RfqVendor> {
+  return (await apiFetch<{ data: RfqVendor }>(`/rfqs/${id}/vendors`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function recordQuotation(
+  orgId: string, id: string, input: { vendorId: string; leadTimeDays?: number; notes?: string; lines: { rfqItemId: string; unitPrice: number; note?: string }[] },
+): Promise<Quotation> {
+  return (await apiFetch<{ data: Quotation }>(`/rfqs/${id}/quotations`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function sendRfq(orgId: string, id: string, version: number): Promise<Rfq> {
+  return (await apiFetch<{ data: Rfq }>(`/rfqs/${id}/send`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
+}
+export async function awardRfq(orgId: string, id: string, quotationId: string, version: number): Promise<Rfq> {
+  return (await apiFetch<{ data: Rfq }>(`/rfqs/${id}/award`, orgId, { method: 'POST', body: JSON.stringify({ quotationId }), headers: { 'if-match': String(version) } })).data;
+}
+
 // --- Transmittals (document control, phase 3) ----------------------------
 export interface Transmittal {
   id: string; number: string; subject: string; to_party: string; attention: string | null;

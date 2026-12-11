@@ -14,6 +14,7 @@ import {
   CreateRfqDto,
   RecordQuotationDto,
 } from './dto/rfqs.dto';
+import { rfqAnalytics, type RfqAnalytics } from './rfqs.util';
 
 export interface Rfq {
   id: string;
@@ -157,6 +158,25 @@ export class RfqsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${RFQ_COLS} from rfqs where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as Rfq[]),
     );
+  }
+
+  /** Project-wide sourcing health: status mix, open/overdue queue, vendor response rate, awarded value. */
+  async analytics(ctx: Ctx, projectId: string): Promise<RfqAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select r.status,
+                  to_char(r.due_date, 'YYYY-MM-DD') as due_date,
+                  (select count(*) from rfq_vendors rv where rv.rfq_id = r.id) as invited,
+                  (select count(distinct q.vendor_id) from quotations q where q.rfq_id = r.id and q.status = 'submitted') as quoted,
+                  (select aq.total from quotations aq where aq.id = r.awarded_quote_id) as awarded_total
+             from rfqs r where r.project_id = $1`,
+          [projectId],
+        )
+        .then((r) => r.rows as { status: string; due_date: string | null; invited: string; quoted: string; awarded_total: string | null }[]),
+    );
+    return rfqAnalytics(rows, new Date().toISOString());
   }
 
   async get(

@@ -68,6 +68,7 @@ function Header() {
     { href: '/dashboard/submittals', label: 'Submittals' },
     { href: '/dashboard/ncrs', label: 'NCRs' },
     { href: '/dashboard/procurement', label: 'Procurement' },
+    { href: '/dashboard/rfqs', label: 'RFQs' },
     { href: '/dashboard/inventory', label: 'Inventory' },
     { href: '/dashboard/estimates', label: 'Estimates' },
     { href: '/dashboard/planning', label: 'Planning' },

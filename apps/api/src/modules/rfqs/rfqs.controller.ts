@@ -47,6 +47,13 @@ export class RfqsController {
     return { data: await this.rfqs.withdrawQuotation(ctx, quotationId) };
   }
 
+  @Get('analytics')
+  @RequirePermission('rfq:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.rfqs.analytics(ctx, projectId) };
+  }
+
   @Get(':id')
   @RequirePermission('rfq:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

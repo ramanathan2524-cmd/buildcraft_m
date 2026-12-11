@@ -141,6 +141,44 @@ d('HTTP e2e — RFQs & vendor comparison', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('sourcing analytics rolls up the open/awarded queue and the vendor response rate', async () => {
+    const owner = await h.token(OWNER);
+    const eng = await h.token(ENGINEER);
+    const v1 = await mkVendor(owner, `Analytics Vendor A ${Date.now()}`);
+    const v2 = await mkVendor(owner, `Analytics Vendor B ${Date.now()}`);
+
+    // An awarded RFQ: 2 vendors invited, both quote, cheaper awarded.
+    const cr = await h.call('/rfqs', {
+      tok: owner, org: ACME, method: 'POST',
+      body: { projectId: PROJECT, title: 'Analytics RFQ', items: [{ description: 'Pipe', quantity: 10, unit: 'm' }], vendorIds: [v1, v2] },
+    });
+    let rfq = ((await cr.json()) as { data: Rfq }).data;
+    rfq = ((await (await h.call(`/rfqs/${rfq.id}/send`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(rfq.version) } })).json()) as { data: Rfq }).data;
+    const item = (await detail(eng, rfq.id)).items[0];
+    await h.call(`/rfqs/${rfq.id}/quotations`, { tok: eng, org: ACME, method: 'POST', body: { vendorId: v1, lines: [{ rfqItemId: item.id, unitPrice: 100 }] } }); // 1000
+    await h.call(`/rfqs/${rfq.id}/quotations`, { tok: eng, org: ACME, method: 'POST', body: { vendorId: v2, lines: [{ rfqItemId: item.id, unitPrice: 120 }] } }); // 1200
+    const winner = (await detail(owner, rfq.id)).quotations[0];
+    await h.call(`/rfqs/${rfq.id}/award`, { tok: owner, org: ACME, method: 'POST', body: { quotationId: winner.id }, headers: { 'if-match': String(rfq.version) } });
+
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; sent: number; awarded: number; cancelled: number };
+      open: number; overdue: number; awardedValue: number;
+      invitedTotal: number; quotedTotal: number; responseRate: number | null;
+    }
+    const res = await h.call(`/rfqs/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.byStatus.awarded).toBeGreaterThanOrEqual(1);
+    expect(a.awardedValue).toBeGreaterThanOrEqual(1000); // the cheaper quote won
+    expect(a.invitedTotal).toBeGreaterThanOrEqual(2);
+    expect(a.quotedTotal).toBeGreaterThanOrEqual(2);
+    expect(a.responseRate).not.toBeNull();
+
+    // rfq:read gates it — a client is refused.
+    expect((await h.call(`/rfqs/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('enforces the permission split and cross-tenant isolation [§15.17]', async () => {
     const owner = await h.token(OWNER);
     await h.call('/rfqs', {
