@@ -257,6 +257,21 @@ export async function listIssues(orgId: string, projectId: string): Promise<Issu
   return (await apiFetch<{ data: Issue[] }>(`/issues?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 
+export interface IssueAnalytics {
+  total: number;
+  open: number;
+  pendingClosure: number;
+  closed: number;
+  openSerious: number;
+  byStatus: { open: number; in_progress: number; resolved: number; verified: number; closed: number };
+  bySeverity: { low: number; medium: number; high: number; critical: number };
+  aging: { within7: number; within30: number; over30: number; oldestDays: number | null; avgDays: number | null };
+  closureRate: number | null;
+}
+export async function getIssueAnalytics(orgId: string, projectId: string): Promise<IssueAnalytics> {
+  return (await apiFetch<{ data: IssueAnalytics }>(`/issues/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+
 export async function createIssue(
   orgId: string,
   input: { projectId: string; title: string; severity?: string },

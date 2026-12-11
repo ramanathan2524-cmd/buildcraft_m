@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
-import { createIssue, listIssues, listProjects, updateIssue, type Issue, type Project } from '@/lib/api';
+import { createIssue, getIssueAnalytics, listIssues, listProjects, updateIssue, type Issue, type IssueAnalytics, type Project } from '@/lib/api';
 
 const NEXT: Record<string, string[]> = {
   open: ['in_progress', 'closed'],
@@ -24,6 +24,7 @@ export default function IssuesPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [issues, setIssues] = useState<Issue[]>([]);
+  const [stats, setStats] = useState<IssueAnalytics | null>(null);
   const [title, setTitle] = useState('');
   const [severity, setSeverity] = useState('medium');
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +45,12 @@ export default function IssuesPage() {
     setLoading(true);
     setError(null);
     try {
-      setIssues(await listIssues(activeOrg.id, projectId));
+      const [list, an] = await Promise.all([
+        listIssues(activeOrg.id, projectId),
+        getIssueAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setIssues(list);
+      setStats(an);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load issues');
     } finally {
@@ -117,6 +123,44 @@ export default function IssuesPage() {
           </div>
           <button className="bc-btn" disabled={!title.trim()}>Raise</button>
         </form>
+      )}
+
+      {stats && stats.total > 0 && (
+        <div className="bc-card" style={{ marginTop: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>Punch-list health — this project</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: stats.openSerious > 0 ? '#b23b3b' : undefined }}>{stats.openSerious}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Open high/critical</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>needs attention</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{stats.open}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Open</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{stats.pendingClosure} pending closeout</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{stats.closureRate == null ? '—' : `${stats.closureRate}%`}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Closure rate</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{stats.closed} of {stats.total} closed</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: stats.aging.over30 > 0 ? '#8a6d1f' : undefined }}>{stats.aging.over30}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Aged &gt; 30d</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>
+                {stats.aging.oldestDays == null ? 'none open' : `oldest ${stats.aging.oldestDays}d`}
+              </div>
+            </div>
+            <div style={{ marginLeft: 'auto', alignSelf: 'center', textAlign: 'right' }}>
+              <div className="bc-muted" style={{ fontSize: 11, marginBottom: 4 }}>open age</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <span className="bc-chip">0–7d {stats.aging.within7}</span>
+                <span className="bc-chip">8–30d {stats.aging.within30}</span>
+                <span className="bc-chip">31d+ {stats.aging.over30}</span>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {error && <p className="bc-error" style={{ marginTop: 16 }}>{error}</p>}

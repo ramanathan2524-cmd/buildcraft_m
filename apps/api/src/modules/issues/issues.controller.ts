@@ -43,6 +43,13 @@ export class IssuesController {
     return { data: await this.issues.create(ctx, dto, idempotencyKey) };
   }
 
+  @Get('analytics')
+  @RequirePermission('issue:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.issues.analytics(ctx, projectId) };
+  }
+
   @Get(':id')
   @RequirePermission('issue:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

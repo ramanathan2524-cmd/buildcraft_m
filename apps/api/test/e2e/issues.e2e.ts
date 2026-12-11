@@ -134,6 +134,33 @@ d('HTTP e2e — issues / snags', () => {
     expect(stale.status).toBe(409);
   });
 
+  it('analytics reports the status/severity mix, serious queue and aging', async () => {
+    const eng = await h.token(ENGINEER);
+    // Seed an open high-severity snag so the serious queue is non-empty.
+    await create(eng, { projectId: PROJECT, title: 'Open serious snag', severity: 'high' });
+
+    interface Analytics {
+      total: number; open: number; pendingClosure: number; closed: number; openSerious: number;
+      byStatus: { open: number; in_progress: number; resolved: number; verified: number; closed: number };
+      bySeverity: { low: number; medium: number; high: number; critical: number };
+      aging: { within7: number; within30: number; over30: number; oldestDays: number | null; avgDays: number | null };
+      closureRate: number | null;
+    }
+    const res = await h.call(`/issues/analytics?projectId=${PROJECT}`, { tok: eng, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.total).toBeGreaterThanOrEqual(1);
+    expect(a.open).toBeGreaterThanOrEqual(1);
+    expect(a.openSerious).toBeGreaterThanOrEqual(1);
+    expect(a.bySeverity.high).toBeGreaterThanOrEqual(1);
+    // a freshly-created open issue ages into the within7 bucket
+    expect(a.aging.within7).toBeGreaterThanOrEqual(1);
+    expect(a.closureRate === null || (a.closureRate >= 0 && a.closureRate <= 100)).toBe(true);
+
+    // issue:read gates it — a client (no issue:read) is refused.
+    expect((await h.call(`/issues/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s issues [§15.17]', async () => {
     const res = await h.call(`/issues?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);

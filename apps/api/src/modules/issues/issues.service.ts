@@ -10,6 +10,7 @@ import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { CreateIssueDto } from './dto/create-issue.dto';
 import { UpdateIssueDto } from './dto/update-issue.dto';
+import { issueAnalytics, type IssueAnalytics, type IssueAnalyticsRow } from './issues.util';
 
 export interface Issue {
   id: string;
@@ -144,6 +145,21 @@ export class IssuesService {
         )
         .then((r) => r.rows as Issue[]),
     );
+  }
+
+  /** Punch-list analytics for one project: status/severity mix, serious queue, aging. */
+  async analytics(ctx: Ctx, projectId: string): Promise<IssueAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select status, severity, created_at from issues
+             where project_id = $1 and deleted_at is null`,
+          [projectId],
+        )
+        .then((r) => r.rows as IssueAnalyticsRow[]),
+    );
+    return issueAnalytics(rows, new Date().toISOString());
   }
 
   async listAssignedToMe(ctx: Ctx): Promise<Issue[]> {
