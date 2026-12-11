@@ -28,6 +28,13 @@ export class EstimatesController {
     return { data: await this.estimates.createEstimate(ctx, dto) };
   }
 
+  @Get('analytics')
+  @RequirePermission('estimate:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.estimates.analytics(ctx, projectId) };
+  }
+
   @Get(':id')
   @RequirePermission('estimate:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

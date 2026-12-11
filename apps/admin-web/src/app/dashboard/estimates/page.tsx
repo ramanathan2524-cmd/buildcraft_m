@@ -7,10 +7,12 @@ import {
   createEstimate,
   estimateAction,
   getEstimate,
+  getEstimateAnalytics,
   listEstimates,
   listProjects,
   removeEstimateItem,
   type Estimate,
+  type EstimateAnalytics,
   type EstimateDetail,
   type Project,
 } from '@/lib/api';
@@ -22,6 +24,7 @@ export default function EstimatesPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [analytics, setAnalytics] = useState<EstimateAnalytics | null>(null);
   const [selected, setSelected] = useState<EstimateDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +42,14 @@ export default function EstimatesPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setEstimates(await listEstimates(activeOrg.id, projectId)); }
+    try {
+      const [es, an] = await Promise.all([
+        listEstimates(activeOrg.id, projectId),
+        getEstimateAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setEstimates(es);
+      setAnalytics(an);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
@@ -101,6 +111,21 @@ export default function EstimatesPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {analytics && analytics.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+            <strong>Budget — this project</strong>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.total} estimate{analytics.total === 1 ? '' : 's'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 10 }}>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Approved baseline</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{inr(analytics.approvedValue)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Awaiting approval</div><strong style={{ fontSize: 18, color: analytics.submittedValue > 0 ? '#8a6d1f' : undefined }}>{inr(analytics.submittedValue)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>In draft</div><strong style={{ fontSize: 18 }}>{inr(analytics.draftValue)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Status mix</div><div style={{ fontSize: 13 }}>{analytics.byStatus.approved} approved · {analytics.byStatus.submitted} submitted · {analytics.byStatus.draft} draft · {analytics.byStatus.rejected} rejected</div></div>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={addEstimate} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ flex: 1, minWidth: 200 }}><label className="bc-label" htmlFor="et">New estimate title</label><input id="et" className="bc-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Civil BOQ — Block A" /></div>

@@ -118,6 +118,31 @@ d('HTTP e2e — estimates / BOQ', () => {
     expect((await estAction(eng, est.id, 'submit', est.version)).status).toBe(409);
   });
 
+  it('budget analytics rolls up the approved baseline and the pipeline', async () => {
+    const eng = await h.token(ENGINEER);
+    const owner = await h.token(OWNER);
+    // Approve an estimate worth 30000 (6×5000); leave a draft worth 2000 in the pipeline.
+    let est = ((await (await createEstimate(eng, [{ description: 'Approved work', quantity: 6, rate: 5000 }], 'Budget approved')).json()) as { data: Detail }).data.estimate;
+    est = ((await (await estAction(eng, est.id, 'submit', est.version)).json()) as { data: Estimate }).data;
+    expect((await estAction(owner, est.id, 'approve', est.version)).status).toBe(201);
+    await createEstimate(eng, [{ description: 'Draft work', quantity: 2, rate: 1000 }], 'Budget draft');
+
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; submitted: number; approved: number; rejected: number };
+      approvedValue: number; submittedValue: number; draftValue: number;
+    }
+    const res = await h.call(`/estimates/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.byStatus.approved).toBeGreaterThanOrEqual(1);
+    expect(a.approvedValue).toBeGreaterThanOrEqual(30000);
+    expect(a.draftValue).toBeGreaterThanOrEqual(2000);
+
+    // estimate:read gates it — a client is refused.
+    expect((await h.call(`/estimates/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s estimates [§15.17]', async () => {
     const res = await h.call(`/estimates?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);

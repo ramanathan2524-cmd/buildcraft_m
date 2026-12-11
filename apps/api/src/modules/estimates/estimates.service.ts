@@ -14,6 +14,7 @@ import {
   UpdateEstimateDto,
   UpdateItemDto,
 } from './dto/estimates.dto';
+import { estimateAnalytics, type EstimateAnalytics } from './estimates.util';
 
 export interface Estimate {
   id: string;
@@ -142,6 +143,22 @@ export class EstimatesService {
         )
         .then((r) => r.rows as (Estimate & { total: string })[]),
     );
+  }
+
+  /** Project-wide budget rollup: status mix + approved/submitted/draft value buckets. */
+  async analytics(ctx: Ctx, projectId: string): Promise<EstimateAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select status,
+                  coalesce((select sum(amount) from estimate_items ei where ei.estimate_id = e.id), 0)::text as total
+             from estimates e where project_id = $1`,
+          [projectId],
+        )
+        .then((r) => r.rows as { status: string; total: string }[]),
+    );
+    return estimateAnalytics(rows);
   }
 
   async getEstimate(ctx: Ctx, id: string): Promise<{ estimate: Estimate; items: EstimateItem[]; total: string }> {

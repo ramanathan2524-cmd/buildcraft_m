@@ -1268,8 +1268,19 @@ export interface Estimate {
 export interface EstimateItem { id: string; description: string; unit: string; quantity: string; rate: string; amount: string }
 export interface EstimateDetail { estimate: Estimate; items: EstimateItem[]; total: string }
 
+export interface EstimateAnalytics {
+  total: number;
+  byStatus: { draft: number; submitted: number; approved: number; rejected: number };
+  approvedValue: number;
+  submittedValue: number;
+  draftValue: number;
+}
+
 export async function listEstimates(orgId: string, projectId: string): Promise<Estimate[]> {
   return (await apiFetch<{ data: Estimate[] }>(`/estimates?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getEstimateAnalytics(orgId: string, projectId: string): Promise<EstimateAnalytics> {
+  return (await apiFetch<{ data: EstimateAnalytics }>(`/estimates/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 export async function createEstimate(
   orgId: string, input: { projectId: string; title: string; items?: { description: string; unit?: string; quantity: number; rate: number }[] },
