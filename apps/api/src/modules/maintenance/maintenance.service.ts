@@ -13,6 +13,7 @@ import {
   CreateWorkOrderDto,
   UpdateScheduleDto,
 } from './dto/maintenance.dto';
+import { maintenanceCompliance, type MaintenanceCompliance, type WorkOrderRow } from './maintenance.util';
 
 export interface MaintenanceSchedule {
   id: string;
@@ -293,6 +294,26 @@ export class MaintenanceService {
       }
     }
     throw new ConflictException('Could not allocate a work-order code — please retry');
+  }
+
+  /**
+   * PPM compliance across the maintenance work orders (optionally one asset):
+   * open / done / overdue counts, a completion rate and an on-time rate.
+   */
+  async compliance(ctx: Ctx, assetId?: string): Promise<MaintenanceCompliance> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select status, to_char(due_date, 'YYYY-MM-DD') as due_date,
+                  to_char(completed_at at time zone 'UTC', 'YYYY-MM-DD') as completed_at
+             from maintenance_work_orders
+            ${assetId ? 'where asset_id = $1' : ''}`,
+          assetId ? [assetId] : [],
+        )
+        .then((r) => r.rows as WorkOrderRow[]),
+    );
+    return maintenanceCompliance(rows, new Date().toISOString());
   }
 
   async listWorkOrders(

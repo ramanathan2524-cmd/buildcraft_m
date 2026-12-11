@@ -134,6 +134,29 @@ d('HTTP e2e — planned preventive maintenance', () => {
     expect((await h.call(`/maintenance/work-orders/${wo.id}/verify`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(wo.version) } })).status).toBe(403);
   });
 
+  it('compliance analytics reports open / overdue work orders', async () => {
+    const owner = await h.token(OWNER);
+    const asset = await newAsset(owner, 'Chiller compliance');
+    await newDueSchedule(owner, asset.id, 'Chiller PPM'); // due yesterday
+    await h.call('/maintenance/run', { tok: owner, org: ACME, method: 'POST' }); // materialises a due (overdue) work order
+
+    interface Compliance {
+      total: number; open: number; done: number; cancelled: number;
+      overdue: number; dueSoon: number; completionRate: number | null; onTimeRate: number | null;
+      byStatus: { open: number; completed: number; verified: number; cancelled: number };
+    }
+    const res = await h.call(`/maintenance/work-orders/compliance?assetId=${asset.id}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const c = ((await res.json()) as { data: Compliance }).data;
+    expect(c.total).toBeGreaterThanOrEqual(1);
+    expect(c.open).toBeGreaterThanOrEqual(1);
+    expect(c.overdue).toBeGreaterThanOrEqual(1); // the run's order was due yesterday
+    expect(c.completionRate === null || (c.completionRate >= 0 && c.completionRate <= 100)).toBe(true);
+
+    // maintenance:read gates it — a client is refused.
+    expect((await h.call('/maintenance/work-orders/compliance', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('isolates tenants — another org never sees this org’s schedules [§15.17]', async () => {
     const owner = await h.token(OWNER);
     const asset = await newAsset(owner, 'Isolated PPM');

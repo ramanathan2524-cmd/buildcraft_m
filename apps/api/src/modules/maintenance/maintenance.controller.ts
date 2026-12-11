@@ -79,6 +79,12 @@ export class MaintenanceController {
 
   // ---- Work orders ------------------------------------------------------
 
+  @Get('work-orders/compliance')
+  @RequirePermission('maintenance:read')
+  async compliance(@CurrentContext() ctx: RequestContext, @Query('assetId') assetId?: string) {
+    return { data: await this.maintenance.compliance(ctx, assetId) };
+  }
+
   @Get('work-orders')
   @RequirePermission('maintenance:read')
   async listWorkOrders(

@@ -6,6 +6,7 @@ import {
   cancelWorkOrder,
   completeWorkOrder,
   createSchedule,
+  getMaintenanceCompliance,
   listAssets,
   listProjects,
   listSchedules,
@@ -15,6 +16,7 @@ import {
   runMaintenance,
   verifyWorkOrder,
   type Asset,
+  type MaintenanceCompliance,
   type MaintenanceSchedule,
   type Project,
   type WorkOrder,
@@ -33,6 +35,7 @@ export default function MaintenancePage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [schedules, setSchedules] = useState<MaintenanceSchedule[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [compliance, setCompliance] = useState<MaintenanceCompliance | null>(null);
   const [woStatus, setWoStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -57,11 +60,12 @@ export default function MaintenancePage() {
   const load = useCallback(async () => {
     if (!activeOrg) return;
     try {
-      const [s, w] = await Promise.all([
+      const [s, w, c] = await Promise.all([
         listSchedules(activeOrg.id),
         listWorkOrders(activeOrg.id, woStatus ? { status: woStatus } : {}),
+        getMaintenanceCompliance(activeOrg.id).catch(() => null),
       ]);
-      setSchedules(s); setWorkOrders(w); setError(null);
+      setSchedules(s); setWorkOrders(w); setCompliance(c); setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, woStatus]);
 
@@ -103,6 +107,34 @@ export default function MaintenancePage() {
 
       {error && <p className="bc-error">{error}</p>}
       {note && <p className="bc-chip" style={{ background: '#1f7a4d', color: '#fff' }}>{note}</p>}
+
+      {compliance && compliance.total > 0 && (
+        <div className="bc-card" style={{ margin: '12px 0 16px' }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>PPM compliance — all assets</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{compliance.onTimeRate == null ? '—' : `${compliance.onTimeRate}%`}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Done on time</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>of completed work</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{compliance.completionRate == null ? '—' : `${compliance.completionRate}%`}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Completion</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{compliance.done} of {compliance.total - compliance.cancelled} in scope</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: compliance.overdue > 0 ? '#b23b3b' : undefined }}>{compliance.overdue}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Overdue</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{compliance.dueSoon} due soon</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{compliance.open}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Open</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>work orders</div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         {/* Schedules */}

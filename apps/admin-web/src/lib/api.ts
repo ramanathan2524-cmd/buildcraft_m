@@ -1576,6 +1576,22 @@ export async function listWorkOrders(
   return (await apiFetch<{ data: WorkOrder[] }>(`/maintenance/work-orders${q ? `?${q}` : ''}`, orgId)).data;
 }
 
+export interface MaintenanceCompliance {
+  total: number;
+  open: number;
+  done: number;
+  cancelled: number;
+  overdue: number;
+  dueSoon: number;
+  completionRate: number | null;
+  onTimeRate: number | null;
+  byStatus: { open: number; completed: number; verified: number; cancelled: number };
+}
+export async function getMaintenanceCompliance(orgId: string, assetId?: string): Promise<MaintenanceCompliance> {
+  const q = assetId ? `?assetId=${encodeURIComponent(assetId)}` : '';
+  return (await apiFetch<{ data: MaintenanceCompliance }>(`/maintenance/work-orders/compliance${q}`, orgId)).data;
+}
+
 export async function completeWorkOrder(orgId: string, id: string, version: number, notes: string): Promise<WorkOrder> {
   return (await apiFetch<{ data: WorkOrder }>(`/maintenance/work-orders/${id}/complete`, orgId, { method: 'POST', body: JSON.stringify({ notes }), headers: { 'if-match': String(version) } })).data;
 }
