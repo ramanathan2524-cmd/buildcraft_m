@@ -9,6 +9,7 @@ import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { CheckInDto } from './dto/check-in.dto';
 import { CheckOutDto } from './dto/check-out.dto';
+import { attendanceAnalytics, type AttendanceAnalytics, type AttendanceRow } from './attendance.util';
 
 export interface AttendanceRecord {
   id: string;
@@ -166,5 +167,36 @@ export class AttendanceService {
         )
         .then((r) => r.rows as AttendanceRecord[]),
     );
+  }
+
+  /**
+   * Labour analytics over the last `days` (ending now): headcount, shifts,
+   * hours and a per-day histogram. Org-wide, or scoped to one project.
+   * `days` is clamped to 1..180. Timestamps are returned as UTC ISO so the
+   * pure helper's time maths and day bucketing are parser-independent.
+   */
+  async analytics(
+    ctx: { orgId: string | null; userId: string },
+    opts: { projectId?: string; days?: number } = {},
+  ): Promise<AttendanceAnalytics & { windowStart: string; windowDays: number }> {
+    const orgId = this.requireOrg(ctx);
+    const days = Math.min(180, Math.max(1, Number.isFinite(opts.days) ? Math.trunc(opts.days as number) : 30));
+    const startIso = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+    const params: unknown[] = [startIso];
+    if (opts.projectId) params.push(opts.projectId);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select user_id,
+                  to_char(check_in_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as check_in_at,
+                  to_char(check_out_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as check_out_at,
+                  gps_exception
+             from attendance
+            where check_in_at >= $1::date ${opts.projectId ? 'and project_id = $2' : ''}`,
+          params,
+        )
+        .then((r) => r.rows as AttendanceRow[]),
+    );
+    return { windowStart: startIso, windowDays: days, ...attendanceAnalytics(rows) };
   }
 }

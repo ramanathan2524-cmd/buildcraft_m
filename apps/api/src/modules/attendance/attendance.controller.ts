@@ -33,4 +33,14 @@ export class AttendanceController {
   async all(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
     return { data: await this.attendance.listForOrg(ctx, projectId) };
   }
+
+  @Get('analytics')
+  @RequirePermission('attendance:administer')
+  async analytics(
+    @CurrentContext() ctx: RequestContext,
+    @Query('projectId') projectId?: string,
+    @Query('days') days?: string,
+  ) {
+    return { data: await this.attendance.analytics(ctx, { projectId, days: days ? Number(days) : undefined }) };
+  }
 }

@@ -178,6 +178,22 @@ export async function listAttendance(orgId: string, projectId?: string): Promise
   const q = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
   return (await apiFetch<{ data: AttendanceRecord[] }>(`/attendance${q}`, orgId)).data;
 }
+export interface DayLabour { date: string; workers: number; shifts: number; hours: number }
+export interface AttendanceAnalytics {
+  windowStart: string;
+  windowDays: number;
+  totalShifts: number;
+  uniqueWorkers: number;
+  completedShifts: number;
+  openShifts: number;
+  totalHours: number;
+  avgShiftHours: number | null;
+  gpsExceptions: number;
+  byDay: DayLabour[];
+}
+export async function getAttendanceAnalytics(orgId: string, days = 30): Promise<AttendanceAnalytics> {
+  return (await apiFetch<{ data: AttendanceAnalytics }>(`/attendance/analytics?days=${days}`, orgId)).data;
+}
 
 export interface Task {
   id: string;

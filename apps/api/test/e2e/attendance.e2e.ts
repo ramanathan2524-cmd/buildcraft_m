@@ -116,4 +116,29 @@ d('HTTP e2e — attendance', () => {
     const res = await h.call('/attendance', { tok: await h.token(ENGINEER), org: ACME });
     expect(res.status).toBe(403);
   });
+
+  it('labour analytics rolls up headcount, shifts and hours (attendance:administer)', async () => {
+    const owner = await h.token(OWNER);
+    // A completed shift today so there is at least one worker and some hours.
+    await checkIn(owner, { projectId: PROJECT, siteId: SITE, ...INSIDE });
+    await checkOut(owner);
+
+    interface DayLabour { date: string; workers: number; shifts: number; hours: number }
+    interface Analytics {
+      windowStart: string; windowDays: number;
+      totalShifts: number; uniqueWorkers: number; completedShifts: number; openShifts: number;
+      totalHours: number; avgShiftHours: number | null; gpsExceptions: number; byDay: DayLabour[];
+    }
+    const res = await h.call(`/attendance/analytics?projectId=${PROJECT}&days=7`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.windowDays).toBe(7);
+    expect(a.totalShifts).toBeGreaterThanOrEqual(1);
+    expect(a.uniqueWorkers).toBeGreaterThanOrEqual(1);
+    expect(a.totalHours).toBeGreaterThanOrEqual(0);
+    expect(a.byDay.length).toBeGreaterThanOrEqual(1);
+
+    // attendance:administer gates it — an engineer is refused.
+    expect((await h.call('/attendance/analytics', { tok: await h.token(ENGINEER), org: ACME })).status).toBe(403);
+  });
 });
