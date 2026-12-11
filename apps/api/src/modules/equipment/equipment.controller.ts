@@ -25,6 +25,13 @@ export class EquipmentController {
     return { data: await this.equipment.create(ctx, dto) };
   }
 
+  // Fleet analytics — literal path declared before ':id'.
+  @Get('analytics')
+  @RequirePermission('equipment:read')
+  async analytics(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.equipment.analytics(ctx) };
+  }
+
   @Get(':id')
   @RequirePermission('equipment:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

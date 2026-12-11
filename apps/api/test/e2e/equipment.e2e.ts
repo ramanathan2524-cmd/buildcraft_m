@@ -20,6 +20,7 @@ const ACME = '11111111-1111-1111-1111-111111111111';
 const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
+const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
@@ -95,6 +96,35 @@ d('HTTP e2e — equipment register', () => {
     const det = await detail(eng, eq.id);
     expect(det.logs.length).toBeGreaterThanOrEqual(2);
     expect(det.logs.some((l) => l.log_type === 'usage' && Number(l.hours) === 8)).toBe(true);
+  });
+
+  it('analytics reports the fleet status mix, utilisation and log rollup', async () => {
+    const owner = await h.token(OWNER);
+
+    interface Stat { count: number; hours: number; cost: number }
+    interface Analytics {
+      fleet: { total: number; operational: number; byStatus: Record<string, number>; utilizationRate: number | null; maintenanceRate: number | null; assignedDailyRate: number };
+      logs: { byType: { usage: Stat; maintenance: Stat; breakdown: Stat; transfer: Stat }; totalHours: number; totalCost: number };
+    }
+    const analytics = async (tok: string): Promise<Analytics> =>
+      ((await (await h.call('/equipment/analytics', { tok, org: ACME })).json()) as { data: Analytics }).data;
+
+    // Register a fresh unit, log usage + a costed breakdown against it.
+    const eq = ((await (await register(owner, { name: 'Analytics loader', dailyRate: 500 })).json()) as { data: Equipment }).data;
+    await h.call(`/equipment/${eq.id}/logs`, { tok: owner, org: ACME, method: 'POST', body: { logType: 'usage', hours: 6 } });
+    await h.call(`/equipment/${eq.id}/logs`, { tok: owner, org: ACME, method: 'POST', body: { logType: 'breakdown', cost: 750 } });
+
+    const a = await analytics(owner);
+    expect(a.fleet.total).toBeGreaterThanOrEqual(1);
+    expect(a.fleet.byStatus.available).toBeGreaterThanOrEqual(1);
+    expect(a.logs.byType.usage.hours).toBeGreaterThanOrEqual(6);
+    expect(a.logs.byType.breakdown.cost).toBeGreaterThanOrEqual(750);
+    expect(a.logs.totalCost).toBeGreaterThanOrEqual(750);
+    // utilisation/maintenance are either a 0–100 percent or null (no ready/operational fleet).
+    expect(a.fleet.utilizationRate === null || (a.fleet.utilizationRate >= 0 && a.fleet.utilizationRate <= 100)).toBe(true);
+
+    // equipment:read gates it — a client is refused.
+    expect((await h.call('/equipment/analytics', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
   it('another tenant cannot see this org’s equipment [§15.17]', async () => {

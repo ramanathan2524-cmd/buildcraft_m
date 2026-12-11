@@ -8,6 +8,12 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { AddEquipmentLogDto, AssignEquipmentDto, CreateEquipmentDto, UpdateEquipmentDto } from './dto/equipment.dto';
+import {
+  equipmentAnalytics,
+  type EquipmentAnalytics,
+  type EquipmentLogRow,
+  type EquipmentRow,
+} from './equipment.util';
 
 export interface Equipment {
   id: string;
@@ -102,6 +108,21 @@ export class EquipmentService {
       if (filter.projectId) { params.push(filter.projectId); where.push(`current_project_id = $${params.length}`); }
       const clause = where.length ? `where ${where.join(' and ')}` : '';
       return client.query(`select ${EQ_COLS} from equipment ${clause} order by code`, params).then((r) => r.rows as Equipment[]);
+    });
+  }
+
+  /**
+   * Fleet analytics across the org's equipment: the status mix, utilisation of
+   * the ready fleet, committed day-rate of deployed plant, and a usage/
+   * maintenance cost-and-hours rollup from the logs. Read-only; the maths is the
+   * pure equipmentAnalytics helper. Equipment is org-level (not project-scoped).
+   */
+  async analytics(ctx: Ctx): Promise<EquipmentAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const equipment = (await client.query(`select status, daily_rate from equipment`)).rows as EquipmentRow[];
+      const logs = (await client.query(`select log_type, hours, cost from equipment_logs`)).rows as EquipmentLogRow[];
+      return equipmentAnalytics(equipment, logs);
     });
   }
 
