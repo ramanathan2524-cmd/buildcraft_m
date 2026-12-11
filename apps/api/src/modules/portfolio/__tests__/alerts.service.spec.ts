@@ -36,6 +36,7 @@ function rowsFor(spec: {
   financemgr?: string[];
   rfianswer?: string[];
   submittalreview?: string[];
+  ncrupdate?: string[];
   sla?: Record<string, unknown>[];
   warranty?: Record<string, unknown>[];
   dlp?: Record<string, unknown>[];
@@ -47,6 +48,7 @@ function rowsFor(spec: {
   budget?: Record<string, unknown>[];
   rfis?: Record<string, unknown>[];
   submittals?: Record<string, unknown>[];
+  ncrs?: Record<string, unknown>[];
 }) {
   return (sql: string, params: unknown[]): Record<string, unknown>[] => {
     if (sql.includes('from memberships')) {
@@ -60,6 +62,7 @@ function rowsFor(spec: {
         : key === 'finance:manage' ? spec.financemgr ?? []
         : key === 'rfi:answer' ? spec.rfianswer ?? []
         : key === 'submittal:review' ? spec.submittalreview ?? []
+        : key === 'ncr:update' ? spec.ncrupdate ?? []
         : [];
       return ids.map((user_id) => ({ user_id }));
     }
@@ -74,6 +77,7 @@ function rowsFor(spec: {
     if (sql.includes('budget_lines')) return spec.budget ?? [];
     if (sql.includes('from rfis')) return spec.rfis ?? [];
     if (sql.includes('from submittals')) return spec.submittals ?? [];
+    if (sql.includes('from ncrs')) return spec.ncrs ?? [];
     return [];
   };
 }
@@ -89,8 +93,8 @@ describe('AlertsService.run', () => {
     }));
     const out = await new AlertsService(db, svc).run(CTX);
 
-    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0, financeManagers: 0, rfiAnswerers: 0, submittalReviewers: 0 });
-    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0, budgetOverruns: 0, rfisOverdue: 0, submittalsOverdue: 0 });
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0, financeManagers: 0, rfiAnswerers: 0, submittalReviewers: 0, ncrManagers: 0 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0, budgetOverruns: 0, rfisOverdue: 0, submittalsOverdue: 0, ncrsOverdue: 0 });
     expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
 
     const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');
@@ -286,6 +290,30 @@ describe('AlertsService.run', () => {
     const sb1 = nudges.find((c) => c.payload.submittalId === 'SB1')!;
     expect(sb1.payload.daysOverdue).toBe(2);
     expect(sb1.key).toMatch(/^submittal_overdue:SB1:\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('nudges the assignee of an overdue NCR (and falls back to ncr:update holders when unassigned)', async () => {
+    const { svc, calls } = fakeNotifs();
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const db = fakeDb(rowsFor({
+      ncrupdate: ['MGR1'],
+      ncrs: [
+        // Assigned & overdue → the assignee.
+        { id: 'NC1', number: 'NCR-001', title: 'Honeycombing', project_id: 'PR1', severity: 'major', assignee_id: 'ENG1', status: 'open', due_date: twoDaysAgo },
+        // Unassigned & overdue (and in_progress) → the ncr:update holders.
+        { id: 'NC2', number: 'NCR-002', title: 'Cold joint', project_id: 'PR1', severity: 'minor', assignee_id: null, status: 'in_progress', due_date: twoDaysAgo },
+      ],
+    }));
+    const out = await new AlertsService(db, svc).run(CTX);
+
+    expect(out.recipients.ncrManagers).toBe(1);
+    expect(out.subjects.ncrsOverdue).toBe(2);
+
+    const nudges = calls.filter((c) => c.type === 'ncr.close_overdue');
+    expect(nudges.map((c) => `${c.payload.ncrId as string}→${c.userId}`).sort()).toEqual(['NC1→ENG1', 'NC2→MGR1']);
+    const nc1 = nudges.find((c) => c.payload.ncrId === 'NC1')!;
+    expect(nc1.payload.daysOverdue).toBe(2);
+    expect(nc1.key).toMatch(/^ncr_overdue:NC1:\d{4}-\d{2}-\d{2}$/);
   });
 
   it('does not count a notification that already existed (idempotent re-run)', async () => {

@@ -6,6 +6,7 @@ import { isFollowUpDue } from '../leads/leads.util';
 import { budgetStatus, round2 } from '../finance/finance.util';
 import { rfiResponseState } from '../rfis/rfis.util';
 import { submittalReviewState } from '../submittals/submittals.util';
+import { ncrCloseState } from '../ncrs/ncrs.util';
 import {
   computeSla,
   escalationDue,
@@ -19,7 +20,7 @@ const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number; rfiAnswerers: number; submittalReviewers: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number; rfiAnswerers: number; submittalReviewers: number; ncrManagers: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
@@ -32,6 +33,7 @@ export interface AlertsSummary {
     budgetOverruns: number;
     rfisOverdue: number;
     submittalsOverdue: number;
+    ncrsOverdue: number;
   };
   notificationsCreated: number;
 }
@@ -73,6 +75,7 @@ export class AlertsService {
       const financeManagers = await this.membersWithPermission(client, 'finance:manage');
       const rfiAnswerers = await this.membersWithPermission(client, 'rfi:answer');
       const submittalReviewers = await this.membersWithPermission(client, 'submittal:review');
+      const ncrManagers = await this.membersWithPermission(client, 'ncr:update');
 
       let created = 0;
       const fanOut = async (
@@ -342,9 +345,37 @@ export class AlertsService {
         });
       }
 
+      // Active NCRs (open / in_progress) past their close-by date — nudge the
+      // assignee who owes the close-out (or, for an unassigned NCR, whoever can
+      // act on NCRs so it doesn't fall through). The worklist and this sweep
+      // share the same pure ncrCloseState, so what the NCR page flags overdue is
+      // exactly what fires here (one source of truth).
+      const overdueNcrs = (
+        await client.query(
+          `select id, number, title, project_id, severity, assignee_id, status, due_date
+             from ncrs
+            where status in ('open','in_progress') and due_date is not null and due_date < current_date`,
+        )
+      ).rows as {
+        id: string; number: string; title: string; project_id: string;
+        severity: string | null; assignee_id: string | null; status: string; due_date: string;
+      }[];
+      const ncrsOverdue = new Set<string>();
+      for (const n of overdueNcrs) {
+        const close = ncrCloseState(n, nowIso);
+        if (close.state !== 'overdue') continue; // belt-and-suspenders over the SQL date filter
+        ncrsOverdue.add(n.id);
+        const recipients = n.assignee_id ? [n.assignee_id] : ncrManagers;
+        await fanOut(recipients, 'ncr.close_overdue', `ncr_overdue:${n.id}`, {
+          ncrId: n.id, number: n.number, title: n.title, projectId: n.project_id,
+          severity: n.severity, assigneeId: n.assignee_id,
+          dueDate: close.dueDate, daysOverdue: -(close.daysRemaining ?? 0),
+        });
+      }
+
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length, rfiAnswerers: rfiAnswerers.length, submittalReviewers: submittalReviewers.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length, rfiAnswerers: rfiAnswerers.length, submittalReviewers: submittalReviewers.length, ncrManagers: ncrManagers.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
@@ -357,6 +388,7 @@ export class AlertsService {
           budgetOverruns: budgetOverruns.size,
           rfisOverdue: rfisOverdue.size,
           submittalsOverdue: submittalsOverdue.size,
+          ncrsOverdue: ncrsOverdue.size,
         },
         notificationsCreated: created,
       };

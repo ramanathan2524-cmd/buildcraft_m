@@ -23,7 +23,7 @@ const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 const dateIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 interface Notification { type: string; payload: Record<string, unknown> }
-interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number; budgetOverruns: number; rfisOverdue: number; submittalsOverdue: number }; recipients: { financeManagers: number; rfiAnswerers: number; submittalReviewers: number }; notificationsCreated: number }
+interface Summary { subjects: { warrantyExpiring: number; schedulesOverdue: number; apiKeysExpiring: number; ticketsBreaching: number; ticketsEscalating: number; leadFollowUpsDue: number; budgetOverruns: number; rfisOverdue: number; submittalsOverdue: number; ncrsOverdue: number }; recipients: { financeManagers: number; rfiAnswerers: number; submittalReviewers: number; ncrManagers: number }; notificationsCreated: number }
 
 d('HTTP e2e — portfolio alerts sweep', () => {
   let h: E2EHarness;
@@ -180,6 +180,36 @@ d('HTTP e2e — portfolio alerts sweep', () => {
     await runAlerts(owner);
     const after = (await feed(eng)).filter(
       (nn) => nn.type === 'submittal.review_overdue' && nn.payload.submittalId === sub.id,
+    );
+    expect(after).toHaveLength(1);
+  });
+
+  it('nudges the assignee of an overdue NCR', async () => {
+    const owner = await h.token(OWNER);
+    const eng = await h.token(ENGINEER);
+
+    // The engineer raises an NCR assigned to themselves with a close-by date of
+    // yesterday → overdue. (due_date is back-datable through the API, so this
+    // fan-out is provable end-to-end.)
+    const ncr = ((await h.call('/ncrs', {
+      tok: eng, org: ACME, method: 'POST',
+      body: { projectId: PROJECT, title: 'Overdue honeycombing', description: 'Voids below spec', assigneeId: ENGINEER, dueDate: dateIn(-1) },
+    }).then((r) => r.json())) as { data: { id: string } }).data;
+
+    const summary = ((await runAlerts(owner).then((r) => r.json())) as { data: Summary }).data;
+    expect(summary.subjects.ncrsOverdue).toBeGreaterThanOrEqual(1);
+
+    // The assignee (engineer) received the nudge for this NCR.
+    const nudges = (await feed(eng)).filter(
+      (nn) => nn.type === 'ncr.close_overdue' && nn.payload.ncrId === ncr.id,
+    );
+    expect(nudges).toHaveLength(1);
+    expect(Number(nudges[0].payload.daysOverdue)).toBeGreaterThanOrEqual(1);
+
+    // Idempotent per day.
+    await runAlerts(owner);
+    const after = (await feed(eng)).filter(
+      (nn) => nn.type === 'ncr.close_overdue' && nn.payload.ncrId === ncr.id,
     );
     expect(after).toHaveLength(1);
   });

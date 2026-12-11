@@ -39,6 +39,12 @@ function describe(n: Notification): string {
       const days = n.payload.daysOverdue;
       return `Submittal review overdue: ${num}${title ? ` — ${title}` : ''}${days != null ? ` (${days}d late)` : ''}`;
     }
+    case 'ncr.close_overdue': {
+      const num = (n.payload.number as string) ?? 'an NCR';
+      const title = (n.payload.title as string) ?? '';
+      const days = n.payload.daysOverdue;
+      return `NCR close-out overdue: ${num}${title ? ` — ${title}` : ''}${days != null ? ` (${days}d late)` : ''}`;
+    }
     default: return n.type;
   }
 }
