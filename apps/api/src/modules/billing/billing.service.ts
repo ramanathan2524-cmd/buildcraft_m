@@ -14,6 +14,7 @@ import {
   DecideDto,
   UpdateInvoiceDto,
 } from './dto/billing.dto';
+import { invoiceAging, type InvoiceAging, type InvoiceAgingRow } from './billing.util';
 
 export interface Invoice {
   id: string;
@@ -160,6 +161,28 @@ export class BillingService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${INV_COLS} from vendor_invoices where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as Invoice[]),
     );
+  }
+
+  /**
+   * Accounts-payable aging: of the approved vendor invoices, how much is still
+   * outstanding (net − approved payments) and how it ages past due. Org-wide
+   * when projectId is omitted, otherwise scoped to that project.
+   */
+  async aging(ctx: Ctx, projectId?: string): Promise<InvoiceAging> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select i.status, i.amount, i.tax_amount, i.tds_amount, to_char(i.due_date, 'YYYY-MM-DD') as due_date,
+                  coalesce((select sum(p.amount) from payments p
+                              where p.invoice_id = i.id and p.status = 'approved'), 0) as paid
+             from vendor_invoices i
+            ${projectId ? 'where i.project_id = $1' : ''}`,
+          projectId ? [projectId] : [],
+        )
+        .then((r) => r.rows as InvoiceAgingRow[]),
+    );
+    return invoiceAging(rows, new Date().toISOString());
   }
 
   /**

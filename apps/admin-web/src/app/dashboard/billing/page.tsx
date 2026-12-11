@@ -6,6 +6,7 @@ import {
   createInvoice,
   createPayment,
   getInvoice,
+  getInvoiceAging,
   getReconciliation,
   getTaxSummary,
   invoiceAction,
@@ -16,6 +17,7 @@ import {
   paymentAction,
   reconcileInvoice,
   type Invoice,
+  type InvoiceAging,
   type InvoiceDetail,
   type Project,
   type PurchaseOrder,
@@ -36,6 +38,7 @@ export default function BillingPage() {
   const [selected, setSelected] = useState<InvoiceDetail | null>(null);
   const [recon, setRecon] = useState<ReconciliationView | null>(null);
   const [taxSummary, setTaxSummary] = useState<TaxSummary | null>(null);
+  const [aging, setAging] = useState<InvoiceAging | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // new invoice
@@ -63,6 +66,7 @@ export default function BillingPage() {
     try {
       setInvoices(await listInvoices(activeOrg.id, projectId));
       setTaxSummary(await getTaxSummary(activeOrg.id, projectId).catch(() => null));
+      setAging(await getInvoiceAging(activeOrg.id, projectId).catch(() => null));
       setPos(await listPurchaseOrders(activeOrg.id, projectId).catch(() => []));
     }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
@@ -163,6 +167,50 @@ export default function BillingPage() {
               TDS by section: {taxSummary.tdsBySection.map((s) => `${s.section} ${inr(s.amount)}`).join(' · ')}
             </div>
           )}
+        </div>
+      )}
+
+      {aging && aging.approvedCount > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>Payables aging — approved invoices</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{inr(aging.outstanding)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Outstanding</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>of {inr(aging.totalPayable)} payable</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: aging.overdueOutstanding > 0 ? '#b23b3b' : undefined }}>{inr(aging.overdueOutstanding)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Overdue</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>past due date</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#1f7a4d' }}>{inr(aging.totalPaid)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Paid</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{aging.fullyPaid} settled · {aging.partiallyPaid} part · {aging.unpaid} unpaid</div>
+            </div>
+            <div style={{ marginLeft: 'auto', alignSelf: 'center' }}>
+              <div className="bc-muted" style={{ fontSize: 11, marginBottom: 4, textAlign: 'right' }}>outstanding by age</div>
+              <table style={{ fontSize: 12, borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr className="bc-muted">
+                    <th style={{ padding: '0 8px', textAlign: 'right' }}>Current</th>
+                    <th style={{ padding: '0 8px', textAlign: 'right' }}>1–30</th>
+                    <th style={{ padding: '0 8px', textAlign: 'right' }}>31–60</th>
+                    <th style={{ padding: '0 8px', textAlign: 'right', color: '#b23b3b' }}>60+</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style={{ padding: '0 8px', textAlign: 'right' }}>{inr(aging.aging.current.amount)}</td>
+                    <td style={{ padding: '0 8px', textAlign: 'right' }}>{inr(aging.aging.d1_30.amount)}</td>
+                    <td style={{ padding: '0 8px', textAlign: 'right' }}>{inr(aging.aging.d31_60.amount)}</td>
+                    <td style={{ padding: '0 8px', textAlign: 'right', color: aging.aging.d60plus.amount > 0 ? '#b23b3b' : undefined }}>{inr(aging.aging.d60plus.amount)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 

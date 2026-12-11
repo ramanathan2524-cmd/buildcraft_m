@@ -919,6 +919,21 @@ export interface TaxSummary {
 export async function listInvoices(orgId: string, projectId: string): Promise<Invoice[]> {
   return (await apiFetch<{ data: Invoice[] }>(`/billing/invoices?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
+export interface AgingBucket { amount: number; count: number }
+export interface InvoiceAging {
+  approvedCount: number;
+  totalPayable: number;
+  totalPaid: number;
+  outstanding: number;
+  overdueOutstanding: number;
+  fullyPaid: number;
+  partiallyPaid: number;
+  unpaid: number;
+  aging: { current: AgingBucket; d1_30: AgingBucket; d31_60: AgingBucket; d60plus: AgingBucket };
+}
+export async function getInvoiceAging(orgId: string, projectId: string): Promise<InvoiceAging> {
+  return (await apiFetch<{ data: InvoiceAging }>(`/billing/aging?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 export async function createInvoice(
   orgId: string,
   input: {

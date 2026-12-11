@@ -35,6 +35,12 @@ export class BillingController {
     return { data: await this.billing.taxSummary(ctx, projectId) };
   }
 
+  @Get('aging')
+  @RequirePermission('invoice:read')
+  async aging(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    return { data: await this.billing.aging(ctx, projectId) };
+  }
+
   @Get('invoices/:id')
   @RequirePermission('invoice:read')
   async getInvoice(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

@@ -181,6 +181,32 @@ d('HTTP e2e — billing (vendor invoices + payments)', () => {
     expect((await invAction(eng, inv.id, 'submit', inv.version)).status).toBe(409);
   });
 
+  it('AP aging reports approved invoices as outstanding liabilities', async () => {
+    const owner = await h.token(OWNER);
+    // An approved invoice with no payment is a fully-outstanding liability.
+    await approvedInvoice(7000, 1260); // net 8260 (no TDS)
+
+    interface Bucket { amount: number; count: number }
+    interface Aging {
+      approvedCount: number; totalPayable: number; totalPaid: number; outstanding: number;
+      overdueOutstanding: number; fullyPaid: number; partiallyPaid: number; unpaid: number;
+      aging: { current: Bucket; d1_30: Bucket; d31_60: Bucket; d60plus: Bucket };
+    }
+    const res = await h.call(`/billing/aging?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Aging }).data;
+    expect(a.approvedCount).toBeGreaterThanOrEqual(1);
+    expect(a.totalPayable).toBeGreaterThanOrEqual(8260);
+    expect(a.outstanding).toBeGreaterThanOrEqual(8260);
+    expect(a.unpaid).toBeGreaterThanOrEqual(1);
+    // outstanding splits across the four buckets consistently
+    const bucketSum = a.aging.current.amount + a.aging.d1_30.amount + a.aging.d31_60.amount + a.aging.d60plus.amount;
+    expect(Math.round(bucketSum * 100) / 100).toBe(a.outstanding);
+
+    // invoice:read gates it — a client (no invoice:read) is refused.
+    expect((await h.call('/billing/aging', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s invoices or payments [§15.17]', async () => {
     const g = await h.token(GLOBEX_OWNER);
     const inv = await h.call(`/billing/invoices?projectId=${PROJECT}`, { tok: g, org: GLOBEX });
