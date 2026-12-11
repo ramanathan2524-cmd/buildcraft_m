@@ -8,6 +8,7 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { GenerateReportDto, UpdateReportDto } from './dto/daily-report.dto';
+import { reportCoverage, type ReportCoverage, type ReportCoverageRow } from './daily-reports.util';
 
 export interface DailyReport {
   id: string;
@@ -127,6 +128,33 @@ export class DailyReportsService {
         .query(`select ${COLS} from daily_reports where project_id = $1 order by report_date desc`, [projectId])
         .then((r) => r.rows as DailyReport[]),
     );
+  }
+
+  /**
+   * Daily-report coverage for one project over the last `days` calendar days
+   * (ending today, UTC): how many days were filed, left in draft, or missed.
+   * `days` is clamped to 1..180.
+   */
+  async coverage(ctx: Ctx, projectId: string, days: number): Promise<ReportCoverage> {
+    const orgId = this.requireOrg(ctx);
+    const span = Math.min(180, Math.max(1, Number.isFinite(days) ? Math.trunc(days) : 30));
+    const endE = Date.UTC(
+      new Date().getUTCFullYear(),
+      new Date().getUTCMonth(),
+      new Date().getUTCDate(),
+    );
+    const start = new Date(endE - (span - 1) * 86_400_000).toISOString().slice(0, 10);
+    const end = new Date(endE).toISOString().slice(0, 10);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select to_char(report_date, 'YYYY-MM-DD') as report_date, status from daily_reports
+             where project_id = $1 and report_date between $2::date and $3::date`,
+          [projectId, start, end],
+        )
+        .then((r) => r.rows as ReportCoverageRow[]),
+    );
+    return reportCoverage(rows, { start, end });
   }
 
   async get(ctx: Ctx, id: string): Promise<DailyReport> {

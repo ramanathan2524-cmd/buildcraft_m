@@ -444,6 +444,21 @@ export async function updateDailyReport(orgId: string, id: string, patch: { summ
 export async function submitDailyReport(orgId: string, id: string, version: number): Promise<DailyReport> {
   return (await apiFetch<{ data: DailyReport }>(`/daily-reports/${id}/submit`, orgId, { method: 'POST', headers: { 'if-match': String(version) } })).data;
 }
+export interface ReportCoverage {
+  windowStart: string;
+  windowEnd: string;
+  windowDays: number;
+  submittedDays: number;
+  draftDays: number;
+  missingDays: number;
+  missingDates: string[];
+  coverageRate: number | null;
+  currentStreak: number;
+  lastSubmittedDate: string | null;
+}
+export async function getReportCoverage(orgId: string, projectId: string, days = 30): Promise<ReportCoverage> {
+  return (await apiFetch<{ data: ReportCoverage }>(`/daily-reports/coverage?projectId=${encodeURIComponent(projectId)}&days=${days}`, orgId)).data;
+}
 
 export interface ApprovalInboxItem {
   request: {

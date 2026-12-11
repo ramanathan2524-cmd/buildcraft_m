@@ -32,6 +32,17 @@ export class DailyReportsController {
     return { data: await this.reports.generate(ctx, dto) };
   }
 
+  @Get('coverage')
+  @RequirePermission('report:read')
+  async coverage(
+    @CurrentContext() ctx: RequestContext,
+    @Query('projectId') projectId?: string,
+    @Query('days') days?: string,
+  ) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.reports.coverage(ctx, projectId, days ? Number(days) : 30) };
+  }
+
   @Get(':id')
   @RequirePermission('report:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
   generateDailyReport,
+  getReportCoverage,
   listProjects,
   submitDailyReport,
   updateDailyReport,
   type DailyReport,
   type Project,
+  type ReportCoverage,
 } from '@/lib/api';
 
 const METRIC_LABELS: Record<string, string> = {
@@ -26,6 +28,7 @@ export default function ReportsPage() {
   const [projectId, setProjectId] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [report, setReport] = useState<DailyReport | null>(null);
+  const [coverage, setCoverage] = useState<ReportCoverage | null>(null);
   const [summary, setSummary] = useState('');
   const [weather, setWeather] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +41,14 @@ export default function ReportsPage() {
       setProjectId((cur) => cur || p[0]?.id || '');
     }).catch((e) => setError(e instanceof Error ? e.message : 'Failed'));
   }, [activeOrg]);
+
+  const loadCoverage = useCallback(async () => {
+    if (!activeOrg || !projectId) { setCoverage(null); return; }
+    try { setCoverage(await getReportCoverage(activeOrg.id, projectId, 30)); }
+    catch { setCoverage(null); }
+  }, [activeOrg, projectId]);
+
+  useEffect(() => { void loadCoverage(); }, [loadCoverage]);
 
   const generate = useCallback(async () => {
     if (!activeOrg || !projectId || !date) return;
@@ -68,6 +79,7 @@ export default function ReportsPage() {
     try {
       const r = await submitDailyReport(activeOrg.id, report.id, report.version);
       setReport(r);
+      await loadCoverage();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to submit (needs report:submit)'); }
   }
 
@@ -92,6 +104,53 @@ export default function ReportsPage() {
       </div>
 
       {error && <p className="bc-error">{error}</p>}
+
+      {coverage && coverage.windowDays > 0 && (
+        <div className="bc-card" style={{ marginTop: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>
+            Coverage — last {coverage.windowDays} days
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{coverage.coverageRate == null ? '—' : `${coverage.coverageRate}%`}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Filed</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{coverage.submittedDays} of {coverage.windowDays} days</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: coverage.missingDays > 0 ? '#b23b3b' : undefined }}>{coverage.missingDays}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Missing</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>no report filed</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: coverage.draftDays > 0 ? '#8a6d1f' : undefined }}>{coverage.draftDays}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>In draft</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>started, not filed</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{coverage.currentStreak}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Day streak</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>consecutive filed</div>
+            </div>
+          </div>
+          {coverage.missingDates.length > 0 && (
+            <div style={{ marginTop: 12, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className="bc-muted" style={{ fontSize: 12 }}>Missing:</span>
+              {coverage.missingDates.slice(0, 10).map((d) => (
+                <button
+                  key={d}
+                  className="bc-chip"
+                  style={{ background: '#b23b3b', color: '#fff', cursor: 'pointer', border: 'none' }}
+                  onClick={() => setDate(d)}
+                  title="Load this day to file it"
+                >
+                  {d}
+                </button>
+              ))}
+              {coverage.missingDates.length > 10 && <span className="bc-muted" style={{ fontSize: 12 }}>+{coverage.missingDates.length - 10} more</span>}
+            </div>
+          )}
+        </div>
+      )}
 
       {report && (
         <div className="bc-card" style={{ marginTop: 16 }}>

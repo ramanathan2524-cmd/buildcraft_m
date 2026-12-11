@@ -14,6 +14,7 @@ const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
 const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
+const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -106,6 +107,32 @@ d('HTTP e2e — daily reports', () => {
     // regenerating returns the submitted report as-is (no silent overwrite)
     const regen = ((await (await generate(eng)).json()) as { data: Report }).data;
     expect(regen.status).toBe('submitted');
+  });
+
+  it('coverage reports today as covered once a report is submitted', async () => {
+    const owner = await h.token(OWNER);
+    // Ensure today's report exists and is submitted.
+    const rep = ((await (await generate(owner)).json()) as { data: Report }).data;
+    if (rep.status !== 'submitted') {
+      await h.call(`/daily-reports/${rep.id}/submit`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(rep.version) } });
+    }
+
+    interface Coverage {
+      windowDays: number; submittedDays: number; draftDays: number; missingDays: number;
+      missingDates: string[]; coverageRate: number | null; currentStreak: number; lastSubmittedDate: string | null;
+    }
+    const res = await h.call(`/daily-reports/coverage?projectId=${PROJECT}&days=7`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const c = ((await res.json()) as { data: Coverage }).data;
+    expect(c.windowDays).toBe(7);
+    expect(c.submittedDays).toBeGreaterThanOrEqual(1);
+    expect(c.lastSubmittedDate).toBe(TODAY);
+    expect(c.currentStreak).toBeGreaterThanOrEqual(1); // today is submitted
+    expect(c.submittedDays + c.draftDays + c.missingDays).toBe(c.windowDays);
+    expect(c.missingDates).toHaveLength(c.missingDays);
+
+    // report:read gates it — a worker (no report:read) is refused.
+    expect((await h.call(`/daily-reports/coverage?projectId=${PROJECT}`, { tok: await h.token(WORKER), org: ACME })).status).toBe(403);
   });
 
   it('another tenant cannot see this org’s daily reports [§15.17]', async () => {
