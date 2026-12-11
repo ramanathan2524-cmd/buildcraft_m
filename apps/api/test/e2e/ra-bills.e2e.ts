@@ -153,6 +153,30 @@ d('HTTP e2e — RA bills (progress billing against contracts)', () => {
     expect((await billAction(eng, bill.id, 'submit', bill.version)).status).toBe(409);
   });
 
+  it('certification analytics rolls up the certified gross and retention held', async () => {
+    const owner = await h.token(OWNER);
+    const c = await activeContract(500000);
+    // Certify a bill worth 100000 gross.
+    const certRes = await prepareSubmitCertify(c.id, 100000);
+    expect(certRes.status).toBe(201);
+
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; submitted: number; certified: number; rejected: number };
+      certifiedGross: number; certifiedReceivable: number; retentionHeld: number;
+      submittedGross: number; draftGross: number;
+    }
+    const res = await h.call(`/ra-bills/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.byStatus.certified).toBeGreaterThanOrEqual(1);
+    expect(a.certifiedGross).toBeGreaterThanOrEqual(100000);
+    expect(a.certifiedReceivable).toBeGreaterThan(0);
+
+    // rabill:read gates it — a client is refused.
+    expect((await h.call(`/ra-bills/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s RA bills [§15.17]', async () => {
     const res = await h.call(`/ra-bills?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);

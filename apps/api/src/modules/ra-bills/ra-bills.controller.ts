@@ -22,6 +22,13 @@ export class RaBillsController {
     return { data: await this.raBills.createRaBill(ctx, contractId, dto) };
   }
 
+  @Get('analytics')
+  @RequirePermission('rabill:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.raBills.analytics(ctx, projectId) };
+  }
+
   @Get(':id')
   @RequirePermission('rabill:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

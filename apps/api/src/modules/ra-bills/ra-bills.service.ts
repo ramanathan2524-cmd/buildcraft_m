@@ -9,6 +9,7 @@ import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { computeTax } from '../../common/finance/tax';
 import { CreateRaBillDto, DecideDto, UpdateRaBillDto } from './dto/ra-bills.dto';
+import { raBillAnalytics, type RaBillAnalytics, type RaBillRow } from './ra-bills.util';
 
 export interface RaBill {
   id: string;
@@ -158,6 +159,25 @@ export class RaBillsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${COLS} from ra_bills where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as RaBill[]),
     );
+  }
+
+  /**
+   * RA-bill certification rollup for one project: status mix and the certified /
+   * submitted / draft value buckets plus the net receivable certified and the
+   * retention held on certified bills.
+   */
+  async analytics(ctx: Ctx, projectId: string): Promise<RaBillAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select status, gross_amount, retention_amount, net_receivable
+             from ra_bills where project_id = $1`,
+          [projectId],
+        )
+        .then((r) => r.rows as RaBillRow[]),
+    );
+    return raBillAnalytics(rows);
   }
 
   /** A bill plus the contract valuation context it was billed against. */

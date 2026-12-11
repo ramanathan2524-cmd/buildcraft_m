@@ -5,6 +5,7 @@ import { useOrg } from '../OrgProvider';
 import {
   createRaBill,
   getRaBill,
+  getRaBillAnalytics,
   listContracts,
   listProjects,
   listRaBills,
@@ -12,6 +13,7 @@ import {
   type Contract,
   type Project,
   type RaBill,
+  type RaBillAnalytics,
   type RaBillDetail,
 } from '@/lib/api';
 
@@ -23,6 +25,7 @@ export default function RaBillsPage() {
   const [projectId, setProjectId] = useState('');
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [bills, setBills] = useState<RaBill[]>([]);
+  const [cert, setCert] = useState<RaBillAnalytics | null>(null);
   const [selected, setSelected] = useState<RaBillDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,11 +47,16 @@ export default function RaBillsPage() {
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
     try {
-      const [cs, bs] = await Promise.all([listContracts(activeOrg.id, projectId), listRaBills(activeOrg.id, projectId)]);
+      const [cs, bs, an] = await Promise.all([
+        listContracts(activeOrg.id, projectId),
+        listRaBills(activeOrg.id, projectId),
+        getRaBillAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
       const active = cs.filter((c) => c.status === 'active');
       setContracts(active);
       setContractId((v) => v || active[0]?.id || '');
       setBills(bs);
+      setCert(an);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
@@ -96,6 +104,34 @@ export default function RaBillsPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {cert && cert.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>Certification — this project</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#1f7a4d' }}>{inr(cert.certifiedGross)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Certified gross</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{cert.byStatus.certified} bill{cert.byStatus.certified === 1 ? '' : 's'}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{inr(cert.certifiedReceivable)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Net receivable</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>certified to date</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: '#8a6d1f' }}>{inr(cert.retentionHeld)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Retention held</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>released later</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 22, fontWeight: 800 }}>{inr(cert.submittedGross)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Pending</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{cert.byStatus.submitted} submitted · {inr(cert.draftGross)} draft</div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={addBill} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div><label className="bc-label" htmlFor="rc">Contract (active)</label>

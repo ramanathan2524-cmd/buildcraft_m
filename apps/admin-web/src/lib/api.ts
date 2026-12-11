@@ -1121,6 +1121,18 @@ export interface RaBillDetail { bill: RaBill; taxInvoiceValue: string; contractR
 export async function listRaBills(orgId: string, projectId: string): Promise<RaBill[]> {
   return (await apiFetch<{ data: RaBill[] }>(`/ra-bills?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
+export interface RaBillAnalytics {
+  total: number;
+  byStatus: { draft: number; submitted: number; certified: number; rejected: number };
+  certifiedGross: number;
+  certifiedReceivable: number;
+  retentionHeld: number;
+  submittedGross: number;
+  draftGross: number;
+}
+export async function getRaBillAnalytics(orgId: string, projectId: string): Promise<RaBillAnalytics> {
+  return (await apiFetch<{ data: RaBillAnalytics }>(`/ra-bills/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 export async function createRaBill(
   orgId: string, contractId: string,
   input: {
