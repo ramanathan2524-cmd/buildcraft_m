@@ -51,6 +51,14 @@ export class InspectionsController {
     return { data: await this.inspections.create(ctx, dto) };
   }
 
+  // Quality analytics — literal path declared before ':id'.
+  @Get('analytics')
+  @RequirePermission('inspection:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.inspections.analytics(ctx, projectId) };
+  }
+
   @Patch(':id/items/:itemId')
   @RequirePermission('inspection:update')
   async respond(

@@ -357,8 +357,25 @@ export async function createInspectionTemplate(
 ): Promise<{ id: string }> {
   return (await apiFetch<{ data: { id: string } }>('/inspections/templates', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
+export interface InspectionStats {
+  total: number;
+  open: number;
+  decided: number;
+  byStatus: { draft: number; submitted: number; passed: number; failed: number; reinspect: number };
+  passRate: number | null;
+  firstPassRate: number | null;
+  reinspectionRate: number | null;
+}
+export interface InspectionAnalytics {
+  overall: InspectionStats;
+  byTemplate: (InspectionStats & { templateId: string | null })[];
+}
+
 export async function listInspections(orgId: string, projectId: string): Promise<Inspection[]> {
   return (await apiFetch<{ data: Inspection[] }>(`/inspections?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getInspectionAnalytics(orgId: string, projectId: string): Promise<InspectionAnalytics> {
+  return (await apiFetch<{ data: InspectionAnalytics }>(`/inspections/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 export async function createInspection(
   orgId: string,

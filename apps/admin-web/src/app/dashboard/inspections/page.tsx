@@ -7,12 +7,14 @@ import {
   createInspection,
   createInspectionTemplate,
   getInspection,
+  getInspectionAnalytics,
   listInspectionTemplates,
   listInspections,
   listProjects,
   respondInspectionItem,
   submitInspection,
   type Inspection,
+  type InspectionAnalytics,
   type InspectionDetail,
   type InspectionTemplate,
   type Project,
@@ -25,6 +27,7 @@ export default function InspectionsPage() {
   const [templates, setTemplates] = useState<InspectionTemplate[]>([]);
   const [templateId, setTemplateId] = useState('');
   const [inspections, setInspections] = useState<Inspection[]>([]);
+  const [analytics, setAnalytics] = useState<InspectionAnalytics | null>(null);
   const [open, setOpen] = useState<InspectionDetail | null>(null);
   const [tplName, setTplName] = useState('');
   const [tplItems, setTplItems] = useState('');
@@ -52,7 +55,12 @@ export default function InspectionsPage() {
   const loadInspections = useCallback(async () => {
     if (!activeOrg || !projectId) return;
     try {
-      setInspections(await listInspections(activeOrg.id, projectId));
+      const [rows, stats] = await Promise.all([
+        listInspections(activeOrg.id, projectId),
+        getInspectionAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setInspections(rows);
+      setAnalytics(stats);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load inspections');
     }
@@ -145,6 +153,30 @@ export default function InspectionsPage() {
         </div>
         <button className="bc-btn" onClick={startInspection} disabled={!templateId}>Start inspection</button>
       </div>
+
+      {analytics && analytics.overall.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>Quality — this project</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+            {([
+              ['Pass rate', analytics.overall.passRate, 'of decided'],
+              ['First-pass yield', analytics.overall.firstPassRate, 'originals passed first time'],
+              ['Re-inspection rate', analytics.overall.reinspectionRate, 'per decided original'],
+            ] as const).map(([label, val, hint]) => (
+              <div key={label}>
+                <div style={{ fontSize: 24, fontWeight: 800 }}>{val == null ? '—' : `${val}%`}</div>
+                <div className="bc-muted" style={{ fontSize: 12 }}>{label}</div>
+                <div className="bc-muted" style={{ fontSize: 11 }}>{hint}</div>
+              </div>
+            ))}
+            <div style={{ marginLeft: 'auto', alignSelf: 'center' }}>
+              <div className="bc-muted" style={{ fontSize: 12 }}>
+                {analytics.overall.total} total · {analytics.overall.open} open · {analytics.overall.byStatus.passed} passed · {analytics.overall.byStatus.failed} failed · {analytics.overall.byStatus.reinspect} re-inspect
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div style={{ display: 'grid', gap: 10 }}>
         {inspections.map((i) => (

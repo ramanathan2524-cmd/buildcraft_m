@@ -175,4 +175,42 @@ d('HTTP e2e — inspections', () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as { data: Inspection[] }).data).toHaveLength(0);
   });
+
+  it('analytics reports the status mix, pass rate and per-template breakdown', async () => {
+    const eng = await h.token(ENGINEER);
+    const owner = await h.token(OWNER);
+
+    // Drive one fresh inspection all the way to a signed PASS.
+    const detail = await createInspection(eng);
+    for (const it of detail.items) {
+      await h.call(`/inspections/${detail.inspection.id}/items/${it.id}`, {
+        tok: eng, org: ACME, method: 'PATCH', body: { response: 'pass' },
+      });
+    }
+    const sub = await h.call(`/inspections/${detail.inspection.id}/submit`, {
+      tok: eng, org: ACME, method: 'POST', headers: { 'if-match': String(detail.inspection.version) },
+    });
+    const submitted = ((await sub.json()) as { data: Inspection }).data;
+    const appr = await h.call(`/inspections/${detail.inspection.id}/approve`, {
+      tok: owner, org: ACME, method: 'POST', body: { result: 'passed', signature: 'Asha' },
+      headers: { 'if-match': String(submitted.version) },
+    });
+    expect(appr.status).toBe(201);
+
+    interface Stats { total: number; open: number; decided: number; byStatus: Record<string, number>; passRate: number | null }
+    interface Analytics { overall: Stats; byTemplate: (Stats & { templateId: string | null })[] }
+    const a = ((await (await h.call(`/inspections/analytics?projectId=${PROJECT}`, { tok: eng, org: ACME })).json()) as { data: Analytics }).data;
+
+    // At least the pass we just signed is reflected; rates are a 0–100 percent.
+    expect(a.overall.byStatus.passed).toBeGreaterThanOrEqual(1);
+    expect(a.overall.decided).toBeGreaterThanOrEqual(1);
+    expect(a.overall.passRate).toBeGreaterThan(0);
+    expect(a.overall.passRate).toBeLessThanOrEqual(100);
+    // Our template bucket is present.
+    expect(a.byTemplate.some((t) => t.templateId === templateId)).toBe(true);
+
+    // projectId is required, and a client without inspection:read is refused.
+    expect((await h.call('/inspections/analytics', { tok: eng, org: ACME })).status).toBe(400);
+    expect((await h.call(`/inspections/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
 });

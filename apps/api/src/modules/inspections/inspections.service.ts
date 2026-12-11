@@ -13,6 +13,7 @@ import {
   CreateTemplateDto,
   RespondItemDto,
 } from './dto/inspection.dto';
+import { inspectionAnalytics, InspectionAnalytics, InspectionAnalyticsRow } from './inspections.util';
 
 export interface Inspection {
   id: string;
@@ -160,6 +161,24 @@ export class InspectionsService {
         .query(`select ${INSP_COLS} from inspections where project_id = $1 order by created_at desc`, [projectId])
         .then((r) => r.rows as Inspection[]),
     );
+  }
+
+  /**
+   * Inspection quality analytics for a project — pass rate, first-pass yield,
+   * re-inspection rate and the status mix, overall and per template. Read-only;
+   * the maths lives in the pure inspectionAnalytics helper.
+   */
+  async analytics(ctx: Ctx, projectId: string): Promise<InspectionAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const rows = (
+        await client.query(
+          `select status, template_id, parent_inspection_id from inspections where project_id = $1`,
+          [projectId],
+        )
+      ).rows as InspectionAnalyticsRow[];
+      return inspectionAnalytics(rows);
+    });
   }
 
   async get(ctx: Ctx, id: string) {
