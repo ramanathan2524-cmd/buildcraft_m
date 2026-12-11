@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
   createTask,
+  getTaskAnalytics,
   listProjects,
   listTasks,
   updateTaskStatus,
   type Project,
   type Task,
+  type TaskAnalytics,
 } from '@/lib/api';
 
 // Next status options per current status (mirrors the server state machine).
@@ -26,6 +28,7 @@ export default function TasksPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [stats, setStats] = useState<TaskAnalytics | null>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -45,7 +48,12 @@ export default function TasksPage() {
     setLoading(true);
     setError(null);
     try {
-      setTasks(await listTasks(activeOrg.id, projectId));
+      const [list, an] = await Promise.all([
+        listTasks(activeOrg.id, projectId),
+        getTaskAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setTasks(list);
+      setStats(an);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load tasks');
     } finally {
@@ -107,6 +115,39 @@ export default function TasksPage() {
           </div>
           <button className="bc-btn" disabled={!title.trim()}>Add task</button>
         </form>
+      )}
+
+      {stats && stats.total > 0 && (
+        <div className="bc-card" style={{ marginTop: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>Task health — this project</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{stats.completionRate == null ? '—' : `${stats.completionRate}%`}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Complete</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{stats.completed} of {stats.total} (excl. cancelled)</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: stats.overdue > 0 ? '#b23b3b' : undefined }}>{stats.overdue}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Overdue</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{stats.dueSoon} due soon</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{stats.active}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Active</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{stats.highPriorityActive} high/urgent</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: stats.blocked > 0 ? '#8a6d1f' : undefined }}>{stats.blocked}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Blocked</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>needs unblocking</div>
+            </div>
+            <div style={{ marginLeft: 'auto', alignSelf: 'center', display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {(['open', 'in_progress', 'blocked', 'done', 'verified'] as const).map((s) => (
+                <span key={s} className="bc-chip">{s.replace('_', ' ')} {stats.byStatus[s]}</span>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {error && <p className="bc-error" style={{ marginTop: 16 }}>{error}</p>}

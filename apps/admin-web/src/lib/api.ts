@@ -195,6 +195,21 @@ export async function listTasks(orgId: string, projectId: string): Promise<Task[
     await apiFetch<{ data: Task[] }>(`/tasks?projectId=${encodeURIComponent(projectId)}`, orgId)
   ).data;
 }
+export interface TaskAnalytics {
+  total: number;
+  active: number;
+  completed: number;
+  blocked: number;
+  overdue: number;
+  dueSoon: number;
+  highPriorityActive: number;
+  byStatus: { open: number; in_progress: number; blocked: number; done: number; verified: number; cancelled: number };
+  byPriority: { low: number; medium: number; high: number; urgent: number };
+  completionRate: number | null;
+}
+export async function getTaskAnalytics(orgId: string, projectId: string): Promise<TaskAnalytics> {
+  return (await apiFetch<{ data: TaskAnalytics }>(`/tasks/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 
 export async function createTask(
   orgId: string,

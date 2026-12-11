@@ -10,6 +10,7 @@ import { DbService } from '../../db/db.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
+import { taskAnalytics, type TaskAnalytics, type TaskAnalyticsRow } from './tasks.util';
 
 export interface Task {
   id: string;
@@ -153,6 +154,25 @@ export class TasksService {
         )
       ).rows as Task[];
     });
+  }
+
+  /** Task analytics for one project: status/priority mix, completion, overdue pressure. */
+  async analytics(ctx: Ctx, projectId: string): Promise<TaskAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const canAssign = await this.permissions.has({ orgId, userId: ctx.userId }, 'task:assign');
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      if (!(await this.isProjectMember(client, projectId, ctx.userId)) && !canAssign) {
+        throw new ForbiddenException('Not a member of this project');
+      }
+      return (
+        await client.query(
+          `select status, priority, to_char(due_at at time zone 'UTC', 'YYYY-MM-DD') as due_at from tasks
+             where project_id = $1 and deleted_at is null`,
+          [projectId],
+        )
+      ).rows as TaskAnalyticsRow[];
+    });
+    return taskAnalytics(rows, new Date().toISOString());
   }
 
   async listAssignedToMe(ctx: Ctx): Promise<Task[]> {

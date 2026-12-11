@@ -175,6 +175,30 @@ d('HTTP e2e — tasks', () => {
     expect(body.data.checklist.find((i) => i.id === itemId)?.done).toBe(true);
   });
 
+  it('analytics reports the status/priority mix, completion and active pressure', async () => {
+    const owner = await h.token(OWNER);
+    // Seed a high-priority task so the active/high-priority pressure is non-zero.
+    await createTask(owner, { projectId: PROJECT, title: 'Pour slab', priority: 'urgent' });
+
+    interface Analytics {
+      total: number; active: number; completed: number; blocked: number;
+      overdue: number; dueSoon: number; highPriorityActive: number;
+      byStatus: { open: number; in_progress: number; blocked: number; done: number; verified: number; cancelled: number };
+      byPriority: { low: number; medium: number; high: number; urgent: number };
+      completionRate: number | null;
+    }
+    const res = await h.call(`/tasks/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.total).toBeGreaterThanOrEqual(1);
+    expect(a.active).toBeGreaterThanOrEqual(1);
+    expect(a.highPriorityActive).toBeGreaterThanOrEqual(1);
+    expect(a.completionRate === null || (a.completionRate >= 0 && a.completionRate <= 100)).toBe(true);
+
+    // task:read gates it — a client (no task:read) is refused.
+    expect((await h.call(`/tasks/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s tasks [§15.17]', async () => {
     const res = await h.call(`/tasks?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);
