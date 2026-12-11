@@ -1159,9 +1159,20 @@ export interface Receipt {
   reference: string | null; status: string; created_by: string | null; approved_by: string | null; version: number;
 }
 export interface Settlement { netAmount: string; received: string; outstanding: string; receipts: Receipt[] }
+export interface ReceiptAnalytics {
+  total: number;
+  byStatus: { draft: number; submitted: number; approved: number; rejected: number };
+  collected: number;
+  pendingApproval: number;
+  draftValue: number;
+  byMethod: { method: string; amount: number; count: number }[];
+}
 
 export async function listReceipts(orgId: string, projectId: string): Promise<Receipt[]> {
   return (await apiFetch<{ data: Receipt[] }>(`/receipts?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getReceiptAnalytics(orgId: string, projectId: string): Promise<ReceiptAnalytics> {
+  return (await apiFetch<{ data: ReceiptAnalytics }>(`/receipts/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 export async function getBillSettlement(orgId: string, raBillId: string): Promise<Settlement> {
   return (await apiFetch<{ data: Settlement }>(`/receipts/bills/${raBillId}`, orgId)).data;

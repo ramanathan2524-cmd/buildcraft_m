@@ -16,6 +16,13 @@ export class ReceiptsController {
     return { data: await this.receipts.listReceipts(ctx, projectId) };
   }
 
+  @Get('analytics')
+  @RequirePermission('receipt:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.receipts.analytics(ctx, projectId) };
+  }
+
   @Get('bills/:raBillId')
   @RequirePermission('receipt:read')
   async settlement(@CurrentContext() ctx: RequestContext, @Param('raBillId') raBillId: string) {

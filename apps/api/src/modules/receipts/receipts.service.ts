@@ -8,6 +8,7 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { CreateReceiptDto, DecideDto } from './dto/receipts.dto';
+import { receiptAnalytics, type ReceiptAnalytics } from './receipts.util';
 
 export interface Receipt {
   id: string;
@@ -127,6 +128,17 @@ export class ReceiptsService {
     });
     if (!res) throw new NotFoundException('RA bill not found');
     return res;
+  }
+
+  /** Project-wide collection rollup: status mix, cash collected, pipeline, and method mix. */
+  async analytics(ctx: Ctx, projectId: string): Promise<ReceiptAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select status, amount, method from receipts where project_id = $1`, [projectId])
+        .then((r) => r.rows as { status: string; amount: string; method: string }[]),
+    );
+    return receiptAnalytics(rows);
   }
 
   async getReceipt(ctx: Ctx, id: string): Promise<Receipt> {

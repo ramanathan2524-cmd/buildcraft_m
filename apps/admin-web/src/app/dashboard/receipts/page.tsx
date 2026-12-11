@@ -5,6 +5,7 @@ import { useOrg } from '../OrgProvider';
 import {
   createReceipt,
   getBillSettlement,
+  getReceiptAnalytics,
   listProjects,
   listRaBills,
   listReceipts,
@@ -12,6 +13,7 @@ import {
   type Project,
   type RaBill,
   type Receipt,
+  type ReceiptAnalytics,
   type Settlement,
 } from '@/lib/api';
 
@@ -25,6 +27,7 @@ export default function ReceiptsPage() {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [billId, setBillId] = useState('');
   const [settlement, setSettlement] = useState<Settlement | null>(null);
+  const [analytics, setAnalytics] = useState<ReceiptAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // new receipt
@@ -39,11 +42,16 @@ export default function ReceiptsPage() {
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
     try {
-      const [bs, rs] = await Promise.all([listRaBills(activeOrg.id, projectId), listReceipts(activeOrg.id, projectId)]);
+      const [bs, rs, an] = await Promise.all([
+        listRaBills(activeOrg.id, projectId),
+        listReceipts(activeOrg.id, projectId),
+        getReceiptAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
       const certified = bs.filter((b) => b.status === 'certified');
       setBills(certified);
       setBillId((v) => v || certified[0]?.id || '');
       setReceipts(rs);
+      setAnalytics(an);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
@@ -90,6 +98,28 @@ export default function ReceiptsPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {analytics && analytics.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+            <strong>Collection — this project</strong>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.total} receipt{analytics.total === 1 ? '' : 's'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 10 }}>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Collected</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{inr(analytics.collected)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Awaiting approval</div><strong style={{ fontSize: 18, color: analytics.pendingApproval > 0 ? '#8a6d1f' : undefined }}>{inr(analytics.pendingApproval)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>In draft</div><strong style={{ fontSize: 18 }}>{inr(analytics.draftValue)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Status mix</div><div style={{ fontSize: 13 }}>{analytics.byStatus.approved} approved · {analytics.byStatus.submitted} submitted · {analytics.byStatus.draft} draft · {analytics.byStatus.rejected} rejected</div></div>
+          </div>
+          {analytics.byMethod.length > 0 && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+              {analytics.byMethod.map((m) => (
+                <span key={m.method} className="bc-chip">{m.method}: {inr(m.amount)} ({m.count})</span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <form onSubmit={addReceipt} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap', marginBottom: 16 }}>
         <div><label className="bc-label" htmlFor="rb">Certified bill</label>

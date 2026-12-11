@@ -144,6 +144,34 @@ d('HTTP e2e — client receipts (against certified RA bills)', () => {
     expect((await receiptAction(eng, r.id, 'submit', r.version)).status).toBe(409);
   });
 
+  it('collection analytics rolls up approved cash and the method mix', async () => {
+    const owner = await h.token(OWNER);
+    const eng = await h.token(ENGINEER);
+    const bill = await certifiedBill(100000);
+    // Record and approve a receipt worth 40000 (bank); maker-checker so eng makes, owner approves.
+    let r = ((await (await createReceipt(eng, bill.id, 40000)).json()) as { data: Receipt }).data;
+    r = ((await (await receiptAction(eng, r.id, 'submit', r.version)).json()) as { data: Receipt }).data;
+    expect((await receiptAction(owner, r.id, 'approve', r.version)).status).toBe(201);
+
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; submitted: number; approved: number; rejected: number };
+      collected: number; pendingApproval: number; draftValue: number;
+      byMethod: { method: string; amount: number; count: number }[];
+    }
+    const res = await h.call(`/receipts/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.byStatus.approved).toBeGreaterThanOrEqual(1);
+    expect(a.collected).toBeGreaterThanOrEqual(40000);
+    const bank = a.byMethod.find((m) => m.method === 'bank');
+    expect(bank).toBeDefined();
+    expect(bank!.amount).toBeGreaterThanOrEqual(40000);
+
+    // receipt:read gates it — a client is refused.
+    expect((await h.call(`/receipts/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s receipts [§15.17]', async () => {
     const res = await h.call(`/receipts?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);
