@@ -22,6 +22,14 @@ export class DrawingsController {
     return { data: await this.drawings.create(ctx, dto) };
   }
 
+  // The controlled-document register — literal path declared before ':id'.
+  @Get('register')
+  @RequirePermission('drawing:read')
+  async register(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.drawings.register(ctx, projectId) };
+  }
+
   @Get(':id')
   @RequirePermission('drawing:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

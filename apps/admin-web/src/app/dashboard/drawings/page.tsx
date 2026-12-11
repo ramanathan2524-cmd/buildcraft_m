@@ -7,9 +7,11 @@ import {
   approveDrawingRevision,
   createDrawing,
   getDrawing,
+  getDrawingRegister,
   listDrawings,
   listProjects,
   type Drawing,
+  type DrawingRegister,
   type DrawingRevision,
   type Project,
 } from '@/lib/api';
@@ -19,6 +21,7 @@ export default function DrawingsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [drawings, setDrawings] = useState<Drawing[]>([]);
+  const [register, setRegister] = useState<DrawingRegister | null>(null);
   const [open, setOpen] = useState<{ drawing: Drawing; revisions: DrawingRevision[] } | null>(null);
   const [num, setNum] = useState('');
   const [title, setTitle] = useState('');
@@ -37,7 +40,12 @@ export default function DrawingsPage() {
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
     try {
-      setDrawings(await listDrawings(activeOrg.id, projectId));
+      const [rows, reg] = await Promise.all([
+        listDrawings(activeOrg.id, projectId),
+        getDrawingRegister(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setDrawings(rows);
+      setRegister(reg);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load drawings'); }
   }, [activeOrg, projectId]);
 
@@ -63,6 +71,7 @@ export default function DrawingsPage() {
       await addDrawingRevision(activeOrg.id, open.drawing.id, { revision: revLabel.trim() });
       setRevLabel('');
       setOpen(await getDrawing(activeOrg.id, open.drawing.id));
+      await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to add revision'); }
   }
   async function approve(revId: string) {
@@ -99,6 +108,42 @@ export default function DrawingsPage() {
           </div>
           <button className="bc-btn" disabled={!num.trim() || !title.trim()}>Register</button>
         </form>
+      )}
+
+      {register && register.totals.drawings > 0 && (
+        <div className="bc-card" style={{ marginTop: 16 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 10 }}>
+            <strong>Drawing register</strong>
+            <span className="bc-chip">{register.totals.drawings} sheets</span>
+            <span className="bc-chip" style={{ background: '#1f7a4d', color: '#fff' }}>{register.totals.approved} approved</span>
+            {register.totals.withPending > 0 && <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>{register.totals.withPending} with pending revision</span>}
+            <span className="bc-muted" style={{ fontSize: 13 }}>{register.totals.totalRevisions} revisions · {register.totals.superseded} superseded</span>
+          </div>
+          <div style={{ overflow: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--bc-muted)' }}>
+                  <th style={{ padding: '4px 8px' }}>Number</th><th style={{ padding: '4px 8px' }}>Title</th>
+                  <th style={{ padding: '4px 8px' }}>Discipline</th><th style={{ padding: '4px 8px' }}>Current</th>
+                  <th style={{ padding: '4px 8px' }}>Latest</th><th style={{ padding: '4px 8px' }}>Revs</th><th style={{ padding: '4px 8px' }}>Pending</th>
+                </tr>
+              </thead>
+              <tbody>
+                {register.drawings.map((d) => (
+                  <tr key={d.drawingId} style={{ borderTop: '1px solid var(--bc-border, #eee)' }}>
+                    <td style={{ padding: '4px 8px', fontWeight: 700 }}>{d.number}</td>
+                    <td style={{ padding: '4px 8px', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.title}</td>
+                    <td style={{ padding: '4px 8px' }}>{d.discipline}</td>
+                    <td style={{ padding: '4px 8px' }}>{d.currentRevision ?? <span className="bc-muted">—</span>}</td>
+                    <td style={{ padding: '4px 8px' }}>{d.latestRevision ?? <span className="bc-muted">—</span>}</td>
+                    <td style={{ padding: '4px 8px' }}>{d.revisionCount}</td>
+                    <td style={{ padding: '4px 8px' }}>{d.pending ? <span className="bc-chip" style={{ background: '#8a6d1f', color: '#fff' }}>pending</span> : <span className="bc-muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>

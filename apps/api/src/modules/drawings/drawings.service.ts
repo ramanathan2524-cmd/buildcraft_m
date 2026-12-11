@@ -9,6 +9,12 @@ import type { DatabaseError } from 'pg';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { CreateDrawingDto, CreateRevisionDto } from './dto/drawings.dto';
+import {
+  buildDrawingRegister,
+  type DrawingRegister,
+  type DrawingRow,
+  type DrawingRevisionRow,
+} from './drawings.util';
 
 export interface Drawing {
   id: string;
@@ -92,6 +98,33 @@ export class DrawingsService {
         .query(`select ${D_COLS} from drawings where project_id = $1 order by number`, [projectId])
         .then((r) => r.rows as Drawing[]),
     );
+  }
+
+  /**
+   * The controlled-document register for a project: each drawing with its
+   * current approved revision, latest revision, pending-change flag and counts,
+   * plus project totals by discipline. Read-only; the maths is the pure
+   * buildDrawingRegister helper.
+   */
+  async register(ctx: Ctx, projectId: string): Promise<DrawingRegister> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const drawings = (
+        await client.query(
+          `select id, number, title, discipline, status, current_revision_id from drawings where project_id = $1`,
+          [projectId],
+        )
+      ).rows as DrawingRow[];
+      const revisions = (
+        await client.query(
+          `select r.id, r.drawing_id, r.revision, r.status, r.created_at
+             from drawing_revisions r join drawings d on d.id = r.drawing_id
+            where d.project_id = $1`,
+          [projectId],
+        )
+      ).rows as DrawingRevisionRow[];
+      return buildDrawingRegister(drawings, revisions);
+    });
   }
 
   async get(ctx: Ctx, id: string): Promise<{ drawing: Drawing; revisions: Revision[] }> {

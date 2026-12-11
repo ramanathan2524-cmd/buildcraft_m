@@ -514,8 +514,37 @@ export interface DrawingRevision {
   notes: string | null;
 }
 
+export interface DrawingRegisterItem {
+  drawingId: string;
+  number: string;
+  title: string;
+  discipline: string;
+  status: string;
+  currentRevision: string | null;
+  currentRevisionId: string | null;
+  latestRevision: string | null;
+  revisionCount: number;
+  supersededCount: number;
+  pending: boolean;
+}
+export interface DrawingRegister {
+  totals: {
+    drawings: number;
+    approved: number;
+    draft: number;
+    withPending: number;
+    totalRevisions: number;
+    superseded: number;
+    byDiscipline: { architectural: number; structural: number; mep: number; civil: number; other: number };
+  };
+  drawings: DrawingRegisterItem[];
+}
+
 export async function listDrawings(orgId: string, projectId: string): Promise<Drawing[]> {
   return (await apiFetch<{ data: Drawing[] }>(`/drawings?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getDrawingRegister(orgId: string, projectId: string): Promise<DrawingRegister> {
+  return (await apiFetch<{ data: DrawingRegister }>(`/drawings/register?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
 export async function createDrawing(
   orgId: string,

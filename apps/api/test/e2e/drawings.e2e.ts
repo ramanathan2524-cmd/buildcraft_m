@@ -122,4 +122,29 @@ d('HTTP e2e — drawing register', () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as { data: Drawing[] }).data).toHaveLength(0);
   });
+
+  it('register lists each drawing with its current revision, counts and totals', async () => {
+    const owner = await h.token(OWNER);
+
+    interface RegItem { drawingId: string; number: string; currentRevision: string | null; revisionCount: number; supersededCount: number; pending: boolean; discipline: string }
+    interface Register { totals: { drawings: number; approved: number; totalRevisions: number; superseded: number; byDiscipline: Record<string, number> }; drawings: RegItem[] }
+    const register = async (tok: string): Promise<Register> =>
+      ((await (await h.call(`/drawings/register?projectId=${PROJECT}`, { tok, org: ACME })).json()) as { data: Register }).data;
+
+    const reg = await register(owner);
+    // A-101 was driven to rev B approved (A superseded) earlier in this file.
+    const a101 = reg.drawings.find((r) => r.drawingId === drawingId)!;
+    expect(a101.number).toBe('A-101');
+    expect(a101.currentRevision).toBe('B');
+    expect(a101.revisionCount).toBeGreaterThanOrEqual(2);
+    expect(a101.supersededCount).toBeGreaterThanOrEqual(1);
+    expect(a101.pending).toBe(false);
+    expect(reg.totals.drawings).toBeGreaterThanOrEqual(1);
+    expect(reg.totals.approved).toBeGreaterThanOrEqual(1);
+    expect(reg.totals.byDiscipline.architectural).toBeGreaterThanOrEqual(1);
+
+    // projectId is required, and a client without drawing:read is refused.
+    expect((await h.call('/drawings/register', { tok: owner, org: ACME })).status).toBe(400);
+    expect((await h.call(`/drawings/register?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
 });
