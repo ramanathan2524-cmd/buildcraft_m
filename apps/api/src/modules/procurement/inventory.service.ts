@@ -24,6 +24,7 @@ import {
   type PublicVendorView,
   type VendorPoSummaryRow,
 } from './po-share.util';
+import { procurementAnalytics, type PoAnalyticsRow, type ProcurementAnalytics } from './procurement.util';
 
 export interface PurchaseOrder {
   id: string;
@@ -159,6 +160,27 @@ export class InventoryService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${PO_COLS} from purchase_orders where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as PurchaseOrder[]),
     );
+  }
+
+  /**
+   * Purchase-order spend analytics: status mix + committed / received /
+   * outstanding / draft spend and a per-vendor committed-spend breakdown.
+   * Org-wide when projectId is omitted, otherwise scoped to that project.
+   */
+  async poAnalytics(ctx: Ctx, projectId?: string): Promise<ProcurementAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select po.status, po.total, po.vendor_id, v.name as vendor_name
+             from purchase_orders po
+             left join vendors v on v.id = po.vendor_id
+            ${projectId ? 'where po.project_id = $1' : ''}`,
+          projectId ? [projectId] : [],
+        )
+        .then((r) => r.rows as PoAnalyticsRow[]),
+    );
+    return procurementAnalytics(rows);
   }
 
   async getPo(ctx: Ctx, id: string) {

@@ -23,6 +23,12 @@ export class InventoryController {
     return { data: await this.inventory.createPo(ctx, dto) };
   }
 
+  @Get('purchase-orders/analytics')
+  @RequirePermission('po:read')
+  async poAnalytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    return { data: await this.inventory.poAnalytics(ctx, projectId) };
+  }
+
   @Get('purchase-orders/:id')
   @RequirePermission('po:read')
   async getPo(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

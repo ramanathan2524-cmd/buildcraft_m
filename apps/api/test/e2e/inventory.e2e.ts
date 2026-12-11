@@ -134,6 +134,32 @@ d('HTTP e2e — purchase orders, goods receipt, stock ledger', () => {
     expect(rows.some((r) => r.direction === 'out')).toBe(true);
   });
 
+  it('PO analytics rolls up the status mix and committed / outstanding spend', async () => {
+    const owner = await h.token(OWNER);
+    // Create a PO (draft → pipeline) worth 100*350 + 50*60 = 38000, then issue it.
+    const po = ((await (await createPo(owner)).json()) as { data: Po }).data;
+    await h.call(`/purchase-orders/${po.id}/issue`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(po.version) } });
+
+    interface VendorSpend { vendorId: string | null; vendorName: string | null; committed: number; poCount: number }
+    interface Analytics {
+      totalPos: number;
+      byStatus: { draft: number; issued: number; received: number; cancelled: number };
+      committedSpend: number; receivedValue: number; outstandingValue: number; draftValue: number;
+      byVendor: VendorSpend[];
+    }
+    const res = await h.call(`/purchase-orders/analytics?projectId=${PROJECT}`, { tok: await h.token(ENGINEER), org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.totalPos).toBeGreaterThanOrEqual(1);
+    expect(a.byStatus.issued).toBeGreaterThanOrEqual(1);
+    expect(a.outstandingValue).toBeGreaterThanOrEqual(38000);
+    expect(a.committedSpend).toBe(Math.round((a.outstandingValue + a.receivedValue) * 100) / 100);
+    expect(a.byVendor.length).toBeGreaterThanOrEqual(1);
+
+    // po:read gates it — a client is refused.
+    expect((await h.call('/purchase-orders/analytics', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s purchase orders [§15.17]', async () => {
     const res = await h.call(`/purchase-orders?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);

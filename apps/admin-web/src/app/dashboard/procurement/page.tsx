@@ -5,6 +5,7 @@ import { useOrg } from '../OrgProvider';
 import {
   createMaterialRequest,
   createVendor,
+  getProcurementAnalytics,
   listMaterialRequests,
   listProjects,
   listVendors,
@@ -12,9 +13,14 @@ import {
   revokeVendorPortal,
   shareVendorPortal,
   type MaterialRequest,
+  type ProcurementAnalytics,
   type Project,
   type Vendor,
 } from '@/lib/api';
+
+function money(n: number) {
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
 
 export default function ProcurementPage() {
   const { activeOrg } = useOrg();
@@ -22,6 +28,7 @@ export default function ProcurementPage() {
   const [projectId, setProjectId] = useState('');
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [mrs, setMrs] = useState<MaterialRequest[]>([]);
+  const [spend, setSpend] = useState<ProcurementAnalytics | null>(null);
   const [vendorName, setVendorName] = useState('');
   const [mrTitle, setMrTitle] = useState('');
   const [itemDesc, setItemDesc] = useState('');
@@ -57,7 +64,14 @@ export default function ProcurementPage() {
   }, [activeOrg]);
   const loadMrs = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setMrs(await listMaterialRequests(activeOrg.id, projectId)); } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
+    try {
+      const [list, an] = await Promise.all([
+        listMaterialRequests(activeOrg.id, projectId),
+        getProcurementAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setMrs(list);
+      setSpend(an);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed'); }
   }, [activeOrg, projectId]);
 
   useEffect(() => { void loadVendors(); }, [loadVendors]);
@@ -128,6 +142,52 @@ export default function ProcurementPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {spend && spend.totalPos > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>PO spend — this project</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{money(spend.committedSpend)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Committed</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>issued + received</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: spend.outstandingValue > 0 ? '#8a6d1f' : undefined }}>{money(spend.outstandingValue)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Outstanding</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>issued, not received</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#1f7a4d' }}>{money(spend.receivedValue)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Received</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>goods in</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{money(spend.draftValue)}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Draft pipeline</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>not yet committed</div>
+            </div>
+            <div style={{ marginLeft: 'auto', alignSelf: 'center', display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {(['draft', 'issued', 'received', 'cancelled'] as const).map((s) => (
+                <span key={s} className="bc-chip">{s} {spend.byStatus[s]}</span>
+              ))}
+            </div>
+          </div>
+          {spend.byVendor.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <div className="bc-muted" style={{ fontSize: 12, marginBottom: 6 }}>Committed by vendor</div>
+              <div style={{ display: 'grid', gap: 4 }}>
+                {spend.byVendor.slice(0, 5).map((v, idx) => (
+                  <div key={v.vendorId ?? `none-${idx}`} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, borderBottom: '1px solid var(--bc-border)', paddingBottom: 3 }}>
+                    <span>{v.vendorName ?? '— no vendor —'} <span className="bc-muted">({v.poCount} PO{v.poCount === 1 ? '' : 's'})</span></span>
+                    <strong>{money(v.committed)}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {projectId && (
         <form onSubmit={addMr} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap' }}>

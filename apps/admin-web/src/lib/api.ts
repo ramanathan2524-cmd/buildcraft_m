@@ -782,6 +782,19 @@ export async function issuePurchaseOrder(orgId: string, id: string, version: num
 export async function receivePurchaseOrder(orgId: string, id: string, lines: { poItemId: string; quantityReceived: number }[]): Promise<void> {
   await apiFetch(`/purchase-orders/${id}/receipts`, orgId, { method: 'POST', body: JSON.stringify({ lines }) });
 }
+export interface VendorSpend { vendorId: string | null; vendorName: string | null; committed: number; poCount: number }
+export interface ProcurementAnalytics {
+  totalPos: number;
+  byStatus: { draft: number; issued: number; received: number; cancelled: number };
+  committedSpend: number;
+  receivedValue: number;
+  outstandingValue: number;
+  draftValue: number;
+  byVendor: VendorSpend[];
+}
+export async function getProcurementAnalytics(orgId: string, projectId: string): Promise<ProcurementAnalytics> {
+  return (await apiFetch<{ data: ProcurementAnalytics }>(`/purchase-orders/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 export async function listInventory(orgId: string, projectId: string): Promise<StockBalance[]> {
   return (await apiFetch<{ data: StockBalance[] }>(`/inventory?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
