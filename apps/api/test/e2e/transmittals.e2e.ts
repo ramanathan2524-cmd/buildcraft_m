@@ -17,6 +17,7 @@ const ACME = '11111111-1111-1111-1111-111111111111';
 const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
+const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
@@ -88,6 +89,38 @@ d('HTTP e2e — transmittals', () => {
     await addItem(eng, t.id, { itemType: 'other', description: 'doc' });
     expect((await issue(eng, t.id, t.version)).status).toBe(201);
     expect((await issue(eng, t.id, t.version)).status).toBe(409); // stale version (and already issued)
+  });
+
+  it('document-control analytics rolls up the awaiting-acknowledgement queue', async () => {
+    const eng = await h.token(ENGINEER);
+    const owner = await h.token(OWNER);
+    // Issue one (awaiting ack) and issue+acknowledge another.
+    const awaiting = await create(eng, { purpose: 'for_approval' });
+    await addItem(eng, awaiting.id, { itemType: 'other', description: 'doc' });
+    expect((await issue(eng, awaiting.id, awaiting.version)).status).toBe(201);
+
+    const acked = await create(eng, { purpose: 'for_approval' });
+    await addItem(eng, acked.id, { itemType: 'other', description: 'doc' });
+    const issued = ((await (await issue(eng, acked.id, acked.version)).json()) as { data: Transmittal }).data;
+    await h.call(`/transmittals/${acked.id}/acknowledge`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(issued.version) } });
+
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; issued: number; acknowledged: number };
+      byPurpose: { purpose: string; count: number }[];
+      awaitingAck: number; acknowledged: number; staleAwaitingAck: number; oldestAwaitingAckDays: number; ackRate: number | null;
+    }
+    const res = await h.call(`/transmittals/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.awaitingAck).toBeGreaterThanOrEqual(1);
+    expect(a.acknowledged).toBeGreaterThanOrEqual(1);
+    expect(a.ackRate).not.toBeNull();
+    // Freshly issued this run → not stale yet.
+    expect(a.staleAwaitingAck).toBe(0);
+
+    // transmittal:read gates it — a client is refused.
+    expect((await h.call(`/transmittals/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
   it('another tenant cannot see this org’s transmittals [§15.17]', async () => {

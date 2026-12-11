@@ -637,6 +637,57 @@ export async function approveDrawingRevision(orgId: string, drawingId: string, r
   return (await apiFetch<{ data: DrawingRevision }>(`/drawings/${drawingId}/revisions/${revId}/approve`, orgId, { method: 'POST' })).data;
 }
 
+// --- Transmittals (document control, phase 3) ----------------------------
+export interface Transmittal {
+  id: string; number: string; subject: string; to_party: string; attention: string | null;
+  purpose: string; method: string; notes: string | null; status: string;
+  issued_by: string | null; issued_at: string | null; acknowledged_by: string | null;
+  created_by: string | null; version: number; created_at: string;
+}
+export interface TransmittalItem {
+  id: string; transmittal_id: string; item_type: string; item_id: string | null;
+  description: string | null; copies: number; media_asset_id: string | null; created_at: string;
+}
+export interface TransmittalDetail { transmittal: Transmittal; items: TransmittalItem[] }
+export interface TransmittalAnalytics {
+  total: number;
+  byStatus: { draft: number; issued: number; acknowledged: number };
+  byPurpose: { purpose: string; count: number }[];
+  awaitingAck: number;
+  acknowledged: number;
+  staleAwaitingAck: number;
+  oldestAwaitingAckDays: number;
+  ackRate: number | null;
+}
+
+export async function listTransmittals(orgId: string, projectId: string): Promise<Transmittal[]> {
+  return (await apiFetch<{ data: Transmittal[] }>(`/transmittals?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getTransmittalAnalytics(orgId: string, projectId: string): Promise<TransmittalAnalytics> {
+  return (await apiFetch<{ data: TransmittalAnalytics }>(`/transmittals/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getTransmittal(orgId: string, id: string): Promise<TransmittalDetail> {
+  return (await apiFetch<{ data: TransmittalDetail }>(`/transmittals/${id}`, orgId)).data;
+}
+export async function createTransmittal(
+  orgId: string,
+  input: { projectId: string; subject: string; toParty: string; attention?: string; purpose?: string; method?: string; notes?: string },
+): Promise<Transmittal> {
+  return (await apiFetch<{ data: Transmittal }>('/transmittals', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function addTransmittalItem(
+  orgId: string, id: string, input: { itemType: string; itemId?: string; description?: string; copies?: number },
+): Promise<TransmittalItem> {
+  return (await apiFetch<{ data: TransmittalItem }>(`/transmittals/${id}/items`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function transmittalAction(
+  orgId: string, id: string, action: 'issue' | 'acknowledge', version: number,
+): Promise<Transmittal> {
+  return (await apiFetch<{ data: Transmittal }>(`/transmittals/${id}/${action}`, orgId, {
+    method: 'POST', headers: { 'if-match': String(version) },
+  })).data;
+}
+
 // --- Equipment / plant (phase 3) -----------------------------------------
 export interface Equipment {
   id: string; code: string; name: string; category: string; ownership: string;

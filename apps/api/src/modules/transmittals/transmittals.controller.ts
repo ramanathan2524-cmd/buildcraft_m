@@ -29,6 +29,13 @@ export class TransmittalsController {
     return { data: await this.transmittals.removeItem(ctx, itemId) };
   }
 
+  @Get('analytics')
+  @RequirePermission('transmittal:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.transmittals.analytics(ctx, projectId) };
+  }
+
   @Get(':id')
   @RequirePermission('transmittal:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

@@ -8,6 +8,7 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { AddTransmittalItemDto, CreateTransmittalDto, UpdateTransmittalDto } from './dto/transmittals.dto';
+import { transmittalAnalytics, type TransmittalAnalytics } from './transmittals.util';
 
 export interface Transmittal {
   id: string;
@@ -121,6 +122,21 @@ export class TransmittalsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select ${TRN_COLS} from transmittals where project_id = $1 order by created_at desc`, [projectId]).then((r) => r.rows as Transmittal[]),
     );
+  }
+
+  /** Project-wide document-control health: status/purpose mix + the awaiting-acknowledgement queue. */
+  async analytics(ctx: Ctx, projectId: string): Promise<TransmittalAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select status, purpose, to_char(issued_at at time zone 'UTC', 'YYYY-MM-DD') as issued_at
+             from transmittals where project_id = $1`,
+          [projectId],
+        )
+        .then((r) => r.rows as { status: string; purpose: string; issued_at: string | null }[]),
+    );
+    return transmittalAnalytics(rows, new Date().toISOString());
   }
 
   async get(ctx: Ctx, id: string): Promise<{ transmittal: Transmittal; items: TransmittalItem[] }> {
