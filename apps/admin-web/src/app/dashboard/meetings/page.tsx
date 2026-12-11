@@ -6,6 +6,7 @@ import {
   addActionItem,
   createMeeting,
   getMeeting,
+  getMeetingActionAnalytics,
   issueMeeting,
   listMeetings,
   listProjects,
@@ -14,6 +15,7 @@ import {
   setActionStatus,
   type ActionItem,
   type Meeting,
+  type MeetingActionAnalytics,
   type MeetingDetail,
   type Project,
 } from '@/lib/api';
@@ -42,6 +44,7 @@ export default function MeetingsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [actions, setActions] = useState<MeetingActionAnalytics | null>(null);
   const [sel, setSel] = useState<MeetingDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,8 +62,15 @@ export default function MeetingsPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setMeetings(await listMeetings(activeOrg.id, projectId)); setError(null); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
+    try {
+      const [list, an] = await Promise.all([
+        listMeetings(activeOrg.id, projectId),
+        getMeetingActionAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setMeetings(list);
+      setActions(an);
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
   useEffect(() => { void load(); setSel(null); }, [load]);
@@ -98,6 +108,45 @@ export default function MeetingsPage() {
           </select>
         </div>
       </div>
+
+      {actions && actions.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>Action items — across this project&apos;s meetings</div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{actions.open}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Open</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>of {actions.total} total</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: actions.overdue > 0 ? '#b23b3b' : undefined }}>{actions.overdue}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Overdue</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{actions.dueSoon} due soon</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 24, fontWeight: 800 }}>{actions.completionRate == null ? '—' : `${actions.completionRate}%`}</div>
+              <div className="bc-muted" style={{ fontSize: 12 }}>Closed</div>
+              <div className="bc-muted" style={{ fontSize: 11 }}>{actions.done} done (excl. cancelled)</div>
+            </div>
+            {actions.byAssignee.length > 0 && (
+              <div style={{ marginLeft: 'auto', minWidth: 220 }}>
+                <div className="bc-muted" style={{ fontSize: 11, marginBottom: 4 }}>open load by owner</div>
+                <div style={{ display: 'grid', gap: 3 }}>
+                  {actions.byAssignee.slice(0, 5).map((o) => (
+                    <div key={o.assignee} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                      <span>{o.assignee}</span>
+                      <span style={{ display: 'flex', gap: 8 }}>
+                        {o.overdue > 0 && <span style={{ color: '#b23b3b', fontWeight: 700 }}>{o.overdue} overdue</span>}
+                        <span className="bc-muted">{o.open} open</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {error && <p className="bc-error">{error}</p>}
 

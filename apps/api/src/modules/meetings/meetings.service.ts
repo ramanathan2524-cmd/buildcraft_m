@@ -14,6 +14,7 @@ import {
   UpdateActionItemDto,
   UpdateMeetingDto,
 } from './dto/meetings.dto';
+import { meetingActionAnalytics, type MeetingActionAnalytics, type MeetingActionRow } from './meetings.util';
 
 export interface Meeting {
   id: string;
@@ -112,6 +113,27 @@ export class MeetingsService {
         .query(`select ${M_COLS} from meetings ${clause} order by meeting_date desc, code desc`, params)
         .then((r) => r.rows as Meeting[]);
     });
+  }
+
+  /**
+   * Action-item tracking across a project's meetings (or the whole org when no
+   * projectId): open / done / overdue counts, a completion rate, and the open
+   * load per assignee. Joins action items to their meeting for scoping.
+   */
+  async actionAnalytics(ctx: Ctx, projectId?: string): Promise<MeetingActionAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select ai.status, to_char(ai.due_date, 'YYYY-MM-DD') as due_date, ai.assignee
+             from meeting_action_items ai
+             join meetings m on m.id = ai.meeting_id
+            ${projectId ? 'where m.project_id = $1' : ''}`,
+          projectId ? [projectId] : [],
+        )
+        .then((r) => r.rows as MeetingActionRow[]),
+    );
+    return meetingActionAnalytics(rows, new Date().toISOString());
   }
 
   async get(ctx: Ctx, id: string): Promise<{ meeting: Meeting; actionItems: ActionItem[] }> {

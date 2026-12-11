@@ -1712,6 +1712,20 @@ export async function listMeetings(orgId: string, projectId?: string, status?: s
 export async function getMeeting(orgId: string, id: string): Promise<MeetingDetail> {
   return (await apiFetch<{ data: MeetingDetail }>(`/meetings/${id}`, orgId)).data;
 }
+export interface AssigneeLoad { assignee: string; open: number; overdue: number }
+export interface MeetingActionAnalytics {
+  total: number;
+  open: number;
+  done: number;
+  cancelled: number;
+  overdue: number;
+  dueSoon: number;
+  completionRate: number | null;
+  byAssignee: AssigneeLoad[];
+}
+export async function getMeetingActionAnalytics(orgId: string, projectId: string): Promise<MeetingActionAnalytics> {
+  return (await apiFetch<{ data: MeetingActionAnalytics }>(`/meetings/action-items/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 
 export async function createMeeting(
   orgId: string,

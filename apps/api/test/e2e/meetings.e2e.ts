@@ -87,6 +87,31 @@ d('HTTP e2e — meeting minutes', () => {
     expect((await issue(owner, m)).status).toBe(201);
   });
 
+  it('action-item analytics tracks open items and overdue across meetings', async () => {
+    const owner = await h.token(OWNER);
+    const m = ((await (await create(owner, 'Action tracking meeting')).json()) as { data: Meeting }).data;
+    // An overdue open item and a future one, both while the minutes are a draft.
+    await addAction(owner, m.id, { description: 'Overdue item', assignee: 'Asha', dueDate: '2020-01-01' });
+    await addAction(owner, m.id, { description: 'Future item', assignee: 'Asha', dueDate: '2099-01-01' });
+
+    interface AssigneeLoad { assignee: string; open: number; overdue: number }
+    interface Analytics {
+      total: number; open: number; done: number; cancelled: number;
+      overdue: number; dueSoon: number; completionRate: number | null; byAssignee: AssigneeLoad[];
+    }
+    const res = await h.call(`/meetings/action-items/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.open).toBeGreaterThanOrEqual(2);
+    expect(a.overdue).toBeGreaterThanOrEqual(1);
+    const asha = a.byAssignee.find((x) => x.assignee === 'Asha');
+    expect(asha?.open).toBeGreaterThanOrEqual(2);
+    expect(asha?.overdue).toBeGreaterThanOrEqual(1);
+
+    // meeting:read gates it — a client (no meeting perms) is refused.
+    expect((await h.call(`/meetings/action-items/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('isolates tenants — another org never sees this org’s minutes [§15.17]', async () => {
     await create(await h.token(OWNER), 'Confidential minutes');
     const other = await h.call('/meetings?projectId=' + PROJECT, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });

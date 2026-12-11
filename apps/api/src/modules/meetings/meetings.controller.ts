@@ -31,6 +31,12 @@ export class MeetingsController {
     return { data: await this.meetings.create(ctx, dto) };
   }
 
+  @Get('action-items/analytics')
+  @RequirePermission('meeting:read')
+  async actionAnalytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    return { data: await this.meetings.actionAnalytics(ctx, projectId) };
+  }
+
   @Get(':id')
   @RequirePermission('meeting:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
