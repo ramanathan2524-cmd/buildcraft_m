@@ -8,6 +8,7 @@ import {
   createAsset,
   decommissionAsset,
   getAsset,
+  getAssetAnalytics,
   listAssets,
   listProjects,
   mintAssetQr,
@@ -15,6 +16,7 @@ import {
   resolveAssetDefect,
   revokeAssetQr,
   type Asset,
+  type AssetAnalytics,
   type AssetDetail,
   type Project,
 } from '@/lib/api';
@@ -32,6 +34,7 @@ export default function AssetsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [analytics, setAnalytics] = useState<AssetAnalytics | null>(null);
   const [sel, setSel] = useState<AssetDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,7 +62,15 @@ export default function AssetsPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setAssets(await listAssets(activeOrg.id, projectId)); setError(null); }
+    try {
+      const [as, an] = await Promise.all([
+        listAssets(activeOrg.id, projectId),
+        getAssetAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setAssets(as);
+      setAnalytics(an);
+      setError(null);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
@@ -120,6 +131,21 @@ export default function AssetsPage() {
       </div>
 
       {error && <p className="bc-error">{error}</p>}
+
+      {analytics && analytics.totalAssets > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+            <strong>Warranty &amp; defect-liability — this project</strong>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.active} active · {analytics.decommissioned} decommissioned</span>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 10 }}>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Under warranty</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{analytics.underWarranty}</strong>{analytics.warrantyExpiringSoon > 0 && <span className="bc-muted" style={{ fontSize: 13, color: '#8a6d1f' }}> · {analytics.warrantyExpiringSoon} expiring ≤30d</span>}</div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>In DLP</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{analytics.inDlp}</strong>{analytics.dlpExpiringSoon > 0 && <span className="bc-muted" style={{ fontSize: 13, color: '#8a6d1f' }}> · {analytics.dlpExpiringSoon} expiring ≤30d</span>}</div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Open defects</div><strong style={{ fontSize: 18, color: analytics.openDefects > 0 ? '#8a6d1f' : undefined }}>{analytics.openDefects}</strong>{analytics.openSerious > 0 && <span className="bc-muted" style={{ fontSize: 13, color: '#b23b3b' }}> · {analytics.openSerious} serious</span>}</div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Recoverable (under coverage)</div><strong style={{ fontSize: 18, color: analytics.recoverableOpenDefects > 0 ? '#1f5fa8' : undefined }}>{analytics.recoverableOpenDefects}</strong></div>
+          </div>
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         {/* Register + list */}

@@ -1660,6 +1660,22 @@ export async function listAssets(orgId: string, projectId?: string, status?: str
 export async function getAsset(orgId: string, id: string): Promise<AssetDetail> {
   return (await apiFetch<{ data: AssetDetail }>(`/assets/${id}`, orgId)).data;
 }
+export interface AssetAnalytics {
+  totalAssets: number;
+  active: number;
+  decommissioned: number;
+  underWarranty: number;
+  warrantyExpiringSoon: number;
+  inDlp: number;
+  dlpExpiringSoon: number;
+  defectsTotal: number;
+  openDefects: number;
+  openSerious: number;
+  recoverableOpenDefects: number;
+}
+export async function getAssetAnalytics(orgId: string, projectId: string): Promise<AssetAnalytics> {
+  return (await apiFetch<{ data: AssetAnalytics }>(`/assets/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 
 export async function createAsset(
   orgId: string,

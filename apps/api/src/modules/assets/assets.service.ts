@@ -11,6 +11,7 @@ import { DbService } from '../../db/db.service';
 import type { BrandingRow } from '../branding/branding.util';
 import { CreateAssetDto, RaiseDefectDto, ResolveDefectDto, UpdateAssetDto } from './dto/assets.dto';
 import { AssetScanRow, hashToken, PublicAssetView, toPublicAssetView } from './asset-qr.util';
+import { assetAnalytics, type AssetAnalytics } from './assets.util';
 
 export interface Asset {
   id: string;
@@ -143,6 +144,31 @@ export class AssetsService {
       if (filter.projectId) { params.push(filter.projectId); where.push(`project_id = $${params.length}`); }
       const clause = where.length ? `where ${where.join(' and ')}` : '';
       return client.query(`select ${A_COLS} from assets ${clause} order by tag`, params).then((r) => r.rows as Asset[]);
+    });
+  }
+
+  /** Project-wide warranty/DLP + defect-liability health rollup. */
+  async analytics(ctx: Ctx, projectId: string): Promise<AssetAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const assets = (
+        await client.query(
+          `select status,
+                  to_char(warranty_end, 'YYYY-MM-DD') as warranty_end,
+                  to_char(defect_liability_until, 'YYYY-MM-DD') as defect_liability_until
+             from assets where project_id = $1`,
+          [projectId],
+        )
+      ).rows as { status: string; warranty_end: string | null; defect_liability_until: string | null }[];
+      const defects = (
+        await client.query(
+          `select d.status, d.severity, d.within_warranty, d.within_dlp
+             from asset_defects d join assets a on a.id = d.asset_id
+            where a.project_id = $1`,
+          [projectId],
+        )
+      ).rows as { status: string; severity: string; within_warranty: boolean; within_dlp: boolean }[];
+      return assetAnalytics(assets, defects, new Date().toISOString());
     });
   }
 

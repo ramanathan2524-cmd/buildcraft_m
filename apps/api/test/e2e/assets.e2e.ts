@@ -21,6 +21,7 @@ const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
 const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
+const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
@@ -141,6 +142,31 @@ d('HTTP e2e — asset & warranty register', () => {
     const ok = await h.call(`/assets/${asset.id}/decommission`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(asset.version) } });
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { data: Asset }).data.status).toBe('decommissioned');
+  });
+
+  it('warranty/defect-liability analytics rolls up coverage and the open-defect exposure', async () => {
+    const owner = await h.token(OWNER);
+    const engineer = await h.token(ENGINEER);
+    // An asset under warranty (60 days left) with an open defect raised while covered.
+    const asset = ((await createAsset(owner, { ...chillerBody, name: `Analytics Asset ${Date.now()}` }).then((r) => r.json())) as { data: Asset }).data;
+    const raised = await h.call(`/assets/${asset.id}/defects`, { tok: engineer, org: ACME, method: 'POST', body: { title: 'Compressor noise', severity: 'high' } });
+    expect(raised.status).toBe(201);
+
+    interface Analytics {
+      totalAssets: number; active: number; decommissioned: number;
+      underWarranty: number; warrantyExpiringSoon: number; inDlp: number; dlpExpiringSoon: number;
+      defectsTotal: number; openDefects: number; openSerious: number; recoverableOpenDefects: number;
+    }
+    const res = await h.call(`/assets/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.underWarranty).toBeGreaterThanOrEqual(1);
+    expect(a.openDefects).toBeGreaterThanOrEqual(1);
+    expect(a.openSerious).toBeGreaterThanOrEqual(1); // the 'high' defect
+    expect(a.recoverableOpenDefects).toBeGreaterThanOrEqual(1); // raised while under warranty
+
+    // asset:read gates it — a worker (no asset:read) is refused.
+    expect((await h.call(`/assets/analytics?projectId=${PROJECT}`, { tok: await h.token(WORKER), org: ACME })).status).toBe(403);
   });
 
   it('isolates tenants — another org never sees this org’s assets [§15.17]', async () => {

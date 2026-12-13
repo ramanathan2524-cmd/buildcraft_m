@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
@@ -55,6 +55,13 @@ export class AssetsController {
   @RequirePermission('asset:manage')
   async create(@CurrentContext() ctx: RequestContext, @Body() dto: CreateAssetDto) {
     return { data: await this.assets.create(ctx, dto) };
+  }
+
+  @Get('analytics')
+  @RequirePermission('asset:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.assets.analytics(ctx, projectId) };
   }
 
   @Get(':id')
