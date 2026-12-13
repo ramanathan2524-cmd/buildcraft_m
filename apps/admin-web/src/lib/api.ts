@@ -2590,6 +2590,17 @@ export async function listProposals(orgId: string, filter?: { status?: string })
   const qs = filter?.status ? `?status=${encodeURIComponent(filter.status)}` : '';
   return (await apiFetch<{ data: Proposal[] }>(`/proposals${qs}`, orgId)).data;
 }
+export interface ProposalPipelineAnalytics {
+  total: number;
+  byStatus: { draft: number; sent: number; accepted: number; rejected: number; withdrawn: number };
+  openValue: number;
+  wonValue: number;
+  winRate: number | null;
+  expiredOpen: number;
+}
+export async function getProposalAnalytics(orgId: string): Promise<ProposalPipelineAnalytics> {
+  return (await apiFetch<{ data: ProposalPipelineAnalytics }>('/proposals/analytics', orgId)).data;
+}
 
 export async function getProposal(orgId: string, id: string): Promise<{ proposal: Proposal; items: ProposalItem[]; isExpired: boolean }> {
   return (await apiFetch<{ data: { proposal: Proposal; items: ProposalItem[]; isExpired: boolean } }>(`/proposals/${id}`, orgId)).data;

@@ -25,6 +25,12 @@ export class ProposalsController {
     return { data: await this.proposals.create(ctx, dto) };
   }
 
+  @Get('analytics')
+  @RequirePermission('proposal:read')
+  async analytics(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.proposals.analytics(ctx) };
+  }
+
   @Get(':id')
   @RequirePermission('proposal:read')
   async get(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {

@@ -7,6 +7,7 @@ import {
   createProposal,
   decideProposal,
   getProposal,
+  getProposalAnalytics,
   listProjects,
   listProposals,
   replaceProposalItems,
@@ -17,6 +18,7 @@ import {
   type Project,
   type Proposal,
   type ProposalItem,
+  type ProposalPipelineAnalytics,
 } from '@/lib/api';
 
 const STATUSES = ['draft', 'sent', 'accepted', 'rejected', 'withdrawn'] as const;
@@ -33,6 +35,7 @@ function money(v: string | number) {
 export default function ProposalsPage() {
   const { activeOrg } = useOrg();
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [analytics, setAnalytics] = useState<ProposalPipelineAnalytics | null>(null);
   const [filter, setFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,7 +59,15 @@ export default function ProposalsPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg) return;
-    try { setProposals(await listProposals(activeOrg.id, filter ? { status: filter } : undefined)); setError(null); }
+    try {
+      const [ps, an] = await Promise.all([
+        listProposals(activeOrg.id, filter ? { status: filter } : undefined),
+        getProposalAnalytics(activeOrg.id).catch(() => null),
+      ]);
+      setProposals(ps);
+      setAnalytics(an);
+      setError(null);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, filter]);
 
@@ -116,6 +127,22 @@ export default function ProposalsPage() {
       <h1 style={{ marginTop: 0 }}>Proposals</h1>
       <p className="bc-muted" style={{ marginTop: 0 }}>Priced quotations — draft line items, send, then record accept/reject. Items freeze once sent.</p>
       {error && <p className="bc-error">{error}</p>}
+
+      {analytics && analytics.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+            <strong>Sales pipeline — organization-wide</strong>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.total} proposal{analytics.total === 1 ? '' : 's'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 10 }}>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Open value (draft + sent)</div><strong style={{ fontSize: 18, color: '#1f5fa8' }}>{money(analytics.openValue)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Won value</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{money(analytics.wonValue)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Win rate</div><strong style={{ fontSize: 18 }}>{analytics.winRate === null ? '—' : `${analytics.winRate}%`}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Expired &amp; open</div><strong style={{ fontSize: 18, color: analytics.expiredOpen > 0 ? '#b23b3b' : undefined }}>{analytics.expiredOpen}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Status mix</div><div style={{ fontSize: 13 }}>{analytics.byStatus.accepted} won · {analytics.byStatus.sent} sent · {analytics.byStatus.draft} draft · {analytics.byStatus.rejected} lost · {analytics.byStatus.withdrawn} withdrawn</div></div>
+          </div>
+        </div>
+      )}
 
       {/* Create */}
       <div className="bc-card" style={{ marginBottom: 16 }}>

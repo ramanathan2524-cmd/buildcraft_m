@@ -204,6 +204,37 @@ d('HTTP e2e — proposals', () => {
     expect((await h.call(`/proposals/${p.id}/share`, { tok: await h.token(WORKER), org: ACME, method: 'POST' })).status).toBe(403);
   });
 
+  it('pipeline analytics rolls up open/won value and the win rate', async () => {
+    const owner = await h.token(OWNER);
+    // A won proposal worth 5000.
+    const won = await json<Proposal>(await h.call('/proposals', {
+      tok: owner, org: ACME, method: 'POST', body: { title: 'Won deal', items: [{ description: 'x', quantity: 1, rate: 5000 }] },
+    }));
+    const wonSent = await json<Proposal>(await h.call(`/proposals/${won.id}/send`, { tok: owner, org: ACME, method: 'POST', headers: ifm(won.version) }));
+    await h.call(`/proposals/${won.id}/decide`, { tok: owner, org: ACME, method: 'POST', headers: ifm(wonSent.version), body: { decision: 'accept' } });
+    // An open (sent) proposal worth 3000.
+    const open = await json<Proposal>(await h.call('/proposals', {
+      tok: owner, org: ACME, method: 'POST', body: { title: 'Open deal', items: [{ description: 'y', quantity: 1, rate: 3000 }] },
+    }));
+    await h.call(`/proposals/${open.id}/send`, { tok: owner, org: ACME, method: 'POST', headers: ifm(open.version) });
+
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; sent: number; accepted: number; rejected: number; withdrawn: number };
+      openValue: number; wonValue: number; winRate: number | null; expiredOpen: number;
+    }
+    const res = await h.call('/proposals/analytics', { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = (await res.json() as { data: Analytics }).data;
+    expect(a.byStatus.accepted).toBeGreaterThanOrEqual(1);
+    expect(a.wonValue).toBeGreaterThanOrEqual(5000);
+    expect(a.openValue).toBeGreaterThanOrEqual(3000);
+    expect(a.winRate).not.toBeNull();
+
+    // proposal:read gates it — a worker is refused.
+    expect((await h.call('/proposals/analytics', { tok: await h.token(WORKER), org: ACME })).status).toBe(403);
+  });
+
   it('isolates tenants', async () => {
     const p = await json<Proposal>(await h.call('/proposals', { tok: await h.token(OWNER), org: ACME, method: 'POST', body: { title: 'Acme only' } }));
     expect((await h.call(`/proposals/${p.id}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX })).status).toBe(404);

@@ -36,6 +36,7 @@ import {
   round4,
   toPublicProposalView,
 } from './proposals.util';
+import { proposalPipelineAnalytics, type ProposalPipelineAnalytics } from './proposals.analytics.util';
 
 export interface Proposal {
   id: string;
@@ -184,6 +185,17 @@ export class ProposalsService {
       const clause = where.length ? `where ${where.join(' and ')}` : '';
       return client.query(`select ${P_COLS} from proposals ${clause} order by created_at desc`, params).then((r) => r.rows as Proposal[]);
     });
+  }
+
+  /** Org-wide sales-pipeline rollup: status mix, open/won value, win rate and expired-open count. */
+  async analytics(ctx: Ctx): Promise<ProposalPipelineAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select status, total, to_char(valid_until, 'YYYY-MM-DD') as valid_until from proposals`)
+        .then((r) => r.rows as { status: string; total: string; valid_until: string | null }[]),
+    );
+    return proposalPipelineAnalytics(rows, new Date().toISOString());
   }
 
   async get(ctx: Ctx, id: string): Promise<{ proposal: Proposal; items: ProposalItem[]; isExpired: boolean }> {
