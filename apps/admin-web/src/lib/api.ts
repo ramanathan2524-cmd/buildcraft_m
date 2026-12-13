@@ -521,6 +521,15 @@ export interface ApprovalInboxItem {
 export async function getApprovalInbox(orgId: string): Promise<ApprovalInboxItem[]> {
   return (await apiFetch<{ data: ApprovalInboxItem[] }>('/approvals/inbox', orgId)).data;
 }
+export interface ApprovalAnalytics {
+  total: number;
+  byState: { pending: number; approved: number; rejected: number };
+  pendingValue: number;
+  byWorkflow: { workflow_key: string; pending: number; total: number }[];
+}
+export async function getApprovalAnalytics(orgId: string): Promise<ApprovalAnalytics> {
+  return (await apiFetch<{ data: ApprovalAnalytics }>('/approvals/analytics', orgId)).data;
+}
 export async function actOnApproval(
   orgId: string,
   id: string,

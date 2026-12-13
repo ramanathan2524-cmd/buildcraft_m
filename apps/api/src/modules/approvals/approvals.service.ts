@@ -9,6 +9,7 @@ import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ActDto, CreateApprovalRequestDto, CreateWorkflowDto } from './dto/approvals.dto';
+import { approvalAnalytics, type ApprovalAnalytics } from './approvals.util';
 
 interface Ctx {
   orgId: string | null;
@@ -83,6 +84,17 @@ export class ApprovalsService {
     return this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
       client.query(`select id, key, definition from workflows order by key`).then((r) => r.rows),
     );
+  }
+
+  /** Org-wide approval-queue rollup: state mix, pending value and per-workflow backlog. */
+  async analytics(ctx: Ctx): Promise<ApprovalAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select state, amount, workflow_key from approval_requests`)
+        .then((r) => r.rows as { state: string; amount: string | null; workflow_key: string }[]),
+    );
+    return approvalAnalytics(rows);
   }
 
   // --- Requests ------------------------------------------------------------

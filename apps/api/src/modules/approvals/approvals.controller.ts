@@ -27,6 +27,12 @@ export class ApprovalsController {
     return { data: await this.approvals.inbox(ctx) };
   }
 
+  @Get('analytics')
+  @RequirePermission('approval:read')
+  async analytics(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.approvals.analytics(ctx) };
+  }
+
   @Post('requests')
   @RequirePermission('approval:create')
   async createRequest(@CurrentContext() ctx: RequestContext, @Body() dto: CreateApprovalRequestDto) {

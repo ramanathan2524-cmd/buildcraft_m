@@ -15,6 +15,7 @@ const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
 const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
+const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 
 interface Detail {
@@ -128,6 +129,32 @@ d('HTTP e2e — approval engine', () => {
     const det = await createReq(eng, 'eng-only', 100);
     const res = await act(eng, det.request.id, 'approve');
     expect(res.status).toBe(403);
+  });
+
+  it('approval analytics rolls up the pending queue, pending value and per-workflow backlog', async () => {
+    const worker = await h.token(WORKER);
+    const owner = await h.token(OWNER);
+    // A pending request worth 777 and one that gets approved.
+    await createReq(worker, 'exp-simple', 777); // routes to owner, stays pending
+    const toApprove = await createReq(worker, 'exp-simple', 1000);
+    expect((await act(owner, toApprove.request.id, 'approve')).status).toBe(201);
+
+    interface Analytics {
+      total: number;
+      byState: { pending: number; approved: number; rejected: number };
+      pendingValue: number;
+      byWorkflow: { workflow_key: string; pending: number; total: number }[];
+    }
+    const res = await h.call('/approvals/analytics', { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.byState.pending).toBeGreaterThanOrEqual(1);
+    expect(a.byState.approved).toBeGreaterThanOrEqual(1);
+    expect(a.pendingValue).toBeGreaterThanOrEqual(777);
+    expect(a.byWorkflow.some((w) => w.workflow_key === 'exp-simple')).toBe(true);
+
+    // approval:read gates it — a client is refused.
+    expect((await h.call('/approvals/analytics', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
   it('another tenant cannot see this org’s approval requests [§15.17]', async () => {

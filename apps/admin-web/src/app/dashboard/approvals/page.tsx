@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
-import { actOnApproval, getApprovalInbox, type ApprovalInboxItem } from '@/lib/api';
+import { actOnApproval, getApprovalAnalytics, getApprovalInbox, type ApprovalAnalytics, type ApprovalInboxItem } from '@/lib/api';
+
+const inr = (v: string | number) => `₹${Number(v).toLocaleString('en-IN')}`;
 
 export default function ApprovalsPage() {
   const { activeOrg } = useOrg();
   const [items, setItems] = useState<ApprovalInboxItem[]>([]);
+  const [analytics, setAnalytics] = useState<ApprovalAnalytics | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,7 +18,12 @@ export default function ApprovalsPage() {
     setLoading(true);
     setError(null);
     try {
-      setItems(await getApprovalInbox(activeOrg.id));
+      const [inbox, an] = await Promise.all([
+        getApprovalInbox(activeOrg.id),
+        getApprovalAnalytics(activeOrg.id).catch(() => null),
+      ]);
+      setItems(inbox);
+      setAnalytics(an);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load approvals');
     } finally {
@@ -49,6 +57,28 @@ export default function ApprovalsPage() {
       <h1 style={{ marginTop: 0 }}>Approvals inbox</h1>
       <p className="bc-muted">Requests awaiting your decision. You can&apos;t act on your own requests (maker-checker).</p>
       {error && <p className="bc-error">{error}</p>}
+
+      {analytics && analytics.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+            <strong>Approval queue — organization-wide</strong>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.total} request{analytics.total === 1 ? '' : 's'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 10 }}>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Pending</div><strong style={{ fontSize: 18, color: analytics.byState.pending > 0 ? '#8a6d1f' : undefined }}>{analytics.byState.pending}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Pending value</div><strong style={{ fontSize: 18 }}>{inr(analytics.pendingValue)}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Approved</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{analytics.byState.approved}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Rejected</div><strong style={{ fontSize: 18, color: analytics.byState.rejected > 0 ? '#b23b3b' : undefined }}>{analytics.byState.rejected}</strong></div>
+          </div>
+          {analytics.byWorkflow.some((w) => w.pending > 0) && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+              {analytics.byWorkflow.filter((w) => w.pending > 0).map((w) => (
+                <span key={w.workflow_key} className="bc-chip">{w.workflow_key}: {w.pending} pending</span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div style={{ display: 'grid', gap: 10 }}>
         {loading ? (
