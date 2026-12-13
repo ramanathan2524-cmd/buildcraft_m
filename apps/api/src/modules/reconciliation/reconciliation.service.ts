@@ -7,6 +7,7 @@ import {
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { ReconcileInvoiceDto } from './dto/reconciliation.dto';
+import { reconciliationAnalytics, type ReconciliationAnalytics } from './reconciliation.util';
 
 /** The live three-way comparison, derived from PO items / goods receipts. */
 export interface MatchComputation {
@@ -162,6 +163,17 @@ export class ReconciliationService {
         .query(`select ${RECON_COLS} from invoice_reconciliations where project_id = $1 order by created_at desc`, [projectId])
         .then((r) => r.rows as Reconciliation[]),
     );
+  }
+
+  /** Project-wide three-way-match control: result/decision mix, exceptions, disputes and over-billing exposure. */
+  async analytics(ctx: Ctx, projectId: string): Promise<ReconciliationAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select result, decision, ordered_variance from invoice_reconciliations where project_id = $1`, [projectId])
+        .then((r) => r.rows as { result: string; decision: string; ordered_variance: string }[]),
+    );
+    return reconciliationAnalytics(rows);
   }
 
   /**

@@ -75,6 +75,7 @@ function Header() {
     { href: '/dashboard/financials', label: 'Financials' },
     { href: '/dashboard/finance', label: 'Finance' },
     { href: '/dashboard/billing', label: 'Billing' },
+    { href: '/dashboard/reconciliation', label: 'Reconciliation' },
     { href: '/dashboard/contracts', label: 'Contracts' },
     { href: '/dashboard/ra-bills', label: 'RA bills' },
     { href: '/dashboard/receipts', label: 'Receipts' },

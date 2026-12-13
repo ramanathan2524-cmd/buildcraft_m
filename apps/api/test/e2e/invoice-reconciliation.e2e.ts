@@ -19,6 +19,7 @@ const ACME = '11111111-1111-1111-1111-111111111111';
 const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
+const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
@@ -121,6 +122,39 @@ d('HTTP e2e — invoice reconciliation (three-way match)', () => {
     // Owner both creates and tries to reconcile → blocked by maker-checker (owner has both perms).
     const inv = await createInvoice(await h.token(OWNER), po.id, 38000);
     expect((await reconcile(await h.token(OWNER), inv.id, { decision: 'accepted' })).status).toBe(403);
+  });
+
+  it('three-way-match analytics rolls up exceptions, disputes and over-billing exposure', async () => {
+    const owner = await h.token(OWNER);
+    const eng = await h.token(ENGINEER);
+    // A clean match (accepted).
+    const m = await issuedPo();
+    await receive(m.po.id, [{ poItemId: m.cement.id, quantityReceived: 100 }, { poItemId: m.steel.id, quantityReceived: 50 }]);
+    const matchedInv = await createInvoice(eng, m.po.id, 38000);
+    expect((await reconcile(owner, matchedInv.id, { decision: 'accepted' })).status).toBe(201);
+    // An over_ordered exception, disputed (billed 40000 vs ordered 38000 → +2000 exposure).
+    const o = await issuedPo();
+    await receive(o.po.id, [{ poItemId: o.cement.id, quantityReceived: 100 }, { poItemId: o.steel.id, quantityReceived: 50 }]);
+    const overInv = await createInvoice(eng, o.po.id, 40000);
+    expect((await reconcile(owner, overInv.id, { decision: 'disputed', note: 'Billed beyond PO' })).status).toBe(201);
+
+    interface Analytics {
+      total: number;
+      byResult: { matched: number; over_ordered: number; over_received: number; under_billed: number };
+      byDecision: { pending: number; accepted: number; disputed: number };
+      exceptions: number; disputed: number; overBilledExposure: number;
+    }
+    const res = await h.call(`/reconciliation/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.byResult.matched).toBeGreaterThanOrEqual(1);
+    expect(a.byResult.over_ordered).toBeGreaterThanOrEqual(1);
+    expect(a.exceptions).toBeGreaterThanOrEqual(1);
+    expect(a.disputed).toBeGreaterThanOrEqual(1);
+    expect(a.overBilledExposure).toBeGreaterThanOrEqual(2000);
+
+    // invoice:read gates it — a client is refused.
+    expect((await h.call(`/reconciliation/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
   it('cannot reconcile an invoice with no PO link, and isolates tenants [§15.17]', async () => {

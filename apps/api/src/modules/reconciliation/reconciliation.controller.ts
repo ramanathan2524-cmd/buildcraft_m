@@ -16,6 +16,13 @@ export class ReconciliationController {
     return { data: await this.reconciliation.list(ctx, projectId) };
   }
 
+  @Get('analytics')
+  @RequirePermission('invoice:read')
+  async analytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.reconciliation.analytics(ctx, projectId) };
+  }
+
   @Get('invoices/:invoiceId')
   @RequirePermission('invoice:read')
   async view(@CurrentContext() ctx: RequestContext, @Param('invoiceId') invoiceId: string) {

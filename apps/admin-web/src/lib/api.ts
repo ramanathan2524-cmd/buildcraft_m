@@ -1166,6 +1166,20 @@ export async function reconcileInvoice(
     method: 'POST', body: JSON.stringify(input),
   })).data;
 }
+export interface ReconciliationAnalytics {
+  total: number;
+  byResult: { matched: number; over_ordered: number; over_received: number; under_billed: number };
+  byDecision: { pending: number; accepted: number; disputed: number };
+  exceptions: number;
+  disputed: number;
+  overBilledExposure: number;
+}
+export async function listReconciliations(orgId: string, projectId: string): Promise<Reconciliation[]> {
+  return (await apiFetch<{ data: Reconciliation[] }>(`/reconciliation?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function getReconciliationAnalytics(orgId: string, projectId: string): Promise<ReconciliationAnalytics> {
+  return (await apiFetch<{ data: ReconciliationAnalytics }>(`/reconciliation/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 
 // --- Contracts & change orders (phase 5) ---------------------------------
 export interface Contract {
