@@ -5,6 +5,7 @@ import { useOrg } from '../OrgProvider';
 import {
   consumeStock,
   createPurchaseOrder,
+  getInventoryAnalytics,
   getPurchaseOrder,
   issuePurchaseOrder,
   listInventory,
@@ -14,6 +15,7 @@ import {
   receivePurchaseOrder,
   revokePurchaseOrderShare,
   sharePurchaseOrder,
+  type InventoryAnalytics,
   type PurchaseOrder,
   type Project,
   type StockBalance,
@@ -27,6 +29,7 @@ export default function InventoryPage() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [pos, setPos] = useState<PurchaseOrder[]>([]);
   const [balances, setBalances] = useState<StockBalance[]>([]);
+  const [analytics, setAnalytics] = useState<InventoryAnalytics | null>(null);
   const [vendorId, setVendorId] = useState('');
   const [desc, setDesc] = useState('');
   const [qty, setQty] = useState('1');
@@ -43,8 +46,12 @@ export default function InventoryPage() {
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
     try {
-      const [p, b] = await Promise.all([listPurchaseOrders(activeOrg.id, projectId), listInventory(activeOrg.id, projectId)]);
-      setPos(p); setBalances(b);
+      const [p, b, an] = await Promise.all([
+        listPurchaseOrders(activeOrg.id, projectId),
+        listInventory(activeOrg.id, projectId),
+        getInventoryAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setPos(p); setBalances(b); setAnalytics(an);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
@@ -110,6 +117,30 @@ export default function InventoryPage() {
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </div>
+
+      {analytics && analytics.totalItems > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+            <strong>Stock position — this project</strong>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.totalItems} item{analytics.totalItems === 1 ? '' : 's'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 10 }}>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>In stock</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{analytics.inStock}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Depleted</div><strong style={{ fontSize: 18, color: analytics.depleted > 0 ? '#8a6d1f' : undefined }}>{analytics.depleted}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Negative (over-consumed)</div><strong style={{ fontSize: 18, color: analytics.negative > 0 ? '#b23b3b' : undefined }}>{analytics.negative}</strong></div>
+          </div>
+          {analytics.negativeItems.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <div className="bc-muted" style={{ fontSize: 13, marginBottom: 4 }}>Needs reconciling (negative balance):</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {analytics.negativeItems.map((it) => (
+                  <span key={it.item_key} className="bc-chip" style={{ color: '#b23b3b' }}>{it.item_key}: {it.balance} {it.unit}</span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <form onSubmit={createPo} className="bc-card" style={{ display: 'flex', gap: 10, alignItems: 'end', flexWrap: 'wrap' }}>
         <div><label className="bc-label" htmlFor="pv">Vendor</label>

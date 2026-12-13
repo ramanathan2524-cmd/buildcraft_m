@@ -25,6 +25,7 @@ import {
   type VendorPoSummaryRow,
 } from './po-share.util';
 import { procurementAnalytics, type PoAnalyticsRow, type ProcurementAnalytics } from './procurement.util';
+import { inventoryAnalytics, type InventoryAnalytics } from './inventory.util';
 
 export interface PurchaseOrder {
   id: string;
@@ -477,6 +478,12 @@ export class InventoryService {
         )
         .then((r) => r.rows as StockBalance[]),
     );
+  }
+
+  /** Project-wide stock-position health: in-stock / depleted / negative counts + the negative exception queue. */
+  async analytics(ctx: Ctx, projectId: string): Promise<InventoryAnalytics> {
+    const rows = await this.balances(ctx, projectId);
+    return inventoryAnalytics(rows);
   }
 
   async ledger(ctx: Ctx, projectId: string, itemKey?: string) {

@@ -938,6 +938,16 @@ export async function getProcurementAnalytics(orgId: string, projectId: string):
 export async function listInventory(orgId: string, projectId: string): Promise<StockBalance[]> {
   return (await apiFetch<{ data: StockBalance[] }>(`/inventory?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
 }
+export interface InventoryAnalytics {
+  totalItems: number;
+  inStock: number;
+  depleted: number;
+  negative: number;
+  negativeItems: { item_key: string; unit: string; balance: number }[];
+}
+export async function getInventoryAnalytics(orgId: string, projectId: string): Promise<InventoryAnalytics> {
+  return (await apiFetch<{ data: InventoryAnalytics }>(`/inventory/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 export async function consumeStock(orgId: string, input: { projectId: string; itemKey: string; quantity: number; unit?: string }): Promise<void> {
   await apiFetch('/inventory/consume', orgId, { method: 'POST', body: JSON.stringify(input) });
 }

@@ -160,6 +160,35 @@ d('HTTP e2e — purchase orders, goods receipt, stock ledger', () => {
     expect((await h.call('/purchase-orders/analytics', { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
   });
 
+  it('stock-position analytics classifies balances and is gated', async () => {
+    const owner = await h.token(OWNER);
+    const eng = await h.token(ENGINEER);
+    // A fresh item received into stock so there is a known in-stock balance.
+    const ITEM = `Analytics-Item-${Date.now()}`;
+    const po = ((await (await h.call('/purchase-orders', {
+      tok: owner, org: ACME, method: 'POST',
+      body: { projectId: PROJECT, vendorId, items: [{ description: ITEM, quantity: 20, unit: 'nos', unitPrice: 10 }] },
+    })).json()) as { data: Po }).data;
+    await h.call(`/purchase-orders/${po.id}/issue`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(po.version) } });
+    const item = (await getItems(owner, po.id)).find((i) => i.description === ITEM)!;
+    await h.call(`/purchase-orders/${po.id}/receipts`, { tok: eng, org: ACME, method: 'POST', body: { lines: [{ poItemId: item.id, quantityReceived: 20 }] } });
+
+    interface Analytics {
+      totalItems: number; inStock: number; depleted: number; negative: number;
+      negativeItems: { item_key: string; unit: string; balance: number }[];
+    }
+    const res = await h.call(`/inventory/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.totalItems).toBeGreaterThanOrEqual(1);
+    expect(a.inStock).toBeGreaterThanOrEqual(1); // our fresh item
+    expect(a.negative).toBe(0); // the consume guard prevents negative stock via the API
+    expect(Array.isArray(a.negativeItems)).toBe(true);
+
+    // inventory:read gates it — a client is refused.
+    expect((await h.call(`/inventory/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+  });
+
   it('another tenant cannot see this org’s purchase orders [§15.17]', async () => {
     const res = await h.call(`/purchase-orders?projectId=${PROJECT}`, { tok: await h.token(GLOBEX_OWNER), org: GLOBEX });
     expect(res.status).toBe(200);

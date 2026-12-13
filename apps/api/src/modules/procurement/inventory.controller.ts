@@ -83,6 +83,13 @@ export class InventoryController {
     return { data: await this.inventory.balances(ctx, projectId) };
   }
 
+  @Get('inventory/analytics')
+  @RequirePermission('inventory:read')
+  async inventoryAnalytics(@CurrentContext() ctx: RequestContext, @Query('projectId') projectId?: string) {
+    if (!projectId) throw new BadRequestException('projectId query parameter is required');
+    return { data: await this.inventory.analytics(ctx, projectId) };
+  }
+
   @Get('inventory/ledger')
   @RequirePermission('inventory:read')
   async ledger(
