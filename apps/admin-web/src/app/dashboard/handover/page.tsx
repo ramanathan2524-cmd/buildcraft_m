@@ -8,6 +8,7 @@ import {
   createHandover,
   createHandoverShare,
   getHandover,
+  getHandoverAnalytics,
   issueHandover,
   listAssets,
   listHandover,
@@ -17,6 +18,7 @@ import {
   reopenHandover,
   revokeHandoverShare,
   type Asset,
+  type HandoverAnalytics,
   type HandoverDetail,
   type HandoverPackage,
   type Project,
@@ -38,6 +40,7 @@ export default function HandoverPage() {
   const [projectId, setProjectId] = useState('');
   const [assets, setAssets] = useState<Asset[]>([]);
   const [packages, setPackages] = useState<HandoverPackage[]>([]);
+  const [analytics, setAnalytics] = useState<HandoverAnalytics | null>(null);
   const [sel, setSel] = useState<HandoverDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +63,15 @@ export default function HandoverPage() {
 
   const load = useCallback(async () => {
     if (!activeOrg || !projectId) return;
-    try { setPackages(await listHandover(activeOrg.id, projectId)); setError(null); }
+    try {
+      const [pkgs, an] = await Promise.all([
+        listHandover(activeOrg.id, projectId),
+        getHandoverAnalytics(activeOrg.id, projectId).catch(() => null),
+      ]);
+      setPackages(pkgs);
+      setAnalytics(an);
+      setError(null);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Failed to load'); }
   }, [activeOrg, projectId]);
 
@@ -101,6 +112,22 @@ export default function HandoverPage() {
       </div>
 
       {error && <p className="bc-error">{error}</p>}
+
+      {analytics && analytics.total > 0 && (
+        <div className="bc-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
+            <strong>Closeout readiness — this project</strong>
+            <span className="bc-muted" style={{ fontSize: 13 }}>{analytics.total} package{analytics.total === 1 ? '' : 's'}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 10 }}>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>In preparation</div><strong style={{ fontSize: 18 }}>{analytics.inPreparation}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Awaiting client</div><strong style={{ fontSize: 18, color: analytics.awaitingAcceptance > 0 ? '#8a6d1f' : undefined }}>{analytics.awaitingAcceptance}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Accepted</div><strong style={{ fontSize: 18, color: '#1f7a4d' }}>{analytics.accepted}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Rejected</div><strong style={{ fontSize: 18, color: analytics.rejected > 0 ? '#b23b3b' : undefined }}>{analytics.rejected}</strong></div>
+            <div><div className="bc-muted" style={{ fontSize: 13 }}>Acceptance rate</div><strong style={{ fontSize: 18 }}>{analytics.acceptanceRate === null ? '—' : `${analytics.acceptanceRate}%`}</strong></div>
+          </div>
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         {/* Create + list */}

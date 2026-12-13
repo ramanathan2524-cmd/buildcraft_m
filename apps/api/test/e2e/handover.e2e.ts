@@ -20,6 +20,7 @@ const GLOBEX = '22222222-2222-2222-2222-222222222222';
 const OWNER = 'aaaaaaa1-0000-0000-0000-000000000001';
 const ENGINEER = 'aaaaaaa1-0000-0000-0000-000000000002';
 const CLIENT = 'aaaaaaa1-0000-0000-0000-000000000003';
+const WORKER = 'aaaaaaa1-0000-0000-0000-000000000005';
 const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
@@ -110,6 +111,34 @@ d('HTTP e2e — handover packages', () => {
     pkg = ((await h.call(`/handover/${pkg.id}/issue`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(pkg.version) } }).then((r) => r.json())) as { data: Pkg }).data;
     const accepted = await h.call(`/handover/${pkg.id}/accept`, { tok: client, org: ACME, method: 'POST', headers: { 'if-match': String(pkg.version) } });
     expect(accepted.status).toBe(201);
+  });
+
+  it('closeout-readiness analytics rolls up the acceptance queue and rate', async () => {
+    const owner = await h.token(OWNER);
+    const client = await h.token(CLIENT);
+    // Build one accepted package: create → add an item → issue → client accepts.
+    let pkg = ((await (await createPkg(owner, 'Analytics handover')).json()) as { data: Pkg }).data;
+    expect((await addItem(owner, pkg.id, { itemType: 'note', title: 'Manual' })).status).toBeLessThan(400);
+    pkg = (await getPkg(owner, pkg.id)).data.package;
+    pkg = ((await h.call(`/handover/${pkg.id}/issue`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(pkg.version) } }).then((r) => r.json())) as { data: Pkg }).data;
+    expect((await h.call(`/handover/${pkg.id}/accept`, { tok: client, org: ACME, method: 'POST', headers: { 'if-match': String(pkg.version) } })).status).toBe(201);
+    // And leave one in draft (preparation).
+    await createPkg(owner, 'Draft handover');
+
+    interface Analytics {
+      total: number;
+      byStatus: { draft: number; issued: number; accepted: number; rejected: number };
+      inPreparation: number; awaitingAcceptance: number; accepted: number; rejected: number; acceptanceRate: number | null;
+    }
+    const res = await h.call(`/handover/analytics?projectId=${PROJECT}`, { tok: owner, org: ACME });
+    expect(res.status).toBe(200);
+    const a = ((await res.json()) as { data: Analytics }).data;
+    expect(a.accepted).toBeGreaterThanOrEqual(1);
+    expect(a.inPreparation).toBeGreaterThanOrEqual(1);
+    expect(a.acceptanceRate).not.toBeNull();
+
+    // handover:read gates it — a worker (no handover:read) is refused.
+    expect((await h.call(`/handover/analytics?projectId=${PROJECT}`, { tok: await h.token(WORKER), org: ACME })).status).toBe(403);
   });
 
   it('isolates tenants — another org never sees this org’s packages [§15.17]', async () => {

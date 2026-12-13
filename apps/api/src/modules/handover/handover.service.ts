@@ -10,6 +10,7 @@ import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
 import { publicBranding, type BrandingRow, type PublicBranding } from '../branding/branding.util';
 import { AddItemDto, CreatePackageDto, PublicSignoffDto, RejectPackageDto, UpdatePackageDto } from './dto/handover.dto';
+import { handoverAnalytics, type HandoverAnalytics } from './handover.util';
 
 /** Days a freshly minted share link stays valid. */
 const SHARE_TTL_DAYS = 14;
@@ -130,6 +131,17 @@ export class HandoverService {
         .query(`select ${P_COLS} from handover_packages ${clause} order by code desc`, params)
         .then((r) => r.rows as HandoverPackage[]);
     });
+  }
+
+  /** Project-wide closeout readiness: status mix, awaiting-acceptance queue and acceptance rate. */
+  async analytics(ctx: Ctx, projectId: string): Promise<HandoverAnalytics> {
+    const orgId = this.requireOrg(ctx);
+    const rows = await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(`select status from handover_packages where project_id = $1`, [projectId])
+        .then((r) => r.rows as { status: string }[]),
+    );
+    return handoverAnalytics(rows);
   }
 
   async get(ctx: Ctx, id: string): Promise<{ package: HandoverPackage; items: HandoverItem[] }> {

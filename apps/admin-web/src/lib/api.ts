@@ -1813,6 +1813,18 @@ export interface HandoverItem {
 }
 export interface HandoverDetail { package: HandoverPackage; items: HandoverItem[] }
 
+export interface HandoverAnalytics {
+  total: number;
+  byStatus: { draft: number; issued: number; accepted: number; rejected: number };
+  inPreparation: number;
+  awaitingAcceptance: number;
+  accepted: number;
+  rejected: number;
+  acceptanceRate: number | null;
+}
+export async function getHandoverAnalytics(orgId: string, projectId: string): Promise<HandoverAnalytics> {
+  return (await apiFetch<{ data: HandoverAnalytics }>(`/handover/analytics?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
 export async function listHandover(orgId: string, projectId?: string, status?: string): Promise<HandoverPackage[]> {
   const p = new URLSearchParams();
   if (projectId) p.set('projectId', projectId);
