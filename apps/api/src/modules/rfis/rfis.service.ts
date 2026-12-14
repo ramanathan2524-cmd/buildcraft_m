@@ -70,8 +70,9 @@ export class RfisService {
     );
   }
 
-  async create(ctx: Ctx, dto: CreateRfiDto): Promise<Rfi> {
+  async create(ctx: Ctx, dto: CreateRfiDto): Promise<RfiWithResponse> {
     const orgId = this.requireOrg(ctx);
+    const now = new Date().toISOString();
     // Auto-numbering is best-effort; retry a few times on a unique collision
     // (each attempt is a fresh transaction, since a 23505 aborts the current one).
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -104,7 +105,7 @@ export class RfisService {
           );
           const number = `RFI-${String(maxSeq + 1).padStart(3, '0')}`;
 
-          return (
+          const created = (
             await client.query(
               `insert into rfis (org_id, project_id, number, subject, question, drawing_id, assignee_id, priority, due_date, media_asset_id, raised_by)
                  values (current_org_id(), $1, $2, $3, $4, $5, $6, coalesce($7,'medium'), $8, $9, current_user_id())
@@ -113,6 +114,8 @@ export class RfisService {
                dto.priority ?? null, dto.dueDate ?? null, dto.mediaAssetId ?? null],
             )
           ).rows[0] as Rfi;
+          // Return the same shape as get/list — with the computed response state.
+          return withResponse(created, now);
         });
       } catch (e) {
         if ((e as { code?: string }).code === '23505') continue; // number raced — retry

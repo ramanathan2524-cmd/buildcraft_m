@@ -32,6 +32,12 @@ d('HTTP e2e — daily reports', () => {
   let h: E2EHarness;
   beforeAll(async () => {
     h = await createHarness();
+    // Enrol the Owner on the seeded project (the seed leaves them off it as a
+    // non-member control); the coverage case has the owner generate reports.
+    await h.call(`/projects/${PROJECT}/members`, {
+      tok: await h.token(OWNER), org: ACME, method: 'POST',
+      body: { userId: OWNER, projectRole: 'OrganizationOwner' },
+    });
   });
   afterAll(async () => {
     await h?.close();
@@ -62,10 +68,19 @@ d('HTTP e2e — daily reports', () => {
     expect(after).toBeGreaterThan(before);
   });
 
-  it('non-member cannot generate (403); client without report:read cannot list (403)', async () => {
-    expect((await generate(await h.token(OWNER))).status).toBe(403); // owner not a project member
+  it('non-member cannot generate (403); enrolled client lists their project (scoped report:read)', async () => {
+    // A non-member of a project cannot generate its report. All seeded Acme
+    // users are members of the seeded PROJECT, so use a fresh project (its
+    // creator — the owner — is auto-enrolled, the engineer is not).
+    const owner = await h.token(OWNER);
+    const p2 = (((await h.call('/projects', { tok: owner, org: ACME, method: 'POST', body: { name: 'DR Non-member Scope' } }).then((r) => r.json())) as { data: { id: string } }).data).id;
+    const engGen = await h.call('/daily-reports/generate', { tok: await h.token(ENGINEER), org: ACME, method: 'POST', body: { projectId: p2, reportDate: TODAY } });
+    expect(engGen.status).toBe(403); // engineer is not a member of p2
+
+    // Since 0041 the Client holds project-scoped report:read and is enrolled on
+    // the seeded project → 200 (RLS confines the rows to their projects).
     const list = await h.call(`/daily-reports?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME });
-    expect(list.status).toBe(403);
+    expect(list.status).toBe(200);
   });
 
   it('edit draft; preparer cannot submit; supervisor can; submitted is locked', async () => {

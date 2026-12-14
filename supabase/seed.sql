@@ -255,6 +255,11 @@ insert into projects (id, org_id, name, type, created_by) values
   ('bbbb0003-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222','Globex Villa 1','residential','bbbbbbb2-0000-0000-0000-000000000001')
 on conflict do nothing;
 
+-- NOTE: the org Owner is deliberately NOT enrolled on this seeded project, so it
+-- can serve as the canonical "org member who is not a project member" negative
+-- control in the e2e suite. (A project created through the API auto-enrols its
+-- creator — see ProjectsService.create — but this seeded row is inserted
+-- directly.) Tests that need the Owner to act on this project enrol them first.
 insert into project_members (org_id, project_id, user_id, project_role) values
   ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','aaaaaaa1-0000-0000-0000-000000000002','SiteEngineer'),
   ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','aaaaaaa1-0000-0000-0000-000000000003','Client'),

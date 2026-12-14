@@ -96,9 +96,14 @@ d('HTTP e2e — time-off / leave', () => {
     expect(annual.used).toBe(workingDays);
     expect(annual.remaining).toBe(20 - workingDays);
 
-    // Reject needs a note.
-    expect((await h.call(`/leave/requests/${ownReq.id}/reject`, {
-      tok: worker, org: ACME, method: 'POST', headers: { 'if-match': String(ownReq.version) }, body: {},
+    // Reject needs a note — tested with an approver (owner) on someone else's
+    // request. (A worker rejecting would be 403 for lack of leave:approve, which
+    // short-circuits before the note validation.)
+    const req2 = await json<Request>(await h.call('/leave/requests', {
+      tok: worker, org: ACME, method: 'POST', body: { leaveTypeId: type.id, startDate: '2026-08-10', endDate: '2026-08-11' },
+    }));
+    expect((await h.call(`/leave/requests/${req2.id}/reject`, {
+      tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(req2.version) }, body: {},
     })).status).toBe(400);
 
     // The requester cancels their own pending request.

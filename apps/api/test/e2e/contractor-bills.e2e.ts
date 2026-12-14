@@ -61,10 +61,10 @@ d('HTTP e2e — contractor (subcontractor) bills', () => {
     return ((await (await h.call(`/contractor-bills/${id}`, { tok: await h.token(ENGINEER), org: ACME })).json()) as { data: BillDetail }).data;
   }
   /** engineer prepares & submits, owner certifies — returns the certify response. */
-  async function prepareSubmitCertify(gross: number, contractId?: string): Promise<Response> {
+  async function prepareSubmitCertify(gross: number, contractId?: string, retentionPct?: number): Promise<Response> {
     const eng = await h.token(ENGINEER);
     const owner = await h.token(OWNER);
-    let bill = ((await (await createBill(eng, { grossAmount: gross, contractId })).json()) as { data: Bill }).data;
+    let bill = ((await (await createBill(eng, { grossAmount: gross, contractId, retentionPct })).json()) as { data: Bill }).data;
     bill = ((await (await billAction(eng, bill.id, 'submit', bill.version)).json()) as { data: Bill }).data;
     return billAction(owner, bill.id, 'certify', bill.version);
   }
@@ -172,7 +172,7 @@ d('HTTP e2e — contractor (subcontractor) bills', () => {
   it('payable certification analytics rolls up the certified gross, payable and retention held', async () => {
     const owner = await h.token(OWNER);
     // Certify a subcontractor bill: gross 80000, retention 10% = 8000, no GST/TDS → net payable 72000.
-    const cert = await prepareSubmitCertify(80000);
+    const cert = await prepareSubmitCertify(80000, undefined, 10);
     expect(cert.status).toBe(201);
 
     interface Analytics {

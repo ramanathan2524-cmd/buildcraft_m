@@ -108,8 +108,8 @@ d('HTTP e2e — asset & warranty register', () => {
     expect((await h.call(`/assets/defects/${defect.id}/close`, { tok: engineer, org: ACME, method: 'POST', headers: { 'if-match': String(defect.version) } })).status).toBe(403);
 
     // The owner (asset:verify) closes it — a different person from the resolver.
-    const closed = await h.call(`/assets/defects/${defect.id}/close`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(defect.version) } });
-    expect(closed.status).toBe(200);
+    const closed = await h.call(`/assets/defects/${defect.id}/close`,{ tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(defect.version) } });
+    expect(closed.status).toBe(201); // POST action — the API returns 201 by convention
     expect(((await closed.json()) as { data: Defect }).data.status).toBe('closed');
   });
 
@@ -140,7 +140,7 @@ d('HTTP e2e — asset & warranty register', () => {
     // Refetch the asset for its current version, then decommission.
     asset = (await getAsset(owner, asset.id)).data.asset;
     const ok = await h.call(`/assets/${asset.id}/decommission`, { tok: owner, org: ACME, method: 'POST', headers: { 'if-match': String(asset.version) } });
-    expect(ok.status).toBe(200);
+    expect(ok.status).toBe(201); // POST action — the API returns 201 by convention
     expect(((await ok.json()) as { data: Asset }).data.status).toBe('decommissioned');
   });
 

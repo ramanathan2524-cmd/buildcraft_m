@@ -44,7 +44,15 @@ d('HTTP e2e — resource / Gantt planning', () => {
   let h: E2EHarness;
   const created: string[] = [];
 
-  beforeAll(async () => { h = await createHarness(); });
+  beforeAll(async () => {
+    h = await createHarness();
+    // Enrol the Owner on the seeded project (the seed leaves them off it as a
+    // non-member control); project-scoped writes require membership.
+    await h.call(`/projects/${PROJECT}/members`, {
+      tok: await h.token(OWNER), org: ACME, method: 'POST',
+      body: { userId: OWNER, projectRole: 'OrganizationOwner' },
+    });
+  });
   afterEach(async () => {
     const owner = await h.token(OWNER);
     for (const id of created.splice(0)) {

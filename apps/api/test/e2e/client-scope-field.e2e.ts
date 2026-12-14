@@ -22,7 +22,15 @@ interface Row { id: string }
 
 d('HTTP e2e — client access to field modules', () => {
   let h: E2EHarness;
-  beforeAll(async () => { h = await createHarness(); });
+  beforeAll(async () => {
+    h = await createHarness();
+    // Enrol the Owner on the seeded project (the seed leaves them off it as a
+    // non-member control); the owner authors the field data this test reads.
+    await h.call(`/projects/${SEEDED_PROJECT}/members`, {
+      tok: await h.token(OWNER), org: ACME, method: 'POST',
+      body: { userId: OWNER, projectRole: 'OrganizationOwner' },
+    });
+  });
   afterAll(async () => { await h?.close(); });
 
   // Returns [httpStatus, rows] for a project's daily reports / RFIs.

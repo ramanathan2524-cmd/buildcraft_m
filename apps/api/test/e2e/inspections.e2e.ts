@@ -74,9 +74,11 @@ d('HTTP e2e — inspections', () => {
     expect(detail.items.every((i) => i.response === 'pending')).toBe(true);
   });
 
-  it('client without inspection:read cannot list inspections (403)', async () => {
+  it('enrolled client reads inspections (scoped inspection:read since 0041)', async () => {
+    // The Client holds project-scoped inspection:read and is enrolled on the
+    // seeded project → 200 (RLS confines rows to their projects).
     const res = await h.call(`/inspections?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
   });
 
   it('full flow: respond → submit(all-answered gate) → signed approval(failed) → reinspect', async () => {
@@ -209,8 +211,9 @@ d('HTTP e2e — inspections', () => {
     // Our template bucket is present.
     expect(a.byTemplate.some((t) => t.templateId === templateId)).toBe(true);
 
-    // projectId is required, and a client without inspection:read is refused.
+    // projectId is required (400 without it). The enrolled client holds scoped
+    // inspection:read (0041), so analytics for their own project is 200.
     expect((await h.call('/inspections/analytics', { tok: eng, org: ACME })).status).toBe(400);
-    expect((await h.call(`/inspections/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+    expect((await h.call(`/inspections/analytics?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(200);
   });
 });

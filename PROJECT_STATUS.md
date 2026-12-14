@@ -2,7 +2,7 @@
 
 **Authoritative, honest status of every phase.** Updated at the end of each work session. If something is not listed as "Done ✅", it is not done. Nothing here is claimed as production-ready.
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-15_
 
 ---
 
@@ -256,8 +256,12 @@ _Last updated: 2026-12-06_
 
 ### Verified in this environment ✅
 
-- Migrations `0001`–`0003` apply cleanly to `supabase/postgres:15.8.1.060`
-  (via `scripts/validate-db.sh`, Docker).
+_Full local validation run on 2026-12-15 (Docker Postgres `supabase/postgres:15.8.1.060`), everything green:_
+
+- **All 72 migrations `0001`–`0072` apply cleanly** to a fresh database, then the
+  seed loads (via `scripts/validate-db.sh`). This is the first time the complete
+  migration set has been run end-to-end; it surfaced and fixed real defects
+  (see "Bugs found & fixed during validation" below).
 - Seed loads two isolated orgs (Acme, Globex).
 - Tenant-isolation test **passes** connected as the restricted `buildcraft_runtime`
   role: cross-org reads return 0 rows, IDOR-by-id returns 0, cross-tenant insert
@@ -265,27 +269,55 @@ _Last updated: 2026-12-06_
 - Effective-permissions test **passes**: owner has `project:create`/`payment:approve`;
   site engineer has `project:read`/`safety:create` but NOT `project:create` or
   `payment:approve` (§15.5/§15.8).
-- API **unit tests pass** (354 across 47 files, this session): the pure
-  per-module cores — guards, permissions, error filter, and every service's
+- API **unit tests pass — 579 across 76 files**: the pure per-module cores —
+  guards, permissions, error filter, and every service's
   decimal/state-machine/validation logic — run without a database.
-- `@buildcraft/api` passes `tsc --noEmit`.
-- `@buildcraft/admin-web` `next build` **passes** (types checked), consuming the
-  shared `@buildcraft/design-tokens` package.
+- **HTTP e2e tests pass — 366 across 61 files** (`scripts/validate-e2e.sh`):
+  the real NestJS app is booted against the migrated+seeded database, exercised
+  through the restricted runtime role with genuinely-signed JWTs and live RLS.
+  Each test file runs against its own clone of a pristine migrated template DB
+  (`test/e2e/reset-db.ts`), so there is no cross-file state leakage.
+- Repo-wide `pnpm -r typecheck` **passes** (`@buildcraft/design-tokens`,
+  `@buildcraft/api`, `@buildcraft/admin-web`).
+- `@buildcraft/admin-web` `next build` **passes** (46 routes, types checked),
+  consuming the shared `@buildcraft/design-tokens` package.
+
+### Bugs found & fixed during validation (2026-12-15)
+
+Running the real DB + booted-app suites for the first time exposed defects that
+pure unit tests could not:
+
+- **Migration `0050`** redefined `resolve_api_key(text)`'s `RETURNS TABLE`
+  signature, which Postgres rejects — it blocked the entire migration set. Added
+  a `drop function` before the `create` (mirroring `0060`).
+- **Date/time type handling (systemic).** `node-postgres` returns `date`/
+  `timestamp(tz)` columns as JS `Date`, but the codebase treats them as ISO
+  strings (`.slice(0,10)`, ISO-prefix regexes). Registered global type parsers in
+  `db.service.ts` (OIDs 1082/1114/1184) so these columns arrive as strings, as
+  the code expects.
+- **Untyped array/int binds.** `current_date + $1` (portfolio alerts/rollup) and
+  `coalesce($4, '{}')` for a `text[]` column (webhooks) raised `operator is not
+  unique` / type-mismatch 500s; added explicit `::int` / `::text[]` casts.
+- **Notifications dedupe vs RLS.** The portfolio-alerts sweep fans out
+  notifications to *other* users, but `insert … on conflict do nothing`
+  additionally evaluates the per-user SELECT/UPDATE policies against the proposed
+  row, so a cross-user emit failed with "new row violates row-level security
+  policy". Reworked `emitDeduped` to a savepoint-guarded plain insert that relies
+  on the storage-level unique index (RLS-independent) for idempotency.
+- **Project creator enrolment.** A project creator was not auto-enrolled as a
+  member, so they could not act on their own project; `create()` now enrols the
+  creator.
+- **RFI create shape.** `POST /rfis` now returns the same computed `response`
+  envelope as get/list.
 
 ### Not yet verified (honest gaps)
 
-- HTTP e2e now runs against a local JWKS server (mimicking Supabase's endpoint)
+- The e2e suite runs against a local JWKS server (mimicking Supabase's endpoint)
   with genuinely-signed tokens; it has NOT yet been run against an actual hosted
   Supabase project/issuer. That remains for cloud integration.
-- The CI / local migration runners previously used a hardcoded migration list
-  that had drifted (CI stopped at `0023`, the scripts at `0043`), so the HTTP
-  e2e for later slices could not actually have been migrating/running. This was
-  fixed to glob every migration in sorted order (see the CI row above); the
-  suites have NOT yet been observed green in CI since the fix.
 - No deployment to Vercel/Supabase cloud has been performed.
-- Flutter and Next.js apps are reserved directories only.
-- Feature handlers beyond org list + project list/create (invites, onboarding,
-  role builder, uploads, notifications, sync) not yet implemented.
+- Flutter mobile app is a reserved directory only (Flutter is not installed in
+  this environment, so it cannot be built or tested here).
 
 ---
 

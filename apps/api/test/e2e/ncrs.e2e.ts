@@ -29,7 +29,15 @@ interface Ncr { id: string; number: string; status: string; disposition: string 
 d('HTTP e2e — NCRs', () => {
   let h: E2EHarness;
 
-  beforeAll(async () => { h = await createHarness(); });
+  beforeAll(async () => {
+    h = await createHarness();
+    // Enrol the Owner on the seeded project (the seed leaves them off it as a
+    // non-member control); project-scoped writes require membership.
+    await h.call(`/projects/${PROJECT}/members`, {
+      tok: await h.token(OWNER), org: ACME, method: 'POST',
+      body: { userId: OWNER, projectRole: 'OrganizationOwner' },
+    });
+  });
   afterAll(async () => { await h?.close(); });
 
   async function raise(tok: string, body: Record<string, unknown> = {}): Promise<Ncr> {

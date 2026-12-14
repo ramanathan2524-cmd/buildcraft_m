@@ -33,7 +33,16 @@ interface Detail { submittal: Submittal; revisions: Revision[]; latestDispositio
 d('HTTP e2e — submittals', () => {
   let h: E2EHarness;
 
-  beforeAll(async () => { h = await createHarness(); });
+  beforeAll(async () => {
+    h = await createHarness();
+    // Some cases have the Owner author a submittal / be ball-in-court; the seed
+    // does not enrol the Owner on the seeded project and project-scoped writes
+    // require membership, so enrol them first.
+    await h.call(`/projects/${PROJECT}/members`, {
+      tok: await h.token(OWNER), org: ACME, method: 'POST',
+      body: { userId: OWNER, projectRole: 'OrganizationOwner' },
+    });
+  });
   afterAll(async () => { await h?.close(); });
 
   async function createSubmittal(tok: string, body: Record<string, unknown> = {}): Promise<Submittal> {

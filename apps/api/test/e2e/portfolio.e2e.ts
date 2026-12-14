@@ -109,9 +109,9 @@ d('HTTP e2e — portfolio dashboard', () => {
     const b = before.byProject.find((p) => p.projectId === PROJECT) ?? { rfis: { overdue: 0, dueSoon: 0 }, submittals: { overdue: 0, dueSoon: 0 }, ncrs: { overdue: 0, dueSoon: 0 }, overdue: 0, dueSoon: 0 } as ProjectAction;
 
     // One overdue of each kind on PROJECT (due_date / required_by back-dated).
-    await h.call('/rfis', { tok: eng, org: ACME, method: 'POST', body: { projectId: PROJECT, subject: 'Rollup clash', question: 'Q', dueDate: yesterday } });
+    await h.call('/rfis', { tok: eng, org: ACME, method: 'POST', body: { projectId: PROJECT, subject: 'Rollup clash', question: 'Resolve the clash', dueDate: yesterday } });
     await h.call('/submittals', { tok: eng, org: ACME, method: 'POST', body: { projectId: PROJECT, title: 'Rollup submittal', requiredBy: yesterday } });
-    await h.call('/ncrs', { tok: eng, org: ACME, method: 'POST', body: { projectId: PROJECT, title: 'Rollup NCR', description: 'd', dueDate: yesterday } });
+    await h.call('/ncrs', { tok: eng, org: ACME, method: 'POST', body: { projectId: PROJECT, title: 'Rollup NCR', description: 'Non-conformance details', dueDate: yesterday } });
 
     const after = await actionItems(owner);
     const a = after.byProject.find((p) => p.projectId === PROJECT)!;

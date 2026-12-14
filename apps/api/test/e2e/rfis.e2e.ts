@@ -36,15 +36,18 @@ d('HTTP e2e — RFIs', () => {
     return h.call('/rfis', { tok, org: ACME, method: 'POST', body });
   }
 
-  it('engineer raises an RFI (auto-numbered); client without rfi:read is blocked', async () => {
+  it('engineer raises an RFI (auto-numbered); enrolled client reads it (scoped rfi:read)', async () => {
     const res = await raise(await h.token(ENGINEER), { projectId: PROJECT, subject: 'Beam size?', question: 'Confirm beam B1 size' });
     expect([200, 201]).toContain(res.status);
     const rfi = ((await res.json()) as { data: Rfi }).data;
     expect(rfi.status).toBe('open');
     expect(rfi.number).toMatch(/^RFI-\d{3}$/);
 
+    // Since 0041 the Client holds project-scoped rfi:read and is enrolled on the
+    // seeded project, so this is 200 (RLS confines the rows to their projects —
+    // cross-project confinement is covered in client-scope-field.e2e.ts).
     const client = await h.call(`/rfis?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME });
-    expect(client.status).toBe(403);
+    expect(client.status).toBe(200);
   });
 
   it('rejects a bogus drawingId (400)', async () => {
@@ -127,8 +130,9 @@ d('HTTP e2e — RFIs', () => {
     expect(mine?.state).toBe('overdue');
     expect(wl.some((i) => i.id === future.id)).toBe(false);
 
-    // A client without rfi:read cannot reach the worklist.
-    expect((await h.call(`/rfis/response-due?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(403);
+    // The enrolled client holds scoped rfi:read (0041) → reaches the worklist
+    // (200); RLS confines it to their own projects.
+    expect((await h.call(`/rfis/response-due?projectId=${PROJECT}`, { tok: await h.token(CLIENT), org: ACME })).status).toBe(200);
   });
 
   it('another tenant cannot see this org’s RFIs [§15.17]', async () => {

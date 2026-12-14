@@ -1,5 +1,19 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Pool, PoolClient } from 'pg';
+import { Pool, PoolClient, types } from 'pg';
+
+// This codebase was written assuming Postgres date/time columns arrive as
+// strings — it slices `YYYY-MM-DD`, regex-matches ISO prefixes and calls
+// Date.parse on them, and never calls Date methods on a raw column value. But
+// node-postgres parses date/timestamp columns into JS Date objects by default,
+// which breaks all of that (and, for `date`, shifts the calendar day off UTC).
+// Return the raw text for every date/time OID so the driver matches the code's
+// single, consistent assumption:
+//   1082 date, 1114 timestamp (no tz), 1184 timestamptz.
+// (A verified audit found no code that calls Date methods directly on a column
+// value, so returning strings is safe.)
+types.setTypeParser(1082, (v) => v);
+types.setTypeParser(1114, (v) => v);
+types.setTypeParser(1184, (v) => v);
 
 /**
  * Database access via the RESTRICTED runtime role (DATABASE_URL). RLS applies.

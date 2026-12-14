@@ -126,7 +126,7 @@ export class WebhooksService {
       const row = (
         await client.query(
           `insert into webhook_endpoints (org_id, url, description, secret, event_types, created_by)
-             values (current_org_id(), $1, $2, $3, coalesce($4, '{}'), current_user_id())
+             values (current_org_id(), $1, $2, $3, coalesce($4::text[], '{}'::text[]), current_user_id())
            returning *`,
           [dto.url, dto.description ?? null, secret, dto.eventTypes ?? null],
         )
@@ -186,7 +186,7 @@ export class WebhooksService {
           `update webhook_endpoints set
              url = coalesce($2, url),
              description = coalesce($3, description),
-             event_types = coalesce($4, event_types),
+             event_types = coalesce($4::text[], event_types),
              enabled = coalesce($5, enabled),
              disabled_reason = case when $6 then null else disabled_reason end,
              consecutive_failures = case when $6 then 0 else consecutive_failures end,

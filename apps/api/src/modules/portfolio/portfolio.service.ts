@@ -177,8 +177,8 @@ export class PortfolioService {
         `select project_id,
            count(*) as total,
            count(*) filter (where status = 'active') as active,
-           count(*) filter (where warranty_end is not null and warranty_end between current_date and current_date + $1) as warranty_exp,
-           count(*) filter (where defect_liability_until is not null and defect_liability_until between current_date and current_date + $1) as dlp_exp
+           count(*) filter (where warranty_end is not null and warranty_end between current_date and current_date + $1::int) as warranty_exp,
+           count(*) filter (where defect_liability_until is not null and defect_liability_until between current_date and current_date + $1::int) as dlp_exp
          from assets group by project_id`,
         [HORIZON_DAYS],
       )

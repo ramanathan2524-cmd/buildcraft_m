@@ -229,8 +229,8 @@ d('HTTP e2e — support tickets', () => {
     const owner = await h.token(OWNER);
 
     // Seed a couple of tickets so the roll-up has something to count.
-    await h.call('/support-tickets', { tok: owner, org: ACME, method: 'POST', body: { subject: 'Printer down', body: 'x', priority: 'urgent', category: 'incident' } });
-    await h.call('/support-tickets', { tok: owner, org: ACME, method: 'POST', body: { subject: 'How do I export?', body: 'y', priority: 'low', category: 'question' } });
+    await h.call('/support-tickets', { tok: owner, org: ACME, method: 'POST', body: { subject: 'Printer down', body: 'The floor printer is offline', priority: 'urgent', category: 'incident' } });
+    await h.call('/support-tickets', { tok: owner, org: ACME, method: 'POST', body: { subject: 'How do I export?', body: 'Need a CSV export of RFIs', priority: 'low', category: 'question' } });
 
     const a = await json<{
       total: number; open: number; unanswered: number;
@@ -261,7 +261,7 @@ d('HTTP e2e — support tickets', () => {
     const fresh = await json<Ticket>(
       await h.call('/support-tickets', {
         tok: owner, org: ACME, method: 'POST',
-        body: { subject: 'Watchlist urgent', body: 'z', priority: 'urgent', category: 'incident' },
+        body: { subject: 'Watchlist urgent', body: 'Production is down right now', priority: 'urgent', category: 'incident' },
       }),
     );
 

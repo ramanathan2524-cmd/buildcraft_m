@@ -122,8 +122,10 @@ d('HTTP e2e — safety', () => {
 
   it('analytics reports the status/type/severity mix and the serious-open queue', async () => {
     const owner = await h.token(OWNER);
-    // Seed a fresh high-severity report, then look at the project rollup.
-    await report(owner, { projectId: PROJECT, type: 'incident', title: 'Scaffold collapse risk', severity: 'critical' });
+    // Seed a fresh high-severity report as the Worker (a project member with
+    // safety:create — the Owner is deliberately not a member of this project),
+    // then look at the project rollup as the Owner.
+    await report(await h.token(WORKER), { projectId: PROJECT, type: 'incident', title: 'Scaffold collapse risk', severity: 'critical' });
 
     interface Analytics {
       total: number; open: number; closed: number; openSerious: number;

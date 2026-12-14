@@ -97,7 +97,7 @@ export class AlertsService {
           `select id, tag, project_id, warranty_end, (warranty_end - current_date) as days_left
              from assets
             where status = 'active' and warranty_end is not null
-              and warranty_end between current_date and current_date + $1`,
+              and warranty_end between current_date and current_date + $1::int`,
           [HORIZON_DAYS],
         )
       ).rows as { id: string; tag: string; project_id: string; warranty_end: string; days_left: number }[];
@@ -113,7 +113,7 @@ export class AlertsService {
           `select id, tag, project_id, defect_liability_until as until, (defect_liability_until - current_date) as days_left
              from assets
             where status = 'active' and defect_liability_until is not null
-              and defect_liability_until between current_date and current_date + $1`,
+              and defect_liability_until between current_date and current_date + $1::int`,
           [HORIZON_DAYS],
         )
       ).rows as { id: string; tag: string; project_id: string; until: string; days_left: number }[];

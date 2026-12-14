@@ -35,6 +35,12 @@ d('HTTP e2e — invoice reconciliation (three-way match)', () => {
 
   beforeAll(async () => {
     h = await createHarness();
+    // Enrol the Owner on the seeded project (the seed leaves them off it as a
+    // non-member control); project-scoped writes require membership.
+    await h.call(`/projects/${PROJECT}/members`, {
+      tok: await h.token(OWNER), org: ACME, method: 'POST',
+      body: { userId: OWNER, projectRole: 'OrganizationOwner' },
+    });
     const v = await h.call('/vendors', { tok: await h.token(OWNER), org: ACME, method: 'POST', body: { name: `Recon Vendor ${Date.now()}` } });
     vendorId = ((await v.json()) as { data: { id: string } }).data.id;
   });

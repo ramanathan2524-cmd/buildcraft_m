@@ -53,6 +53,18 @@ export class ProjectsService {
         )
         .then((r) => r.rows as Project[]);
       const project = rows[0];
+      // Enrol the creator as a member of the project they just created, so that
+      // project-scoped writes (estimates, RFQs, submittals, …) — which require
+      // active project membership — work for them without a separate enrolment
+      // step. Without this an owner could create a project yet be unable to act
+      // in it. Idempotent via the (project_id, user_id) upsert.
+      await client.query(
+        `insert into project_members (org_id, project_id, user_id, project_role, status)
+           values (current_org_id(), $1, $2, 'OrganizationOwner', 'active')
+         on conflict (project_id, user_id)
+           do update set status = 'active'`,
+        [project.id, ctx.userId],
+      );
       // Audit the creation within the same transaction (append-only).
       await client.query(
         `insert into audit_log (org_id, actor_id, action, resource_type, resource_id, after)

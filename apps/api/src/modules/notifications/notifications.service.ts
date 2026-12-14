@@ -44,6 +44,18 @@ export class NotificationsService {
    * Idempotent emit for recurring sweeps: a notification carrying a dedupe_key is
    * inserted at most once per (org, user, key). Returns true if a row was created,
    * false if an identical one already existed. Uses the caller's open transaction.
+   *
+   * We deliberately do NOT use `insert ... on conflict do nothing`. A sweep runs
+   * as one user but fans out notifications to *other* users (e.g. the overdue-RFI
+   * nudge goes to the assignee). The notifications INSERT policy is org-scoped so
+   * such service inserts are allowed (see migration 0012), but ON CONFLICT
+   * arbitration additionally evaluates the per-user SELECT/UPDATE policies
+   * (`user_id = current_user_id()`) against the proposed row — which rejects a row
+   * for anyone but the sweep-runner, failing with "new row violates row-level
+   * security policy". Idempotency instead rides on the storage-level partial
+   * unique index `uq_notifications_dedupe (org_id, user_id, dedupe_key)`, which is
+   * enforced independently of RLS: a plain insert of a duplicate raises 23505,
+   * which we swallow inside a savepoint and report as "already emitted".
    */
   async emitDeduped(
     client: PoolClient,
@@ -52,13 +64,21 @@ export class NotificationsService {
     payload: Record<string, unknown>,
     dedupeKey: string,
   ): Promise<boolean> {
-    const res = await client.query(
-      `insert into notifications (org_id, user_id, type, payload, dedupe_key)
-         values (current_org_id(), $1, $2, $3, $4)
-       on conflict (org_id, user_id, dedupe_key) where dedupe_key is not null do nothing`,
-      [userId, type, JSON.stringify(payload), dedupeKey],
-    );
-    return (res.rowCount ?? 0) > 0;
+    await client.query('savepoint notif_dedupe');
+    try {
+      await client.query(
+        `insert into notifications (org_id, user_id, type, payload, dedupe_key)
+           values (current_org_id(), $1, $2, $3, $4)`,
+        [userId, type, JSON.stringify(payload), dedupeKey],
+      );
+      await client.query('release savepoint notif_dedupe');
+      return true;
+    } catch (err) {
+      await client.query('rollback to savepoint notif_dedupe');
+      await client.query('release savepoint notif_dedupe');
+      if ((err as { code?: string }).code === '23505') return false; // duplicate → idempotent no-op
+      throw err;
+    }
   }
 
   /**

@@ -43,7 +43,10 @@ end $$;
 
 -- Extend the session-less resolver to also surface the budget, so the auth path
 -- carries it into the request context (no per-request key re-read).
-create or replace function resolve_api_key(tok_hash text)
+-- Return signature changes (adds rate_limit_per_min), so drop before recreate:
+-- CREATE OR REPLACE cannot change a function's OUT/return-table row type.
+drop function if exists resolve_api_key(text);
+create function resolve_api_key(tok_hash text)
 returns table(id uuid, org_id uuid, created_by uuid, scopes text[], rate_limit_per_min int)
 language sql
 security definer

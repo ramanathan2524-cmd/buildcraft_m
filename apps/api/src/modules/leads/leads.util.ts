@@ -67,9 +67,12 @@ export type FollowUpState = 'none' | 'overdue' | 'due' | 'upcoming';
  * granularity so a follow-up set for "today" reads as due all day, not overdue
  * the moment its time passes.
  */
-export function followUpState(nextFollowUpAt: string | null, now: string): FollowUpState {
+export function followUpState(nextFollowUpAt: string | Date | null, now: string): FollowUpState {
   if (!nextFollowUpAt) return 'none';
-  const day = nextFollowUpAt.slice(0, 10);
+  // `next_follow_up_at` is a timestamptz, which the pg driver returns as a Date;
+  // normalise to an ISO string so day-granular slicing works for either input.
+  const iso = typeof nextFollowUpAt === 'string' ? nextFollowUpAt : nextFollowUpAt.toISOString();
+  const day = iso.slice(0, 10);
   const today = now.slice(0, 10);
   if (day < today) return 'overdue';
   if (day > today) return 'upcoming';
@@ -77,7 +80,7 @@ export function followUpState(nextFollowUpAt: string | null, now: string): Follo
 }
 
 /** True when a follow-up is due or overdue (it belongs on the "due now" worklist). */
-export function isFollowUpDue(nextFollowUpAt: string | null, now: string): boolean {
+export function isFollowUpDue(nextFollowUpAt: string | Date | null, now: string): boolean {
   const s = followUpState(nextFollowUpAt, now);
   return s === 'due' || s === 'overdue';
 }

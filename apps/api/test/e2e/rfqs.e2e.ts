@@ -32,7 +32,15 @@ interface Detail { rfq: Rfq; items: RfqItem[]; vendors: { vendor_id: string; sta
 
 d('HTTP e2e — RFQs & vendor comparison', () => {
   let h: E2EHarness;
-  beforeAll(async () => { h = await createHarness(); });
+  beforeAll(async () => {
+    h = await createHarness();
+    // The Owner holds rfq:manage but the seed does not enrol them on the seeded
+    // project; project-scoped writes require membership, so enrol them first.
+    await h.call(`/projects/${PROJECT}/members`, {
+      tok: await h.token(OWNER), org: ACME, method: 'POST',
+      body: { userId: OWNER, projectRole: 'OrganizationOwner' },
+    });
+  });
   afterAll(async () => { await h?.close(); });
 
   const mkVendor = async (tok: string, name: string): Promise<string> =>

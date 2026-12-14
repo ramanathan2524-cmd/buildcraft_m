@@ -20,5 +20,8 @@ export default defineConfig({
     hookTimeout: 60_000,
     testTimeout: 30_000,
     fileParallelism: false,
+    // Reset the working DB from the seeded template before each file, so files
+    // are isolated and cannot bleed state into one another's assertions.
+    setupFiles: ['./test/e2e/reset-db.ts'],
   },
 });
