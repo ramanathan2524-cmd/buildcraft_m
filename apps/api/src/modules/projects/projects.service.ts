@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DbService } from '../../db/db.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { AddProjectMemberDto } from './dto/add-member.dto';
 import { CreateProjectDto } from './dto/create-project.dto';
 
@@ -25,7 +26,10 @@ const PROJECT_COLS = 'id, name, type, status, address, created_at';
 
 @Injectable()
 export class ProjectsService {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly subscriptions: SubscriptionsService,
+  ) {}
 
   /** Lists projects in the active org (RLS scopes rows to the tenant). */
   async list(ctx: { orgId: string | null; userId: string }): Promise<Project[]> {
@@ -44,6 +48,10 @@ export class ProjectsService {
   ): Promise<Project> {
     if (!ctx.orgId) throw new ForbiddenException('No active organization');
     return this.db.withTenant({ orgId: ctx.orgId, userId: ctx.userId }, async (client) => {
+      // Entitlement gate (phase 8): block creation once the plan's project limit
+      // is reached, or when the subscription is not active. No-op for orgs with
+      // no subscription or an unlimited plan, so existing tenants are unaffected.
+      await this.subscriptions.assertCanCreateProject(client, ctx.orgId!);
       const rows = await client
         .query(
           `insert into projects (org_id, name, type, address, created_by)

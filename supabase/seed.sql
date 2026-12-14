@@ -149,6 +149,8 @@ insert into permissions (key, description) values
   ('leave:approve','Approve / reject leave requests & manage leave types'),
   ('branding:read','View the organization''s custom branding'),
   ('branding:manage','Set the organization''s custom branding (name, colour, support contacts)'),
+  ('subscription:read','View the organization''s plan, subscription & entitlement usage'),
+  ('subscription:manage','Change plan, adjust seats, suspend/resume & cancel the subscription'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -219,6 +221,16 @@ insert into organizations (id, name, slug) values
   ('11111111-1111-1111-1111-111111111111','Acme Constructions','acme'),
   ('22222222-2222-2222-2222-222222222222','Globex Builders','globex')
 on conflict do nothing;
+
+-- --- SaaS subscriptions (phase 8) ----------------------------------------
+-- Both demo orgs run on the Enterprise plan (unlimited seats/projects), so
+-- entitlement enforcement is a no-op for the seeded fixtures and existing
+-- suites are unaffected; tests that exercise limits switch a throwaway org's
+-- plan explicitly.
+insert into subscriptions (id, org_id, plan_code, status, seats, current_period_start, current_period_end) values
+  ('5bce0001-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','enterprise','active',25, now(), now() + interval '30 days'),
+  ('5bce0002-0000-0000-0000-000000000002','22222222-2222-2222-2222-222222222222','enterprise','active',10, now(), now() + interval '30 days')
+on conflict (org_id) do nothing;
 
 -- --- Users (synthetic; mirror what Supabase Auth would create) -----------
 insert into app_users (id, display_name, email) values

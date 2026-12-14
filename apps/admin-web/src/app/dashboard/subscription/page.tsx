@@ -1,0 +1,242 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useOrg } from '../OrgProvider';
+import {
+  cancelSubscription,
+  changePlan,
+  getSubscription,
+  listPlans,
+  listSubscriptionEvents,
+  resumeSubscription,
+  setSubscriptionSeats,
+  suspendSubscription,
+  type Plan,
+  type SubscriptionEvent,
+  type SubscriptionView,
+} from '@/lib/api';
+
+const money = (cents: number | null) =>
+  cents === null ? 'Contact us' : cents === 0 ? 'Free' : `₹${(cents / 100).toLocaleString('en-IN')}/mo`;
+const lim = (n: number | null) => (n === null ? 'Unlimited' : String(n));
+
+const STATUS_COLOR: Record<string, string> = {
+  active: '#1f7a4d',
+  trialing: '#1f5fa8',
+  past_due: '#b4690e',
+  suspended: '#b4690e',
+  canceled: '#b42318',
+};
+
+export default function SubscriptionPage() {
+  const { activeOrg } = useOrg();
+  const [view, setView] = useState<SubscriptionView | null>(null);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [events, setEvents] = useState<SubscriptionEvent[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [seats, setSeats] = useState('');
+
+  const load = useCallback(async () => {
+    if (!activeOrg) return;
+    try {
+      const [v, p, e] = await Promise.all([
+        getSubscription(activeOrg.id),
+        listPlans(activeOrg.id),
+        listSubscriptionEvents(activeOrg.id),
+      ]);
+      setView(v);
+      setPlans(p);
+      setEvents(e);
+      setSeats(String(v.subscription.seats));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load subscription');
+    }
+  }, [activeOrg]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true);
+    try {
+      await fn();
+      await load();
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
+
+  const ent = view?.entitlements;
+  const sub = view?.subscription;
+
+  return (
+    <section>
+      <h1 style={{ marginTop: 0 }}>Subscription &amp; plan</h1>
+      <p className="bc-muted" style={{ marginTop: 0 }}>
+        Your plan, seat &amp; project entitlements, live usage and the billing lifecycle.
+      </p>
+      {error && <p className="bc-error">{error}</p>}
+
+      {view && ent && sub && (
+        <>
+          {/* Current plan + status + usage */}
+          <div className="bc-card" style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 20, fontWeight: 800 }}>{view.plan.name}</span>
+              <span
+                style={{
+                  background: STATUS_COLOR[sub.status] ?? '#555',
+                  color: '#fff',
+                  borderRadius: 999,
+                  padding: '2px 10px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                }}
+              >
+                {sub.status}
+              </span>
+              {!ent.active && <span className="bc-muted" style={{ fontSize: 13 }}>Service is not active</span>}
+              {sub.suspensionReason && (
+                <span className="bc-muted" style={{ fontSize: 13 }}>Reason: {sub.suspensionReason}</span>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+              <Usage label="Seats" usage={ent.usage.seats} limit={ent.limits.seats} at={ent.atLimit.seats} />
+              <Usage label="Projects" usage={ent.usage.projects} limit={ent.limits.projects} at={ent.atLimit.projects} />
+              <div>
+                <div className="bc-muted" style={{ fontSize: 12 }}>Storage</div>
+                <div style={{ fontWeight: 700 }}>{lim(ent.limits.storageGb)}{ent.limits.storageGb !== null ? ' GB' : ''}</div>
+              </div>
+            </div>
+            {ent.features.length > 0 && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {ent.features.map((f) => (
+                  <span key={f} className="bc-pill" style={{ background: 'rgba(31,95,168,0.1)', borderRadius: 6, padding: '2px 8px', fontSize: 12 }}>
+                    {f}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Seat management */}
+          <div className="bc-card" style={{ display: 'grid', gap: 10, marginBottom: 16 }}>
+            <div style={{ fontWeight: 700 }}>Seats</div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input
+                className="bc-input"
+                type="number"
+                min={0}
+                value={seats}
+                disabled={busy}
+                onChange={(e) => setSeats(e.target.value)}
+                style={{ width: 120 }}
+              />
+              <button className="bc-btn" disabled={busy} onClick={() => void run(() => setSubscriptionSeats(activeOrg.id, Number(seats)))}>
+                Update seats
+              </button>
+              <span className="bc-muted" style={{ fontSize: 12 }}>
+                {ent.usage.seats} in use · limit {lim(ent.limits.seats)}
+              </span>
+            </div>
+          </div>
+
+          {/* Lifecycle actions */}
+          <div className="bc-card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            {sub.status !== 'suspended' && sub.status !== 'canceled' && (
+              <button className="bc-btn" disabled={busy} onClick={() => void run(() => suspendSubscription(activeOrg.id, 'Manual suspension'))}>
+                Suspend
+              </button>
+            )}
+            {(sub.status === 'suspended' || sub.status === 'canceled' || sub.status === 'past_due') && (
+              <button className="bc-btn" disabled={busy} onClick={() => void run(() => resumeSubscription(activeOrg.id))}>
+                {sub.status === 'canceled' ? 'Resubscribe' : 'Resume'}
+              </button>
+            )}
+            {sub.status !== 'canceled' && (
+              <button className="bc-btn" disabled={busy} onClick={() => void run(() => cancelSubscription(activeOrg.id))} style={{ background: '#b42318' }}>
+                Cancel
+              </button>
+            )}
+          </div>
+
+          {/* Plan catalog */}
+          <h2 style={{ fontSize: 16 }}>Plans</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 20 }}>
+            {plans.map((p) => {
+              const current = p.code === view.plan.code;
+              return (
+                <div key={p.code} className="bc-card" style={{ border: current ? '2px solid var(--bc-primary)' : undefined, display: 'grid', gap: 6 }}>
+                  <div style={{ fontWeight: 800 }}>{p.name}</div>
+                  <div style={{ fontSize: 18, fontWeight: 700 }}>{money(p.monthlyPriceCents)}</div>
+                  <div className="bc-muted" style={{ fontSize: 12 }}>
+                    {lim(p.maxSeats)} seats · {lim(p.maxProjects)} projects · {lim(p.storageGb)}{p.storageGb !== null ? ' GB' : ''}
+                  </div>
+                  <div style={{ fontSize: 12 }}>{p.features.length ? p.features.join(', ') : 'Core features'}</div>
+                  <button
+                    className="bc-btn"
+                    disabled={busy || current}
+                    onClick={() => void run(() => changePlan(activeOrg.id, p.code))}
+                  >
+                    {current ? 'Current plan' : 'Switch to this plan'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Lifecycle audit */}
+          {events.length > 0 && (
+            <>
+              <h2 style={{ fontSize: 16 }}>Recent activity</h2>
+              <div className="bc-card">
+                <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left' }}>
+                      <th>Event</th>
+                      <th>Change</th>
+                      <th>When</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {events.map((e, i) => (
+                      <tr key={i} style={{ borderTop: '1px solid rgba(0,0,0,0.06)' }}>
+                        <td style={{ fontWeight: 600 }}>{e.event}</td>
+                        <td className="bc-muted">
+                          {e.from_status && e.to_status && e.from_status !== e.to_status
+                            ? `${e.from_status} → ${e.to_status}`
+                            : '—'}
+                        </td>
+                        <td className="bc-muted">{new Date(e.created_at).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Usage({ label, usage, limit, at }: { label: string; usage: number; limit: number | null; at: boolean }) {
+  return (
+    <div>
+      <div className="bc-muted" style={{ fontSize: 12 }}>{label}</div>
+      <div style={{ fontWeight: 700, color: at ? '#b42318' : undefined }}>
+        {usage} / {limit === null ? '∞' : limit}
+      </div>
+    </div>
+  );
+}

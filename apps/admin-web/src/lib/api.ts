@@ -2988,3 +2988,70 @@ export async function createHoliday(orgId: string, input: { date: string; name: 
 export async function deleteHoliday(orgId: string, id: string): Promise<{ id: string }> {
   return (await apiFetch<{ data: { id: string } }>(`/leave/holidays/${id}`, orgId, { method: 'DELETE' })).data;
 }
+
+// --- Commercial SaaS subscriptions (phase 8) -------------------------------
+export interface Plan {
+  code: string;
+  name: string;
+  maxSeats: number | null;
+  maxProjects: number | null;
+  storageGb: number | null;
+  features: string[];
+  monthlyPriceCents: number | null;
+  isActive: boolean;
+  sortOrder: number;
+}
+export interface Entitlements {
+  status: string;
+  active: boolean;
+  features: string[];
+  limits: { seats: number | null; projects: number | null; storageGb: number | null };
+  usage: { seats: number; projects: number };
+  remaining: { seats: number | null; projects: number | null };
+  atLimit: { seats: boolean; projects: boolean };
+}
+export interface SubscriptionView {
+  subscription: {
+    id: string;
+    planCode: string;
+    status: string;
+    seats: number;
+    trialEndsAt: string | null;
+    currentPeriodEnd: string | null;
+    suspensionReason: string | null;
+  };
+  plan: Plan;
+  entitlements: Entitlements;
+}
+export interface SubscriptionEvent {
+  event: string;
+  from_status: string | null;
+  to_status: string | null;
+  detail: Record<string, unknown>;
+  created_at: string;
+}
+
+export async function getSubscription(orgId: string): Promise<SubscriptionView> {
+  return (await apiFetch<{ data: SubscriptionView }>('/subscription', orgId)).data;
+}
+export async function listPlans(orgId: string): Promise<Plan[]> {
+  return (await apiFetch<{ data: Plan[] }>('/subscription/plans', orgId)).data;
+}
+export async function listSubscriptionEvents(orgId: string): Promise<SubscriptionEvent[]> {
+  return (await apiFetch<{ data: SubscriptionEvent[] }>('/subscription/events', orgId)).data;
+}
+export async function changePlan(orgId: string, planCode: string): Promise<SubscriptionView> {
+  return (await apiFetch<{ data: SubscriptionView }>('/subscription/plan', orgId, { method: 'POST', body: JSON.stringify({ planCode }) })).data;
+}
+export async function setSubscriptionSeats(orgId: string, seats: number): Promise<SubscriptionView> {
+  return (await apiFetch<{ data: SubscriptionView }>('/subscription/seats', orgId, { method: 'POST', body: JSON.stringify({ seats }) })).data;
+}
+export async function suspendSubscription(orgId: string, reason?: string): Promise<SubscriptionView> {
+  return (await apiFetch<{ data: SubscriptionView }>('/subscription/suspend', orgId, { method: 'POST', body: JSON.stringify({ reason }) })).data;
+}
+export async function resumeSubscription(orgId: string): Promise<SubscriptionView> {
+  return (await apiFetch<{ data: SubscriptionView }>('/subscription/resume', orgId, { method: 'POST', body: '{}' })).data;
+}
+export async function cancelSubscription(orgId: string): Promise<SubscriptionView> {
+  return (await apiFetch<{ data: SubscriptionView }>('/subscription/cancel', orgId, { method: 'POST', body: '{}' })).data;
+}

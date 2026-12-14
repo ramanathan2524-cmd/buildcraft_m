@@ -101,6 +101,7 @@ function Header() {
     { href: '/dashboard/payroll', label: 'Payroll' },
     { href: '/dashboard/leave', label: 'Leave' },
     { href: '/dashboard/branding', label: 'Branding' },
+    { href: '/dashboard/subscription', label: 'Subscription' },
     { href: '/dashboard/audit', label: 'Audit log' },
   ];
   return (
