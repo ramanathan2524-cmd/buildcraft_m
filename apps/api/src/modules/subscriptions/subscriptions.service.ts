@@ -345,6 +345,61 @@ export class SubscriptionsService {
     return this.transition(ctx, 'canceled');
   }
 
+  /** Convert a trial (or a past_due/suspended subscription) to active. */
+  activate(ctx: RequestContext): Promise<SubscriptionView> {
+    return this.transition(ctx, 'active');
+  }
+
+  /**
+   * Start a free trial on a plan: the subscription moves to `trialing` with a
+   * trial window (default 14 days), clearing any prior suspension/cancellation.
+   * Entitlements treat an in-window trial as active, so the org gets the plan's
+   * features immediately; it converts with activate() or lapses when the window
+   * passes.
+   */
+  async startTrial(ctx: RequestContext, planCode: string, days = 14): Promise<SubscriptionView> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const loaded = await this.load(client, orgId);
+      if (!loaded) throw new NotFoundException('This organization has no subscription');
+      const planRow = (
+        await client.query(`select * from plans where code = $1 and is_active = true`, [planCode])
+      ).rows[0] as PlanRow | undefined;
+      if (!planRow) throw new BadRequestException(`Unknown or inactive plan: ${planCode}`);
+      const plan = mapPlan(planRow);
+      const seats = plan.maxSeats === null ? loaded.sub.seats : Math.min(loaded.sub.seats, plan.maxSeats);
+      const updated = (
+        await client.query(
+          `update subscriptions
+              set plan_code = $1,
+                  status = 'trialing',
+                  seats = $2,
+                  trial_ends_at = now() + make_interval(days => $3),
+                  current_period_start = now(),
+                  current_period_end = now() + make_interval(days => $3),
+                  canceled_at = null,
+                  suspended_at = null,
+                  suspension_reason = null
+            where org_id = $4
+          returning *`,
+          [plan.code, seats, days, orgId],
+        )
+      ).rows[0] as SubRow;
+      await this.recordEvent(
+        client,
+        loaded.sub.id,
+        'trial_started',
+        loaded.sub.status,
+        'trialing',
+        { plan: plan.code, days },
+        ctx.userId,
+      );
+      const sub = mapSub(updated);
+      const usage = await this.usage(client);
+      return { subscription: sub, plan, entitlements: computeEntitlements(plan, sub, usage, new Date().toISOString()) };
+    });
+  }
+
   /** The lifecycle audit trail, most recent first. */
   async events(ctx: RequestContext): Promise<unknown[]> {
     const orgId = this.requireOrg(ctx);

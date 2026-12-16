@@ -239,4 +239,25 @@ d('HTTP e2e — commercial SaaS subscriptions', () => {
     expect(Array.isArray(gList)).toBe(true);
     expect(gList.every((i) => i.planCode !== undefined)).toBe(true); // shape intact
   });
+
+  it('starts a trial that grants plan features, then activates it', async () => {
+    const owner = await h.token(OWNER);
+    const trial = await json<SubView>(
+      await h.call('/subscription/trial', { tok: owner, org: ACME, method: 'POST', body: { planCode: 'pro', days: 7 } }),
+    );
+    expect(trial.subscription.status).toBe('trialing');
+    expect(trial.plan.code).toBe('pro');
+    // An in-window trial grants service and the plan's features.
+    expect(trial.entitlements.active).toBe(true);
+    expect(trial.entitlements.features).toContain('api_access');
+    expect((await h.call('/subscription/feature/api-access', { tok: owner, org: ACME })).status).toBe(200);
+
+    // Convert the trial to a paid, active subscription.
+    const active = await json<SubView>(await h.call('/subscription/activate', { tok: owner, org: ACME, method: 'POST' }));
+    expect(active.subscription.status).toBe('active');
+
+    // An unknown plan is refused; a non-owner cannot start a trial.
+    expect((await h.call('/subscription/trial', { tok: owner, org: ACME, method: 'POST', body: { planCode: 'nope' } })).status).toBe(400);
+    expect((await h.call('/subscription/trial', { tok: await h.token(ENGINEER), org: ACME, method: 'POST', body: { planCode: 'pro' } })).status).toBe(403);
+  });
 });

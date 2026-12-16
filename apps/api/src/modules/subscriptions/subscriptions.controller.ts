@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
-import { ChangePlanDto, SetSeatsDto, SuspendDto } from './dto/subscriptions.dto';
+import { ChangePlanDto, SetSeatsDto, StartTrialDto, SuspendDto } from './dto/subscriptions.dto';
 import { FeatureGuard } from './feature.guard';
 import { RequireFeature } from './require-feature.decorator';
 import { SubscriptionsService } from './subscriptions.service';
@@ -57,6 +57,18 @@ export class SubscriptionsController {
   @RequirePermission('subscription:manage')
   async cancel(@CurrentContext() ctx: RequestContext) {
     return { data: await this.subscriptions.cancel(ctx) };
+  }
+
+  @Post('trial')
+  @RequirePermission('subscription:manage')
+  async startTrial(@CurrentContext() ctx: RequestContext, @Body() dto: StartTrialDto) {
+    return { data: await this.subscriptions.startTrial(ctx, dto.planCode, dto.days) };
+  }
+
+  @Post('activate')
+  @RequirePermission('subscription:manage')
+  async activate(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.subscriptions.activate(ctx) };
   }
 
   @Post('renew')

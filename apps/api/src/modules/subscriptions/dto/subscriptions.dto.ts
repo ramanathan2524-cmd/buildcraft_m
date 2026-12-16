@@ -19,3 +19,15 @@ export class SuspendDto {
   @Length(1, 500)
   reason?: string;
 }
+
+export class StartTrialDto {
+  @IsString()
+  @Length(2, 40)
+  planCode!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  days?: number;
+}

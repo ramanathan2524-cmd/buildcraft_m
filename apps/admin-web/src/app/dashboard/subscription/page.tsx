@@ -5,7 +5,12 @@ import { useOrg } from '../OrgProvider';
 import {
   cancelSubscription,
   changePlan,
+  closeAccount,
+  type ClosureStatus,
+  exportAccount,
+  getAccountClosure,
   getSubscription,
+  reopenAccount,
   type SubscriptionInvoice,
   listSubscriptionInvoices,
   listPlans,
@@ -39,6 +44,7 @@ export default function SubscriptionPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [events, setEvents] = useState<SubscriptionEvent[]>([]);
   const [invoices, setInvoices] = useState<SubscriptionInvoice[]>([]);
+  const [closure, setClosure] = useState<ClosureStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [seats, setSeats] = useState('');
@@ -46,16 +52,18 @@ export default function SubscriptionPage() {
   const load = useCallback(async () => {
     if (!activeOrg) return;
     try {
-      const [v, p, e, inv] = await Promise.all([
+      const [v, p, e, inv, cl] = await Promise.all([
         getSubscription(activeOrg.id),
         listPlans(activeOrg.id),
         listSubscriptionEvents(activeOrg.id),
         listSubscriptionInvoices(activeOrg.id),
+        getAccountClosure(activeOrg.id),
       ]);
       setView(v);
       setPlans(p);
       setEvents(e);
       setInvoices(inv);
+      setClosure(cl);
       setSeats(String(v.subscription.seats));
       setError(null);
     } catch (e) {
@@ -75,6 +83,26 @@ export default function SubscriptionPage() {
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadExport() {
+    if (!activeOrg) return;
+    setBusy(true);
+    try {
+      const data = await exportAccount(activeOrg.id);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `buildcraft-account-${activeOrg.id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Export failed');
     } finally {
       setBusy(false);
     }
@@ -294,6 +322,59 @@ export default function SubscriptionPage() {
               </div>
             </>
           )}
+
+          {/* Account data + offboarding */}
+          <h2 style={{ fontSize: 16 }}>Account</h2>
+          <div className="bc-card" style={{ display: 'grid', gap: 12, borderLeft: '3px solid #b4690e' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button className="bc-btn" disabled={busy} onClick={() => void downloadExport()}>
+                Export account data (JSON)
+              </button>
+              <span className="bc-muted" style={{ fontSize: 12 }}>
+                A portable snapshot of your org, subscription, invoices, members &amp; projects.
+              </span>
+            </div>
+            <div style={{ borderTop: '1px solid rgba(0,0,0,0.08)', paddingTop: 10 }}>
+              {closure && closure.status === 'pending' ? (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ color: '#b42318', fontWeight: 700 }}>
+                    Account closure pending — scheduled purge{' '}
+                    {closure.scheduledPurgeAt ? new Date(closure.scheduledPurgeAt).toLocaleDateString() : ''}
+                  </div>
+                  <p className="bc-muted" style={{ margin: 0, fontSize: 13 }}>
+                    Your subscription is canceled. You can reopen the account until the purge date.
+                  </p>
+                  <div>
+                    <button className="bc-btn" disabled={busy} onClick={() => void run(() => reopenAccount(activeOrg.id))}>
+                      Reopen account
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ fontWeight: 700 }}>Close account</div>
+                  <p className="bc-muted" style={{ margin: 0, fontSize: 13 }}>
+                    Cancels your subscription and schedules the account for closure after a 30-day grace period
+                    (reversible until then). Data is not deleted immediately.
+                  </p>
+                  <div>
+                    <button
+                      className="bc-btn"
+                      disabled={busy}
+                      style={{ background: '#b42318' }}
+                      onClick={() => {
+                        if (confirm('Close this account? Your subscription will be canceled. You can reopen within 30 days.')) {
+                          void run(() => closeAccount(activeOrg.id));
+                        }
+                      }}
+                    >
+                      Close account
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </>
       )}
     </section>

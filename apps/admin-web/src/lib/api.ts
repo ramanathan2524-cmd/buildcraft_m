@@ -3090,3 +3090,23 @@ export async function paySubscriptionInvoice(orgId: string, id: string): Promise
 export async function voidSubscriptionInvoice(orgId: string, id: string): Promise<SubscriptionInvoice> {
   return (await apiFetch<{ data: SubscriptionInvoice }>(`/subscription/invoices/${id}/void`, orgId, { method: 'POST', body: '{}' })).data;
 }
+
+// --- Account offboarding (phase 8) -----------------------------------------
+export interface ClosureStatus {
+  status: 'active' | 'pending' | 'canceled' | 'purged';
+  requestedAt?: string;
+  scheduledPurgeAt?: string;
+  reason?: string | null;
+}
+export async function exportAccount(orgId: string): Promise<Record<string, unknown>> {
+  return (await apiFetch<{ data: Record<string, unknown> }>('/account/export', orgId)).data;
+}
+export async function getAccountClosure(orgId: string): Promise<ClosureStatus> {
+  return (await apiFetch<{ data: ClosureStatus }>('/account/closure', orgId)).data;
+}
+export async function closeAccount(orgId: string, reason?: string): Promise<ClosureStatus> {
+  return (await apiFetch<{ data: ClosureStatus }>('/account/close', orgId, { method: 'POST', body: JSON.stringify({ reason }) })).data;
+}
+export async function reopenAccount(orgId: string): Promise<ClosureStatus> {
+  return (await apiFetch<{ data: ClosureStatus }>('/account/reopen', orgId, { method: 'POST', body: '{}' })).data;
+}
