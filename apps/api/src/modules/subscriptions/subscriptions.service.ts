@@ -14,6 +14,7 @@ import {
   computeEntitlements,
   type Entitlements,
   hasFeature,
+  invoiceAmountCents,
   type Plan,
   type SubStatus,
   type Subscription,
@@ -77,6 +78,56 @@ export interface SubscriptionView {
   subscription: Subscription;
   plan: Plan;
   entitlements: Entitlements;
+}
+
+export interface Invoice {
+  id: string;
+  number: string;
+  planCode: string;
+  seats: number;
+  periodStart: string;
+  periodEnd: string;
+  amountCents: number;
+  currency: string;
+  status: 'open' | 'paid' | 'void';
+  issuedAt: string;
+  dueAt: string | null;
+  paidAt: string | null;
+}
+
+interface InvoiceRow {
+  id: string;
+  number: string;
+  plan_code: string;
+  seats: number;
+  period_start: string;
+  period_end: string;
+  amount_cents: number;
+  currency: string;
+  status: 'open' | 'paid' | 'void';
+  issued_at: string;
+  due_at: string | null;
+  paid_at: string | null;
+}
+
+const mapInvoice = (r: InvoiceRow): Invoice => ({
+  id: r.id,
+  number: r.number,
+  planCode: r.plan_code,
+  seats: r.seats,
+  periodStart: r.period_start,
+  periodEnd: r.period_end,
+  amountCents: r.amount_cents,
+  currency: r.currency,
+  status: r.status,
+  issuedAt: r.issued_at,
+  dueAt: r.due_at,
+  paidAt: r.paid_at,
+});
+
+export interface RenewalResult {
+  subscription: SubscriptionView;
+  invoice: Invoice | null; // null for a custom-priced (Enterprise) plan
 }
 
 @Injectable()
@@ -305,6 +356,152 @@ export class SubscriptionsService {
           [orgId],
         )
       ).rows;
+    });
+  }
+
+  // ── Billing: renewal & invoices ───────────────────────────────────────────
+
+  private async nextInvoiceNumber(client: PoolClient, orgId: string): Promise<string> {
+    const n = Number(
+      (await client.query(`select count(*)::int as n from subscription_invoices where org_id = $1`, [orgId]))
+        .rows[0].n,
+    );
+    return `INV-${String(n + 1).padStart(5, '0')}`;
+  }
+
+  /**
+   * Advance the subscription's billing period by one month and, unless the plan
+   * is custom-priced, issue an invoice for the period. A zero-fee plan issues a
+   * £0 invoice marked paid immediately; a priced plan issues an `open` invoice
+   * due in 7 days. Renewing a past_due subscription brings it back to active.
+   */
+  async renew(ctx: RequestContext): Promise<RenewalResult> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const loaded = await this.load(client, orgId);
+      if (!loaded) throw new NotFoundException('This organization has no subscription');
+      if (loaded.sub.status === 'canceled') {
+        throw new BadRequestException('Cannot renew a canceled subscription — resubscribe first');
+      }
+      // New period starts at the old period end (or now if none), runs one month.
+      const updated = (
+        await client.query(
+          `update subscriptions
+              set status = case when status = 'past_due' then 'active' else status end,
+                  current_period_start = coalesce(current_period_end, now()),
+                  current_period_end = coalesce(current_period_end, now()) + interval '1 month'
+            where org_id = $1
+          returning *`,
+          [orgId],
+        )
+      ).rows[0] as SubRow;
+      const sub = mapSub(updated);
+
+      const { amountCents, custom } = invoiceAmountCents(loaded.plan);
+      let invoice: Invoice | null = null;
+      if (!custom) {
+        const number = await this.nextInvoiceNumber(client, orgId);
+        const paidNow = amountCents === 0;
+        const row = (
+          await client.query(
+            `insert into subscription_invoices
+               (org_id, subscription_id, number, plan_code, seats, period_start, period_end,
+                amount_cents, currency, status, due_at, paid_at)
+             values (current_org_id(), $1, $2, $3, $4, $5, $6, $7, 'INR', $8, $5::timestamptz + interval '7 days', $9)
+             returning *`,
+            [
+              sub.id,
+              number,
+              loaded.plan.code,
+              sub.seats,
+              sub.currentPeriodStart,
+              sub.currentPeriodEnd,
+              amountCents,
+              paidNow ? 'paid' : 'open',
+              paidNow ? new Date().toISOString() : null,
+            ],
+          )
+        ).rows[0] as InvoiceRow;
+        invoice = mapInvoice(row);
+      }
+
+      await this.recordEvent(
+        client,
+        sub.id,
+        'renewed',
+        loaded.sub.status,
+        sub.status,
+        {
+          periodStart: sub.currentPeriodStart,
+          periodEnd: sub.currentPeriodEnd,
+          amountCents,
+          invoiceNumber: invoice?.number ?? null,
+        },
+        ctx.userId,
+      );
+
+      const usage = await this.usage(client);
+      return {
+        subscription: {
+          subscription: sub,
+          plan: loaded.plan,
+          entitlements: computeEntitlements(loaded.plan, sub, usage, new Date().toISOString()),
+        },
+        invoice,
+      };
+    });
+  }
+
+  /** Subscription invoices, most recent first. */
+  async listInvoices(ctx: RequestContext): Promise<Invoice[]> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const rows = (
+        await client.query(
+          `select * from subscription_invoices where org_id = $1 order by issued_at desc limit 200`,
+          [orgId],
+        )
+      ).rows as InvoiceRow[];
+      return rows.map(mapInvoice);
+    });
+  }
+
+  /** Record an open invoice as paid (idempotent on an already-paid invoice). */
+  async markInvoicePaid(ctx: RequestContext, invoiceId: string): Promise<Invoice> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const existing = (
+        await client.query(`select * from subscription_invoices where id = $1`, [invoiceId])
+      ).rows[0] as InvoiceRow | undefined;
+      if (!existing) throw new NotFoundException('Invoice not found');
+      if (existing.status === 'void') throw new BadRequestException('Cannot pay a voided invoice');
+      if (existing.status === 'paid') return mapInvoice(existing);
+      const row = (
+        await client.query(
+          `update subscription_invoices set status = 'paid', paid_at = now() where id = $1 returning *`,
+          [invoiceId],
+        )
+      ).rows[0] as InvoiceRow;
+      return mapInvoice(row);
+    });
+  }
+
+  /** Void an unpaid invoice (a paid one cannot be voided). */
+  async voidInvoice(ctx: RequestContext, invoiceId: string): Promise<Invoice> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const existing = (
+        await client.query(`select * from subscription_invoices where id = $1`, [invoiceId])
+      ).rows[0] as InvoiceRow | undefined;
+      if (!existing) throw new NotFoundException('Invoice not found');
+      if (existing.status === 'paid') throw new BadRequestException('Cannot void a paid invoice');
+      const row = (
+        await client.query(
+          `update subscription_invoices set status = 'void' where id = $1 returning *`,
+          [invoiceId],
+        )
+      ).rows[0] as InvoiceRow;
+      return mapInvoice(row);
     });
   }
 

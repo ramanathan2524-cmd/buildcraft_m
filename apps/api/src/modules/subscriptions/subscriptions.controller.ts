@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
@@ -57,6 +57,30 @@ export class SubscriptionsController {
   @RequirePermission('subscription:manage')
   async cancel(@CurrentContext() ctx: RequestContext) {
     return { data: await this.subscriptions.cancel(ctx) };
+  }
+
+  @Post('renew')
+  @RequirePermission('subscription:manage')
+  async renew(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.subscriptions.renew(ctx) };
+  }
+
+  @Get('invoices')
+  @RequirePermission('subscription:read')
+  async invoices(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.subscriptions.listInvoices(ctx) };
+  }
+
+  @Post('invoices/:id/pay')
+  @RequirePermission('subscription:manage')
+  async payInvoice(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.subscriptions.markInvoicePaid(ctx, id) };
+  }
+
+  @Post('invoices/:id/void')
+  @RequirePermission('subscription:manage')
+  async voidInvoice(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.subscriptions.voidInvoice(ctx, id) };
   }
 
   /**

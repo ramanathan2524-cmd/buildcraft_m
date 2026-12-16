@@ -115,6 +115,28 @@ export function canAddSeat(ent: Entitlements): boolean {
   return ent.active && !ent.atLimit.seats;
 }
 
+// ── Billing (invoice amount for a period) ────────────────────────────────────
+
+export interface InvoiceAmount {
+  /** The amount due in minor units (paise). */
+  amountCents: number;
+  /** True when the plan is custom-priced (NULL fee) → billed off-platform, no auto-invoice. */
+  custom: boolean;
+}
+
+/**
+ * The amount an invoice should carry for one billing period of `plan`. The
+ * seeded plans price a flat monthly tier fee (not per-seat), so the amount is
+ * simply the plan's monthly fee; `seats` is recorded on the invoice for the
+ * audit but does not scale a flat tier. A NULL plan fee marks a custom-priced
+ * plan (Enterprise): no auto-invoice is issued (`custom: true`). A zero fee
+ * (Free) yields a £0 invoice.
+ */
+export function invoiceAmountCents(plan: Plan): InvoiceAmount {
+  if (plan.monthlyPriceCents === null) return { amountCents: 0, custom: true };
+  return { amountCents: Math.max(0, plan.monthlyPriceCents), custom: false };
+}
+
 // ── Lifecycle state machine ──────────────────────────────────────────────────
 
 const TRANSITIONS: Record<SubStatus, SubStatus[]> = {

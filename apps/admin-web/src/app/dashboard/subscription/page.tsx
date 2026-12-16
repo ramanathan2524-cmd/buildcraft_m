@@ -6,11 +6,16 @@ import {
   cancelSubscription,
   changePlan,
   getSubscription,
+  type SubscriptionInvoice,
+  listSubscriptionInvoices,
   listPlans,
   listSubscriptionEvents,
+  paySubscriptionInvoice,
+  renewSubscription,
   resumeSubscription,
   setSubscriptionSeats,
   suspendSubscription,
+  voidSubscriptionInvoice,
   type Plan,
   type SubscriptionEvent,
   type SubscriptionView,
@@ -33,6 +38,7 @@ export default function SubscriptionPage() {
   const [view, setView] = useState<SubscriptionView | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [events, setEvents] = useState<SubscriptionEvent[]>([]);
+  const [invoices, setInvoices] = useState<SubscriptionInvoice[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [seats, setSeats] = useState('');
@@ -40,14 +46,16 @@ export default function SubscriptionPage() {
   const load = useCallback(async () => {
     if (!activeOrg) return;
     try {
-      const [v, p, e] = await Promise.all([
+      const [v, p, e, inv] = await Promise.all([
         getSubscription(activeOrg.id),
         listPlans(activeOrg.id),
         listSubscriptionEvents(activeOrg.id),
+        listSubscriptionInvoices(activeOrg.id),
       ]);
       setView(v);
       setPlans(p);
       setEvents(e);
+      setInvoices(inv);
       setSeats(String(v.subscription.seats));
       setError(null);
     } catch (e) {
@@ -167,6 +175,11 @@ export default function SubscriptionPage() {
                 Cancel
               </button>
             )}
+            {sub.status !== 'canceled' && (
+              <button className="bc-btn" disabled={busy} onClick={() => void run(() => renewSubscription(activeOrg.id))} title="Advance the billing period and issue an invoice">
+                Renew period
+              </button>
+            )}
           </div>
 
           {/* Plan catalog */}
@@ -193,6 +206,63 @@ export default function SubscriptionPage() {
               );
             })}
           </div>
+
+          {/* Invoices */}
+          {invoices.length > 0 && (
+            <>
+              <h2 style={{ fontSize: 16 }}>Invoices</h2>
+              <div className="bc-card" style={{ marginBottom: 20 }}>
+                <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left' }}>
+                      <th>Invoice</th>
+                      <th>Plan</th>
+                      <th>Period</th>
+                      <th style={{ textAlign: 'right' }}>Amount</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invoices.map((inv) => (
+                      <tr key={inv.id} style={{ borderTop: '1px solid rgba(0,0,0,0.06)' }}>
+                        <td style={{ fontWeight: 600 }}>{inv.number}</td>
+                        <td className="bc-muted">{inv.planCode}</td>
+                        <td className="bc-muted">
+                          {new Date(inv.periodStart).toLocaleDateString()} – {new Date(inv.periodEnd).toLocaleDateString()}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>₹{(inv.amountCents / 100).toLocaleString('en-IN')}</td>
+                        <td>
+                          <span
+                            style={{
+                              color: inv.status === 'paid' ? '#1f7a4d' : inv.status === 'void' ? '#777' : '#b4690e',
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                              fontSize: 12,
+                            }}
+                          >
+                            {inv.status}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {inv.status === 'open' && (
+                            <span style={{ display: 'inline-flex', gap: 6 }}>
+                              <button className="bc-btn" disabled={busy} onClick={() => void run(() => paySubscriptionInvoice(activeOrg.id, inv.id))}>
+                                Mark paid
+                              </button>
+                              <button className="bc-btn" disabled={busy} onClick={() => void run(() => voidSubscriptionInvoice(activeOrg.id, inv.id))} style={{ background: '#777' }}>
+                                Void
+                              </button>
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
 
           {/* Lifecycle audit */}
           {events.length > 0 && (

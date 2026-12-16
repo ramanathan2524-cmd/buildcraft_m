@@ -6,6 +6,7 @@ import {
   computeEntitlements,
   hasFeature,
   inTrial,
+  invoiceAmountCents,
   isActive,
   type Plan,
   type Subscription,
@@ -105,6 +106,21 @@ describe('computeEntitlements', () => {
     const inactive = computeEntitlements(plan({ maxSeats: null, maxProjects: null }), sub({ status: 'canceled' }), { seats: 0, projects: 0 }, NOW);
     expect(canAddSeat(inactive)).toBe(false); // unlimited but not active
     expect(canAddProject(inactive)).toBe(false);
+  });
+});
+
+describe('invoiceAmountCents', () => {
+  it('bills the plan monthly fee; zero for Free', () => {
+    expect(invoiceAmountCents(plan({ monthlyPriceCents: 1990000 }))).toEqual({ amountCents: 1990000, custom: false });
+    expect(invoiceAmountCents(plan({ monthlyPriceCents: 0 }))).toEqual({ amountCents: 0, custom: false });
+  });
+
+  it('marks a NULL-priced plan as custom (no auto-invoice)', () => {
+    expect(invoiceAmountCents(plan({ monthlyPriceCents: null }))).toEqual({ amountCents: 0, custom: true });
+  });
+
+  it('never bills a negative amount', () => {
+    expect(invoiceAmountCents(plan({ monthlyPriceCents: -500 })).amountCents).toBe(0);
   });
 });
 

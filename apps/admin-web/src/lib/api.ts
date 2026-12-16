@@ -3055,3 +3055,38 @@ export async function resumeSubscription(orgId: string): Promise<SubscriptionVie
 export async function cancelSubscription(orgId: string): Promise<SubscriptionView> {
   return (await apiFetch<{ data: SubscriptionView }>('/subscription/cancel', orgId, { method: 'POST', body: '{}' })).data;
 }
+
+// --- Subscription invoices & renewal (phase 8) -----------------------------
+// Named with a `Subscription` prefix to avoid clashing with the AP vendor
+// `Invoice` / `listInvoices` from the billing module above.
+export interface SubscriptionInvoice {
+  id: string;
+  number: string;
+  planCode: string;
+  seats: number;
+  periodStart: string;
+  periodEnd: string;
+  amountCents: number;
+  currency: string;
+  status: 'open' | 'paid' | 'void';
+  issuedAt: string;
+  dueAt: string | null;
+  paidAt: string | null;
+}
+export interface RenewalResult {
+  subscription: SubscriptionView;
+  invoice: SubscriptionInvoice | null;
+}
+
+export async function renewSubscription(orgId: string): Promise<RenewalResult> {
+  return (await apiFetch<{ data: RenewalResult }>('/subscription/renew', orgId, { method: 'POST', body: '{}' })).data;
+}
+export async function listSubscriptionInvoices(orgId: string): Promise<SubscriptionInvoice[]> {
+  return (await apiFetch<{ data: SubscriptionInvoice[] }>('/subscription/invoices', orgId)).data;
+}
+export async function paySubscriptionInvoice(orgId: string, id: string): Promise<SubscriptionInvoice> {
+  return (await apiFetch<{ data: SubscriptionInvoice }>(`/subscription/invoices/${id}/pay`, orgId, { method: 'POST', body: '{}' })).data;
+}
+export async function voidSubscriptionInvoice(orgId: string, id: string): Promise<SubscriptionInvoice> {
+  return (await apiFetch<{ data: SubscriptionInvoice }>(`/subscription/invoices/${id}/void`, orgId, { method: 'POST', body: '{}' })).data;
+}

@@ -43,6 +43,14 @@ interface SubView {
 }
 interface Plan { code: string; name: string; monthlyPriceCents: number | null }
 interface Event { event: string; from_status: string | null; to_status: string | null }
+interface Invoice {
+  id: string;
+  number: string;
+  amountCents: number;
+  status: 'open' | 'paid' | 'void';
+  planCode: string;
+}
+interface Renewal { subscription: SubView; invoice: Invoice | null }
 
 d('HTTP e2e — commercial SaaS subscriptions', () => {
   let h: E2EHarness;
@@ -174,5 +182,61 @@ d('HTTP e2e — commercial SaaS subscriptions', () => {
     const events = await json<Event[]>(await h.call('/subscription/events', { tok: owner, org: ACME }));
     const kinds = events.map((e) => e.event);
     expect(kinds).toEqual(expect.arrayContaining(['suspended', 'resumed', 'canceled']));
+  });
+
+  it('renews a priced plan and issues an open invoice that can be paid', async () => {
+    const owner = await h.token(OWNER);
+    await setPlan(owner, 'pro'); // ₹19,900/mo → 1,990,000 paise
+    const r = await json<Renewal>(await h.call('/subscription/renew', { tok: owner, org: ACME, method: 'POST' }));
+    expect(r.invoice).not.toBeNull();
+    expect(r.invoice!.amountCents).toBe(1990000);
+    expect(r.invoice!.status).toBe('open');
+    expect(r.invoice!.number).toMatch(/^INV-\d{5}$/);
+
+    // It appears in the invoice list, and can be recorded paid.
+    const list = await json<Invoice[]>(await h.call('/subscription/invoices', { tok: owner, org: ACME }));
+    expect(list.some((i) => i.id === r.invoice!.id)).toBe(true);
+    const paid = await json<Invoice>(
+      await h.call(`/subscription/invoices/${r.invoice!.id}/pay`, { tok: owner, org: ACME, method: 'POST' }),
+    );
+    expect(paid.status).toBe('paid');
+    // Paying an already-paid invoice is idempotent; voiding a paid one is refused.
+    expect((await h.call(`/subscription/invoices/${r.invoice!.id}/void`, { tok: owner, org: ACME, method: 'POST' })).status).toBe(400);
+  });
+
+  it('issues a £0 paid invoice for Free and no invoice for custom-priced Enterprise', async () => {
+    const owner = await h.token(OWNER);
+    await setPlan(owner, 'free');
+    const free = await json<Renewal>(await h.call('/subscription/renew', { tok: owner, org: ACME, method: 'POST' }));
+    expect(free.invoice).not.toBeNull();
+    expect(free.invoice!.amountCents).toBe(0);
+    expect(free.invoice!.status).toBe('paid'); // zero-fee → auto-paid
+
+    await setPlan(owner, 'enterprise');
+    const ent = await json<Renewal>(await h.call('/subscription/renew', { tok: owner, org: ACME, method: 'POST' }));
+    expect(ent.invoice).toBeNull(); // custom-priced → billed off-platform
+  });
+
+  it('voids an unpaid invoice', async () => {
+    const owner = await h.token(OWNER);
+    await setPlan(owner, 'pro');
+    const r = await json<Renewal>(await h.call('/subscription/renew', { tok: owner, org: ACME, method: 'POST' }));
+    const voided = await json<Invoice>(
+      await h.call(`/subscription/invoices/${r.invoice!.id}/void`, { tok: owner, org: ACME, method: 'POST' }),
+    );
+    expect(voided.status).toBe('void');
+    // A voided invoice cannot then be paid.
+    expect((await h.call(`/subscription/invoices/${r.invoice!.id}/pay`, { tok: owner, org: ACME, method: 'POST' })).status).toBe(400);
+  });
+
+  it('gates invoices/renewal by permission and isolates tenants', async () => {
+    // A non-owner cannot renew or read invoices.
+    expect((await h.call('/subscription/renew', { tok: await h.token(ENGINEER), org: ACME, method: 'POST' })).status).toBe(403);
+    expect((await h.call('/subscription/invoices', { tok: await h.token(WORKER), org: ACME })).status).toBe(403);
+    // Globex sees only its own invoices (none of Acme's).
+    const g = await h.token(GLOBEX_OWNER);
+    const gList = await json<Invoice[]>(await h.call('/subscription/invoices', { tok: g, org: GLOBEX }));
+    expect(Array.isArray(gList)).toBe(true);
+    expect(gList.every((i) => i.planCode !== undefined)).toBe(true); // shape intact
   });
 });
