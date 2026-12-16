@@ -61,6 +61,8 @@ export async function createHarness(opts?: { overrides?: ProviderOverride[] }): 
   const moduleRef = await builder.compile();
   const app: INestApplication = moduleRef.createNestApplication({
     logger: process.env.E2E_LOG ? ['error', 'warn'] : false,
+    // Match main.ts so the payments webhook can read req.rawBody for HMAC checks.
+    rawBody: true,
   });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(

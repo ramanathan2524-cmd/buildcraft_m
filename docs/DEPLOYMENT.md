@@ -133,6 +133,8 @@ large binaries off the serverless function path.)
   | `ALLOWED_ORIGINS` | the admin-web origin(s), comma-separated |
   | `CRON_SECRET` | strong secret stored for the cron caller (see §7) |
   | `JOB_BATCH_SIZE` / `JOB_TIME_BUDGET_MS` | keep defaults unless tuning |
+  | `MOCK_PAYMENT_WEBHOOK_SECRET` | signing secret for the built-in mock payment provider's webhooks (see §7a). Replace the whole provider when going live on a real gateway. |
+  | `PLATFORM_ADMIN_KEY` | strong secret authorizing the cross-tenant account-purge sweep (see §7b). The endpoint fails closed when unset. |
   | `FCM_*`, `SMTP_URL`, `SENTRY_DSN`, `AI_*` | optional; leave blank/`AI_ENABLED=false` to keep disabled |
 
 - The API serves everything under `/api/v1` and emits baseline security headers
@@ -156,6 +158,45 @@ the app (API keys → scope `jobs:run`); send it as `Authorization: Bearer <key>
 and the org via the key's binding. Jobs are idempotent, so exact firing time is
 not required (Hobby cron is coarse).
 
+The tick is **per-org**: schedule one caller per org whose jobs run. Job kinds:
+`ppm_run`, `portfolio_alerts`, `webhook_dispatch`, `retention_sweep`,
+`report_snapshot`, and `subscription_billing` (auto-renews a subscription once
+its billing period closes, issuing the next invoice).
+
+### 7a. Payments webhook (provider → API)
+
+Settling a subscription invoice is asynchronous. A client opens a checkout
+(`POST /api/v1/subscription/invoices/:id/checkout`, `subscription:manage`), which
+returns a provider intent + client secret; the provider later confirms with a
+signed callback to the **public** endpoint:
+
+```
+POST /api/v1/public/payments/webhook    (no auth; authenticity is the signed body)
+```
+
+The built-in **mock** provider signs `${t}.${rawBody}` with HMAC-SHA256 under
+`MOCK_PAYMENT_WEBHOOK_SECRET`, carried as `x-payment-signature: t=<unix>,v1=<hex>`
+— the same shape Stripe uses. To go live, implement the `PaymentProvider`
+interface for your gateway and bind it to `PAYMENT_PROVIDER` in
+`payments.module.ts`; the schema, routes, service and tests are unchanged.
+Point the gateway's webhook at the URL above and set its signing secret.
+
+### 7b. Account-purge sweep (cross-tenant; platform)
+
+A closed account (`POST /api/v1/account/close`) is reversible for a 30-day grace
+period, after which it may be **irreversibly purged** (the org row is deleted;
+ON DELETE CASCADE erases the whole tenant). Purge is cross-tenant, so it is NOT
+part of the per-org tick. Drive it with a platform cron calling:
+
+```
+POST /api/v1/platform/account-purge/tick   (header: x-platform-key: <PLATFORM_ADMIN_KEY>)
+```
+
+It purges every grace-lapsed org and fails closed when `PLATFORM_ADMIN_KEY` is
+unset. (An org owner can also purge their own org once eligible from
+`/dashboard/subscription`.) Schedule it daily. A SECURITY DEFINER function
+re-checks the precondition, so a live or in-grace tenant can never be erased.
+
 ---
 
 ## 8. Go-live checklist (Phase 9)
@@ -168,6 +209,11 @@ not required (Hobby cron is coarse).
 - [ ] CORS `ALLOWED_ORIGINS` set to the real web origin(s) only.
 - [ ] Storage buckets private; signed-URL flows verified.
 - [ ] Cron hitting `/scheduled-jobs/tick` with a `jobs:run`-scoped key.
+- [ ] Platform cron hitting `/platform/account-purge/tick` with `PLATFORM_ADMIN_KEY`
+      (fails closed if the key is unset), if automatic purge is desired.
+- [ ] Payment provider wired: either a real adapter bound to `PAYMENT_PROVIDER`
+      with its gateway webhook pointed at `/public/payments/webhook`, or the mock
+      provider with `MOCK_PAYMENT_WEBHOOK_SECRET` set (non-production only).
 - [ ] `SENTRY_DSN` (or your monitor) set; alerting on 5xx and job failures.
 - [ ] Subscription plans reviewed; each real org provisioned with a subscription
       (see Phase 8 — `/dashboard/subscription`).

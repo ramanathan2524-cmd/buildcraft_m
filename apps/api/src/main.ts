@@ -5,7 +5,9 @@ import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: false });
+  // rawBody: capture the exact request bytes so the payments webhook can verify
+  // the provider's HMAC signature over the body it actually received.
+  const app = await NestFactory.create(AppModule, { bufferLogs: false, rawBody: true });
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(

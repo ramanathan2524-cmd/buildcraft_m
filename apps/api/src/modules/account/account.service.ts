@@ -13,6 +13,13 @@ export interface ClosureStatus {
   reason?: string | null;
 }
 
+export interface PurgeResult {
+  orgId: string;
+  purged: boolean;
+  orgName: string | null;
+  rowCounts: Record<string, number>;
+}
+
 @Injectable()
 export class AccountService {
   constructor(private readonly db: DbService) {}
@@ -193,5 +200,64 @@ export class AccountService {
       if (!sub) throw new NotFoundException('This organization has no subscription');
       return { status: 'active' };
     });
+  }
+
+  /**
+   * Irreversibly purge THIS org once its closure grace has lapsed. The org can
+   * only ever purge itself (the org id is the caller's own), and the underlying
+   * SECURITY DEFINER function re-checks the precondition, so a live or
+   * in-grace tenant can never be erased. Reads the closure first only to return
+   * a precise error.
+   */
+  async purgeSelf(ctx: RequestContext): Promise<PurgeResult> {
+    const orgId = this.requireOrg(ctx);
+    // Precise, tenant-scoped pre-check for a friendly error message.
+    const closure = await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      return (
+        await client.query(`select status, scheduled_purge_at from org_closures where org_id = $1`, [orgId])
+      ).rows[0] as { status: string; scheduled_purge_at: string } | undefined;
+    });
+    if (!closure || closure.status !== 'pending') {
+      throw new BadRequestException('Close the account first — there is no pending closure to purge');
+    }
+    if (Date.parse(closure.scheduled_purge_at) > Date.now()) {
+      throw new BadRequestException(
+        `The grace period has not elapsed; this account becomes purgeable at ${closure.scheduled_purge_at}`,
+      );
+    }
+    return this.purgeOrg(orgId);
+  }
+
+  /**
+   * Platform sweep: purge every org whose closure grace has lapsed. Runs with NO
+   * tenant context — the SECURITY DEFINER functions span tenants and enforce the
+   * precondition themselves. Driven by the platform purge endpoint on a cadence.
+   */
+  async purgeEligible(): Promise<{ count: number; purged: PurgeResult[] }> {
+    const eligible = await this.db.query<{ org_id: string }>(
+      `select org_id from list_purgeable_orgs()`,
+    );
+    const purged: PurgeResult[] = [];
+    for (const row of eligible) {
+      const r = await this.purgeOrg(row.org_id);
+      if (r.purged) purged.push(r);
+    }
+    return { count: purged.length, purged };
+  }
+
+  /** Invoke the guarded purge for one org id (no tenant context required). */
+  private async purgeOrg(orgId: string): Promise<PurgeResult> {
+    const row = (
+      await this.db.query<{ purged: boolean; org_name: string | null; row_counts: Record<string, number> }>(
+        `select purged, org_name, row_counts from purge_closed_org($1)`,
+        [orgId],
+      )
+    )[0];
+    return {
+      orgId,
+      purged: row?.purged ?? false,
+      orgName: row?.org_name ?? null,
+      rowCounts: row?.row_counts ?? {},
+    };
   }
 }

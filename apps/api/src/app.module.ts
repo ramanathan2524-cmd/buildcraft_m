@@ -61,6 +61,7 @@ import { LeaveModule } from './modules/leave/leave.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { AccountModule } from './modules/account/account.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 
 @Module({
   imports: [
@@ -120,6 +121,7 @@ import { AccountModule } from './modules/account/account.module';
     ReportsModule,
     SubscriptionsModule,
     AccountModule,
+    PaymentsModule,
   ],
   providers: [
     // Guard chain runs in this order:

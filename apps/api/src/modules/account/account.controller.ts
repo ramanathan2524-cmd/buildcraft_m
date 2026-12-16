@@ -32,4 +32,14 @@ export class AccountController {
   async reopen(@CurrentContext() ctx: RequestContext) {
     return { data: await this.account.reopen(ctx) };
   }
+
+  /**
+   * Irreversibly purge this org once the closure grace period has lapsed. Only
+   * ever erases the caller's own org; refused while the grace period is live.
+   */
+  @Post('purge')
+  @RequirePermission('org:administer')
+  async purge(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.account.purgeSelf(ctx) };
+  }
 }

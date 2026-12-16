@@ -507,6 +507,34 @@ export class SubscriptionsService {
     });
   }
 
+  /**
+   * Renew the subscription only if its billing period has ended — the behavior
+   * the `subscription_billing` scheduled job wants. A canceled subscription, or
+   * one whose period has not yet closed, is a no-op. Keeps the tenant intact, so
+   * it runs safely inside the per-org scheduled-jobs runner. Accepts the runner's
+   * minimal context shape.
+   */
+  async autoRenew(
+    ctx: { orgId: string | null; userId: string },
+  ): Promise<{ renewed: boolean; invoiceNumber?: string | null; reason?: string }> {
+    const orgId = this.requireOrg(ctx as RequestContext);
+    const due = await this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const row = (
+        await client.query(`select status, current_period_end from subscriptions where org_id = $1`, [orgId])
+      ).rows[0] as { status: SubStatus; current_period_end: string | null } | undefined;
+      if (!row) return { ok: false as const, reason: 'no subscription' };
+      if (row.status === 'canceled') return { ok: false as const, reason: 'canceled' };
+      if (!row.current_period_end) return { ok: false as const, reason: 'no billing period' };
+      if (Date.parse(row.current_period_end) > Date.now()) {
+        return { ok: false as const, reason: 'not yet due' };
+      }
+      return { ok: true as const };
+    });
+    if (!due.ok) return { renewed: false, reason: due.reason };
+    const result = await this.renew({ orgId, userId: ctx.userId, token: '' });
+    return { renewed: true, invoiceNumber: result.invoice?.number ?? null };
+  }
+
   /** Subscription invoices, most recent first. */
   async listInvoices(ctx: RequestContext): Promise<Invoice[]> {
     const orgId = this.requireOrg(ctx);

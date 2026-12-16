@@ -3091,6 +3091,22 @@ export async function voidSubscriptionInvoice(orgId: string, id: string): Promis
   return (await apiFetch<{ data: SubscriptionInvoice }>(`/subscription/invoices/${id}/void`, orgId, { method: 'POST', body: '{}' })).data;
 }
 
+// --- Invoice payment via the payment provider (phase 8) --------------------
+export interface CheckoutResult {
+  intentId: string;
+  invoiceId: string;
+  provider: string;
+  providerRef: string;
+  clientSecret: string;
+  amountCents: number;
+  currency: string;
+  status: string;
+}
+/** Open a payment intent for an invoice; the client secret completes the charge at the provider. */
+export async function checkoutInvoice(orgId: string, id: string): Promise<CheckoutResult> {
+  return (await apiFetch<{ data: CheckoutResult }>(`/subscription/invoices/${id}/checkout`, orgId, { method: 'POST', body: '{}' })).data;
+}
+
 // --- Account offboarding (phase 8) -----------------------------------------
 export interface ClosureStatus {
   status: 'active' | 'pending' | 'canceled' | 'purged';
@@ -3109,4 +3125,14 @@ export async function closeAccount(orgId: string, reason?: string): Promise<Clos
 }
 export async function reopenAccount(orgId: string): Promise<ClosureStatus> {
   return (await apiFetch<{ data: ClosureStatus }>('/account/reopen', orgId, { method: 'POST', body: '{}' })).data;
+}
+export interface PurgeResult {
+  orgId: string;
+  purged: boolean;
+  orgName: string | null;
+  rowCounts: Record<string, number>;
+}
+/** Irreversibly purge this org once its closure grace period has lapsed. */
+export async function purgeAccount(orgId: string): Promise<PurgeResult> {
+  return (await apiFetch<{ data: PurgeResult }>('/account/purge', orgId, { method: 'POST', body: '{}' })).data;
 }

@@ -5,11 +5,13 @@ import { useOrg } from '../OrgProvider';
 import {
   cancelSubscription,
   changePlan,
+  checkoutInvoice,
   closeAccount,
   type ClosureStatus,
   exportAccount,
   getAccountClosure,
   getSubscription,
+  purgeAccount,
   reopenAccount,
   type SubscriptionInvoice,
   listSubscriptionInvoices,
@@ -46,6 +48,7 @@ export default function SubscriptionPage() {
   const [invoices, setInvoices] = useState<SubscriptionInvoice[]>([]);
   const [closure, setClosure] = useState<ClosureStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [seats, setSeats] = useState('');
 
@@ -88,6 +91,27 @@ export default function SubscriptionPage() {
     }
   }
 
+  async function startCheckout(invoiceId: string) {
+    if (!activeOrg) return;
+    setBusy(true);
+    try {
+      const c = await checkoutInvoice(activeOrg.id, invoiceId);
+      // In production the client secret is handed to the provider's SDK to
+      // capture the card; the invoice is marked paid when the provider's signed
+      // webhook arrives. Here we surface the intent so the flow is visible.
+      setNotice(
+        `Payment intent opened via ${c.provider} for ₹${(c.amountCents / 100).toLocaleString('en-IN')}.\n` +
+          `Reference: ${c.providerRef}\nComplete the payment with the provider; the invoice settles on their webhook.`,
+      );
+      setError(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Checkout failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function downloadExport() {
     if (!activeOrg) return;
     setBusy(true);
@@ -120,6 +144,11 @@ export default function SubscriptionPage() {
         Your plan, seat &amp; project entitlements, live usage and the billing lifecycle.
       </p>
       {error && <p className="bc-error">{error}</p>}
+      {notice && (
+        <p className="bc-card" style={{ borderLeft: '3px solid #1f5fa8', fontSize: 13, whiteSpace: 'pre-wrap' }}>
+          {notice}
+        </p>
+      )}
 
       {view && ent && sub && (
         <>
@@ -275,6 +304,11 @@ export default function SubscriptionPage() {
                         <td style={{ textAlign: 'right' }}>
                           {inv.status === 'open' && (
                             <span style={{ display: 'inline-flex', gap: 6 }}>
+                              {inv.amountCents > 0 && (
+                                <button className="bc-btn" disabled={busy} onClick={() => void startCheckout(inv.id)}>
+                                  Pay by card
+                                </button>
+                              )}
                               <button className="bc-btn" disabled={busy} onClick={() => void run(() => paySubscriptionInvoice(activeOrg.id, inv.id))}>
                                 Mark paid
                               </button>
@@ -344,11 +378,36 @@ export default function SubscriptionPage() {
                   <p className="bc-muted" style={{ margin: 0, fontSize: 13 }}>
                     Your subscription is canceled. You can reopen the account until the purge date.
                   </p>
-                  <div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button className="bc-btn" disabled={busy} onClick={() => void run(() => reopenAccount(activeOrg.id))}>
                       Reopen account
                     </button>
+                    {closure.scheduledPurgeAt && new Date(closure.scheduledPurgeAt).getTime() <= Date.now() && (
+                      <button
+                        className="bc-btn"
+                        disabled={busy}
+                        style={{ background: '#7a1212' }}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              'Permanently delete this account and ALL its data now? This cannot be undone.',
+                            )
+                          ) {
+                            void run(async () => {
+                              await purgeAccount(activeOrg.id);
+                              setNotice('Account purged. All data for this organization has been erased.');
+                            });
+                          }
+                        }}
+                      >
+                        Purge now (irreversible)
+                      </button>
+                    )}
                   </div>
+                  <p className="bc-muted" style={{ margin: 0, fontSize: 12 }}>
+                    After the purge date the account can be permanently deleted — by you here, or automatically by the
+                    platform retention sweep.
+                  </p>
                 </div>
               ) : (
                 <div style={{ display: 'grid', gap: 8 }}>
