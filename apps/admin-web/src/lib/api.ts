@@ -3022,6 +3022,7 @@ export interface SubscriptionView {
   };
   plan: Plan;
   entitlements: Entitlements;
+  storage?: { usedBytes: number; limitBytes: number | null };
 }
 export interface SubscriptionEvent {
   event: string;

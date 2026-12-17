@@ -9,6 +9,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { DbService } from '../../db/db.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { ReserveMediaDto } from './dto/reserve-media.dto';
 import { FinalizeMediaDto } from './dto/finalize-media.dto';
 import { STORAGE_PORT, StoragePort } from './storage/storage.port';
@@ -54,6 +55,7 @@ export class MediaService {
   constructor(
     private readonly db: DbService,
     @Inject(STORAGE_PORT) private readonly storage: StoragePort,
+    private readonly subscriptions: SubscriptionsService,
   ) {}
 
   private requireOrg(ctx: Ctx): string {
@@ -88,6 +90,8 @@ export class MediaService {
       if (!(await this.isProjectMember(client, dto.projectId, ctx.userId))) {
         throw new ForbiddenException('Not a member of this project');
       }
+      // Enforce the plan's storage entitlement before reserving the object.
+      await this.subscriptions.assertCanStore(client, orgId, dto.byteSize);
       return (
         await client.query(
           `insert into media_assets

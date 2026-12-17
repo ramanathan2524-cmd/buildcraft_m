@@ -15,7 +15,10 @@ import {
   type Entitlements,
   hasFeature,
   invoiceAmountCents,
+  isActive,
   type Plan,
+  storageExceeded,
+  storageLimitBytes,
   type SubStatus,
   type Subscription,
   type Usage,
@@ -78,6 +81,8 @@ export interface SubscriptionView {
   subscription: Subscription;
   plan: Plan;
   entitlements: Entitlements;
+  /** Live storage consumption vs the plan limit (bytes); limit null = unlimited. */
+  storage?: { usedBytes: number; limitBytes: number | null };
 }
 
 export interface Invoice {
@@ -186,7 +191,13 @@ export class SubscriptionsService {
       if (!loaded) throw new NotFoundException('This organization has no subscription');
       const usage = await this.usage(client);
       const entitlements = computeEntitlements(loaded.plan, loaded.sub, usage, new Date().toISOString());
-      return { subscription: loaded.sub, plan: loaded.plan, entitlements };
+      const usedBytes = await this.storageUsageBytes(client);
+      return {
+        subscription: loaded.sub,
+        plan: loaded.plan,
+        entitlements,
+        storage: { usedBytes, limitBytes: storageLimitBytes(loaded.plan.storageGb) },
+      };
     });
   }
 
@@ -616,6 +627,49 @@ export class SubscriptionsService {
     if (ent.atLimit.projects) {
       throw new HttpException(
         `Project limit reached for this plan (${ent.limits.projects}). Upgrade to add more.`,
+        HttpStatus.PAYMENT_REQUIRED,
+      );
+    }
+  }
+
+  /**
+   * Current storage consumption for the org, in bytes: the committed size of
+   * uploaded/verified objects plus the reserved size of in-flight reservations,
+   * so a burst of reservations cannot overshoot the plan. Rejected/quarantined
+   * objects do not count. RLS scopes the sum to the tenant.
+   */
+  async storageUsageBytes(client: PoolClient): Promise<number> {
+    const row = (
+      await client.query(
+        `select coalesce(sum(coalesce(size_bytes, reserved_size_bytes, 0)), 0)::bigint as used
+           from media_assets
+          where status in ('reserved', 'uploaded', 'verified')`,
+      )
+    ).rows[0] as { used: string };
+    return Number(row.used);
+  }
+
+  /**
+   * Throw 402 unless the org may store `addBytes` more under its plan. No
+   * subscription → unconstrained; a non-active subscription is refused; an
+   * unlimited plan always passes. Enforced at upload reservation.
+   */
+  async assertCanStore(client: PoolClient, orgId: string, addBytes: number): Promise<void> {
+    const loaded = await this.load(client, orgId);
+    if (!loaded) return; // no subscription → unconstrained
+    if (!isActive(loaded.sub, new Date().toISOString())) {
+      throw new HttpException(
+        'This organization’s subscription is not active. Renew to upload files.',
+        HttpStatus.PAYMENT_REQUIRED,
+      );
+    }
+    if (loaded.plan.storageGb === null) return; // unlimited
+    const used = await this.storageUsageBytes(client);
+    if (storageExceeded(loaded.plan.storageGb, used, addBytes)) {
+      const limit = storageLimitBytes(loaded.plan.storageGb)!;
+      throw new HttpException(
+        `Storage limit reached for this plan (${loaded.plan.storageGb} GB). ` +
+          `Using ${(used / 1024 / 1024).toFixed(0)} MB of ${(limit / 1024 / 1024).toFixed(0)} MB. Upgrade for more.`,
         HttpStatus.PAYMENT_REQUIRED,
       );
     }

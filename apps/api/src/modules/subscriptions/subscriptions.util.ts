@@ -137,6 +137,27 @@ export function invoiceAmountCents(plan: Plan): InvoiceAmount {
   return { amountCents: Math.max(0, plan.monthlyPriceCents), custom: false };
 }
 
+// ── Storage metering ─────────────────────────────────────────────────────────
+
+/** Bytes in one gigabyte (binary). */
+export const BYTES_PER_GB = 1024 * 1024 * 1024;
+
+/** A plan's storage limit in bytes, or null when the plan is unlimited. */
+export function storageLimitBytes(storageGb: number | null): number | null {
+  return storageGb === null ? null : storageGb * BYTES_PER_GB;
+}
+
+/**
+ * Whether storing `addBytes` more would push an org past its plan's storage
+ * limit. Unlimited plans (null) never exceed; a non-positive addition never
+ * exceeds on its own.
+ */
+export function storageExceeded(storageGb: number | null, usedBytes: number, addBytes: number): boolean {
+  const limit = storageLimitBytes(storageGb);
+  if (limit === null) return false;
+  return usedBytes + Math.max(0, addBytes) > limit;
+}
+
 // ── Lifecycle state machine ──────────────────────────────────────────────────
 
 const TRANSITIONS: Record<SubStatus, SubStatus[]> = {

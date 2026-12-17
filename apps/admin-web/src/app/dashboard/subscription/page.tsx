@@ -31,6 +31,10 @@ import {
 const money = (cents: number | null) =>
   cents === null ? 'Contact us' : cents === 0 ? 'Free' : `₹${(cents / 100).toLocaleString('en-IN')}/mo`;
 const lim = (n: number | null) => (n === null ? 'Unlimited' : String(n));
+const gb = (bytes: number) => {
+  const mb = bytes / 1024 / 1024;
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(0)} MB`;
+};
 
 const STATUS_COLOR: Record<string, string> = {
   active: '#1f7a4d',
@@ -179,7 +183,11 @@ export default function SubscriptionPage() {
               <Usage label="Projects" usage={ent.usage.projects} limit={ent.limits.projects} at={ent.atLimit.projects} />
               <div>
                 <div className="bc-muted" style={{ fontSize: 12 }}>Storage</div>
-                <div style={{ fontWeight: 700 }}>{lim(ent.limits.storageGb)}{ent.limits.storageGb !== null ? ' GB' : ''}</div>
+                <div style={{ fontWeight: 700 }}>
+                  {view.storage ? gb(view.storage.usedBytes) : '0 GB'}
+                  {' / '}
+                  {ent.limits.storageGb === null ? '∞' : `${ent.limits.storageGb} GB`}
+                </div>
               </div>
             </div>
             {ent.features.length > 0 && (

@@ -9,9 +9,13 @@ import {
   invoiceAmountCents,
   isActive,
   type Plan,
+  storageExceeded,
+  storageLimitBytes,
   type Subscription,
   transitionEvent,
 } from '../subscriptions.util';
+
+const GB = 1024 * 1024 * 1024;
 
 const NOW = '2026-06-15T12:00:00.000Z';
 
@@ -145,5 +149,22 @@ describe('lifecycle state machine', () => {
     expect(transitionEvent('trialing', 'active')).toBe('activated');
     expect(transitionEvent('active', 'canceled')).toBe('canceled');
     expect(transitionEvent('active', 'past_due')).toBe('past_due');
+  });
+
+  it('computes storage limits and whether a write would exceed them', () => {
+    expect(storageLimitBytes(null)).toBeNull(); // unlimited
+    expect(storageLimitBytes(1)).toBe(GB);
+    expect(storageLimitBytes(10)).toBe(10 * GB);
+
+    // Unlimited plan never exceeds.
+    expect(storageExceeded(null, 999 * GB, GB)).toBe(false);
+    // Under the 1 GB limit with room → ok.
+    expect(storageExceeded(1, 500 * 1024 * 1024, 100 * 1024 * 1024)).toBe(false);
+    // Exactly at the limit → ok (not over).
+    expect(storageExceeded(1, GB, 0)).toBe(false);
+    // One byte over → exceeds.
+    expect(storageExceeded(1, GB, 1)).toBe(true);
+    // A negative/zero addition cannot exceed on its own.
+    expect(storageExceeded(1, GB, -5)).toBe(false);
   });
 });
