@@ -27,6 +27,10 @@ import '../features/equipment/equipment_screen.dart';
 import '../features/equipment/equipment_detail_screen.dart';
 import '../features/rfqs/rfqs_screen.dart';
 import '../features/rfqs/rfq_detail_screen.dart';
+import '../features/approvals/approvals_screen.dart';
+import '../features/chat/chat_screen.dart';
+import '../features/chat/channel_screen.dart';
+import '../features/leave/leave_screen.dart';
 import '../features/sync/sync_screen.dart';
 import '../features/org/org_providers.dart';
 
@@ -110,6 +114,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: '/rfqs/:id',
         builder: (_, state) => RfqDetailScreen(id: state.pathParameters['id']!),
       ),
+      GoRoute(path: '/approvals', builder: (_, __) => const ApprovalsScreen()),
+      GoRoute(path: '/chat', builder: (_, __) => const ChatScreen()),
+      GoRoute(
+        path: '/chat/:id',
+        builder: (_, state) =>
+            ChannelScreen(channelId: state.pathParameters['id']!, title: state.extra as String?),
+      ),
+      GoRoute(path: '/leave', builder: (_, __) => const LeaveScreen()),
       GoRoute(path: '/sync', builder: (_, __) => const SyncScreen()),
     ],
   );

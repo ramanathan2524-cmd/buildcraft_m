@@ -39,6 +39,15 @@ class HomeScreen extends ConsumerWidget {
       _Action('Transmittals', Icons.outgoing_mail, '/transmittals', BrandColors.secondary),
       _Action('RFQs', Icons.request_quote, '/rfqs', BrandColors.info),
     ];
+    // Available to every role, workers included.
+    const team = <_Action>[
+      _Action('Team chat', Icons.forum, '/chat', BrandColors.info),
+      _Action('My leave', Icons.beach_access, '/leave', BrandColors.secondary),
+    ];
+    // Manager / approver surfaces.
+    const manage = <_Action>[
+      _Action('Approvals', Icons.verified_user, '/approvals', BrandColors.success),
+    ];
 
     return Scaffold(
       body: SafeArea(
@@ -56,6 +65,9 @@ class HomeScreen extends ConsumerWidget {
                   children: [
                     const SectionHeader('On site'),
                     _Grid(actions: field, big: isWorker),
+                    const SizedBox(height: 24),
+                    const SectionHeader('Team & me'),
+                    const _Grid(actions: team, big: false),
                     if (!isWorker) ...[
                       const SizedBox(height: 24),
                       const SectionHeader('Quality & field'),
@@ -63,6 +75,9 @@ class HomeScreen extends ConsumerWidget {
                       const SizedBox(height: 24),
                       const SectionHeader('Documents & procurement'),
                       const _Grid(actions: documents, big: false),
+                      const SizedBox(height: 24),
+                      const SectionHeader('Manage'),
+                      const _Grid(actions: manage, big: false),
                     ],
                   ],
                 ),
