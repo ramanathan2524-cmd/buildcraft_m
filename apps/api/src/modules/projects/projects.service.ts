@@ -41,6 +41,29 @@ export class ProjectsService {
     );
   }
 
+  /**
+   * Lists only the projects the caller is an ACTIVE member of — the view a
+   * worker or site engineer needs on mobile, where `project:read` would
+   * otherwise expose every project in the org. Scoped by project_members, not
+   * just the tenant.
+   */
+  async listMine(ctx: { orgId: string | null; userId: string }): Promise<Project[]> {
+    if (!ctx.orgId) throw new ForbiddenException('No active organization');
+    return this.db.withTenant({ orgId: ctx.orgId, userId: ctx.userId }, (client) =>
+      client
+        .query(
+          `select ${PROJECT_COLS.split(', ').map((c) => `p.${c}`).join(', ')}
+             from projects p
+             join project_members pm on pm.project_id = p.id
+            where p.deleted_at is null
+              and pm.user_id = current_user_id()
+              and pm.status = 'active'
+            order by p.created_at desc`,
+        )
+        .then((r) => r.rows as Project[]),
+    );
+  }
+
   /** Creates a project. org_id is forced to current_org_id() — never client-supplied. */
   async create(
     ctx: { orgId: string | null; userId: string },

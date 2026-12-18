@@ -16,6 +16,19 @@ export class ProjectsController {
     return { data: await this.projects.list(ctx) };
   }
 
+  /**
+   * Only the projects the caller is an active member of — the mobile worker
+   * view. Intentionally NOT gated by `project:read`: a field worker lacks that
+   * org-wide permission, yet must see the projects they are assigned to. Project
+   * membership is itself the authorization, and the result is self-scoped to the
+   * caller, so it exposes nothing beyond their own assignments. Requires an
+   * active org (X-Org-Id + membership, enforced by the tenant guard).
+   */
+  @Get('mine')
+  async listMine(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.projects.listMine(ctx) };
+  }
+
   @Post()
   @RequirePermission('project:create')
   async create(@CurrentContext() ctx: RequestContext, @Body() dto: CreateProjectDto) {

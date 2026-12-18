@@ -274,9 +274,13 @@ _Full local validation run on 2026-12-15 (Docker Postgres `supabase/postgres:15.
   decimal/state-machine/validation logic — run without a database (incl. the
   mock payment provider's HMAC webhook verification, the subscription-billing
   job dispatch, the storage-limit metering maths, and signup slug derivation).
-- **HTTP e2e tests pass — 403 across 69 files** (`scripts/validate-e2e.sh`):
+- **HTTP e2e tests pass — 407 across 70 files** (`scripts/validate-e2e.sh`):
   the real NestJS app is booted against the migrated+seeded database, exercised
   through the restricted runtime role with genuinely-signed JWTs and live RLS.
+  (Includes `projects-mine.e2e.ts`: the member-scoped `GET /projects/mine`
+  returns exactly the caller's assigned projects and is authorized by project
+  membership — not `project:read` — so field workers, who lack that permission,
+  still see their own projects and nothing else.)
   Each test file runs against its own clone of a pristine migrated template DB
   (`test/e2e/reset-db.ts`), so there is no cross-file state leakage.
 - Repo-wide `pnpm -r typecheck` **passes** (`@buildcraft/design-tokens`,
