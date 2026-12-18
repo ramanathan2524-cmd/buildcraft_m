@@ -35,6 +35,10 @@ import '../features/meetings/meetings_screen.dart';
 import '../features/meetings/meeting_detail_screen.dart';
 import '../features/assets/assets_screen.dart';
 import '../features/assets/asset_detail_screen.dart';
+import '../features/maintenance/maintenance_screen.dart';
+import '../features/handover/handover_screen.dart';
+import '../features/handover/handover_detail_screen.dart';
+import '../features/portfolio/portfolio_screen.dart';
 import '../features/sync/sync_screen.dart';
 import '../features/org/org_providers.dart';
 
@@ -136,6 +140,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: '/assets/:id',
         builder: (_, state) => AssetDetailScreen(id: state.pathParameters['id']!),
       ),
+      GoRoute(path: '/maintenance', builder: (_, __) => const MaintenanceScreen()),
+      GoRoute(path: '/handover', builder: (_, __) => const HandoverScreen()),
+      GoRoute(
+        path: '/handover/:id',
+        builder: (_, state) => HandoverDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/portfolio', builder: (_, __) => const PortfolioScreen()),
       GoRoute(path: '/sync', builder: (_, __) => const SyncScreen()),
     ],
   );

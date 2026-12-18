@@ -33,6 +33,7 @@ class HomeScreen extends ConsumerWidget {
       _Action('Equipment', Icons.precision_manufacturing, '/equipment', BrandColors.warning),
       _Action('Assets', Icons.inventory_2, '/assets', BrandColors.secondary),
       _Action('Meetings', Icons.groups_2, '/meetings', BrandColors.info),
+      _Action('Maintenance', Icons.build_circle, '/maintenance', BrandColors.warning),
     ];
     const documents = <_Action>[
       _Action('RFIs', Icons.help_outline, '/rfis', BrandColors.info),
@@ -40,6 +41,7 @@ class HomeScreen extends ConsumerWidget {
       _Action('Submittals', Icons.upload_file, '/submittals', BrandColors.warning),
       _Action('Transmittals', Icons.outgoing_mail, '/transmittals', BrandColors.secondary),
       _Action('RFQs', Icons.request_quote, '/rfqs', BrandColors.info),
+      _Action('Handover', Icons.handshake, '/handover', BrandColors.success),
     ];
     // Available to every role, workers included.
     const team = <_Action>[
@@ -49,6 +51,7 @@ class HomeScreen extends ConsumerWidget {
     // Manager / approver surfaces.
     const manage = <_Action>[
       _Action('Approvals', Icons.verified_user, '/approvals', BrandColors.success),
+      _Action('Portfolio', Icons.dashboard, '/portfolio', BrandColors.secondary),
     ];
 
     return Scaffold(
