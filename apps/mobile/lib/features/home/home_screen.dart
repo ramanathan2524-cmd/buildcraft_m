@@ -47,6 +47,8 @@ class HomeScreen extends ConsumerWidget {
     const team = <_Action>[
       _Action('Team chat', Icons.forum, '/chat', BrandColors.info),
       _Action('My leave', Icons.beach_access, '/leave', BrandColors.secondary),
+      _Action('Notifications', Icons.notifications, '/notifications', BrandColors.warning),
+      _Action('Support', Icons.support_agent, '/support', BrandColors.info),
     ];
     // Manager / approver surfaces.
     const manage = <_Action>[

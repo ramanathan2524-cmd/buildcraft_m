@@ -39,6 +39,9 @@ import '../features/maintenance/maintenance_screen.dart';
 import '../features/handover/handover_screen.dart';
 import '../features/handover/handover_detail_screen.dart';
 import '../features/portfolio/portfolio_screen.dart';
+import '../features/support/support_screen.dart';
+import '../features/support/ticket_detail_screen.dart';
+import '../features/notifications/notifications_screen.dart';
 import '../features/sync/sync_screen.dart';
 import '../features/org/org_providers.dart';
 
@@ -147,6 +150,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => HandoverDetailScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(path: '/portfolio', builder: (_, __) => const PortfolioScreen()),
+      GoRoute(path: '/support', builder: (_, __) => const SupportScreen()),
+      GoRoute(
+        path: '/support/:id',
+        builder: (_, state) => TicketDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/notifications', builder: (_, __) => const NotificationsScreen()),
       GoRoute(path: '/sync', builder: (_, __) => const SyncScreen()),
     ],
   );
