@@ -2,6 +2,7 @@ import { Body, Controller, Get, Post } from '@nestjs/common';
 import { CurrentContext } from '../../common/decorators/current-user.decorator';
 import type { RequestContext } from '../../common/tenant/tenant-context';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
+import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { OnboardingService } from './onboarding.service';
 
 /**
@@ -34,6 +35,21 @@ export class OnboardingController {
   async accept(@CurrentContext() ctx: RequestContext, @Body() dto: AcceptInvitationDto) {
     return {
       data: await this.onboarding.accept({ userId: ctx.userId, email: ctx.email }, dto.token),
+    };
+  }
+
+  /**
+   * Self-service signup: the authenticated user creates a new organization,
+   * becomes its OrganizationOwner and the org is provisioned with a subscription.
+   * No active org / permission required — this is how the first org is made.
+   */
+  @Post('organizations')
+  async createOrganization(@CurrentContext() ctx: RequestContext, @Body() dto: CreateOrganizationDto) {
+    return {
+      data: await this.onboarding.createOrganization(
+        { userId: ctx.userId, email: ctx.email },
+        { name: dto.name, slug: dto.slug, plan: dto.plan },
+      ),
     };
   }
 }

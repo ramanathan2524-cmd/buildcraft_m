@@ -1,10 +1,24 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { DbService } from '../../db/db.service';
+
+/** Derive a URL-safe slug from free text; empty input falls back to `org`. */
+export function slugify(input: string): string {
+  const s = input
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+  return s.length >= 2 ? s : 'org';
+}
 
 export interface PendingInvitation {
   id: string;
@@ -152,5 +166,41 @@ export class OnboardingService {
         return { orgId: inv.org_id, roleKey: inv.role_key };
       },
     );
+  }
+
+  /**
+   * Self-service signup: create a new organization owned by the authenticated
+   * user and provision it with a subscription. Delegates the whole bootstrap to
+   * the SECURITY DEFINER `provision_organization` (the runtime role cannot insert
+   * a tenant directly). The slug is derived from the name when not supplied, and
+   * a slug collision is retried with a short random suffix.
+   */
+  async createOrganization(
+    user: { userId: string; email?: string },
+    input: { name: string; slug?: string; plan?: string },
+  ): Promise<{ orgId: string; slug: string; plan: string }> {
+    const plan = input.plan ?? 'free';
+    const base = input.slug ? slugify(input.slug) : slugify(input.name);
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const slug = attempt === 0 ? base : `${base}-${randomBytes(3).toString('hex')}`.slice(0, 60);
+      try {
+        const rows = await this.db.query<{ org_id: string }>(
+          'select provision_organization($1, $2, $3, $4, $5) as org_id',
+          [user.userId, user.email ?? null, input.name, slug, plan],
+        );
+        return { orgId: rows[0].org_id, slug, plan };
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        // 23505 = unique_violation (slug taken): retry with a suffix unless the
+        // caller pinned an explicit slug (then surface the conflict).
+        if (code === '23505' && !input.slug && attempt < 4) continue;
+        if (code === '23505') throw new ConflictException(`The slug "${slug}" is already taken`);
+        if (code === '22023') throw new BadRequestException('Invalid organization name or slug');
+        if (code === '23503') throw new BadRequestException(`Unknown plan: ${plan}`);
+        throw e;
+      }
+    }
+    throw new ConflictException('Could not allocate a unique organization slug — try a different name');
   }
 }

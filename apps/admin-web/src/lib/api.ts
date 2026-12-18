@@ -162,6 +162,20 @@ export async function acceptInvitation(token: string): Promise<{ orgId: string }
   ).data;
 }
 
+/** Self-service: create a new organization owned by the signed-in user. */
+export async function createOrganization(input: {
+  name: string;
+  slug?: string;
+  plan?: string;
+}): Promise<{ orgId: string; slug: string; plan: string }> {
+  return (
+    await apiFetch<{ data: { orgId: string; slug: string; plan: string } }>('/onboarding/organizations', undefined, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  ).data;
+}
+
 export interface AttendanceRecord {
   id: string;
   project_id: string;
