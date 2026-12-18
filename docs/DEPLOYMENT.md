@@ -197,6 +197,21 @@ unset. (An org owner can also purge their own org once eligible from
 `/dashboard/subscription`.) Schedule it daily. A SECURITY DEFINER function
 re-checks the precondition, so a live or in-grace tenant can never be erased.
 
+### 7c. Platform operator console (cross-tenant, read)
+
+The same `PLATFORM_ADMIN_KEY` authorizes read-only cross-tenant reporting for
+running the SaaS:
+
+```
+GET /api/v1/platform/overview        (header: x-platform-key: <PLATFORM_ADMIN_KEY>)
+GET /api/v1/platform/organizations   (same header; ?limit=1..500)
+```
+
+`overview` returns org/subscription counts, the purge queue size and estimated
+MRR; `organizations` lists every tenant with its plan, lifecycle and closure
+state. These are **not** part of any tenant and are never exposed to an org
+user — call them from an internal operator tool, not the tenant admin web.
+
 ---
 
 ## 8. Go-live checklist (Phase 9)

@@ -1,6 +1,6 @@
-import { Controller, ForbiddenException, Headers, Post } from '@nestjs/common';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { Controller, Headers, Post } from '@nestjs/common';
 import { Public } from '../../common/decorators/public.decorator';
+import { assertPlatformKey } from '../../common/platform/platform-key';
 import { AccountService } from './account.service';
 
 /**
@@ -18,20 +18,10 @@ import { AccountService } from './account.service';
 export class PlatformPurgeController {
   constructor(private readonly account: AccountService) {}
 
-  private authorize(provided: string | undefined): void {
-    const expected = process.env.PLATFORM_ADMIN_KEY;
-    if (!expected || !provided) throw new ForbiddenException('Platform key required');
-    // Hash both sides to a fixed width so the compare is constant-time and
-    // length-independent.
-    const a = createHash('sha256').update(expected).digest();
-    const b = createHash('sha256').update(provided).digest();
-    if (!timingSafeEqual(a, b)) throw new ForbiddenException('Invalid platform key');
-  }
-
   @Public()
   @Post('tick')
   async tick(@Headers('x-platform-key') key: string | undefined) {
-    this.authorize(key);
+    assertPlatformKey(key);
     return { data: await this.account.purgeEligible() };
   }
 }
