@@ -33,6 +33,17 @@ export interface ChecklistItem {
   done: boolean;
 }
 
+export interface TaskComment {
+  id: string;
+  task_id: string;
+  body: string;
+  created_by: string | null;
+  created_at: string;
+  edited_at: string | null;
+}
+
+const COMMENT_COLS = `id, task_id, body, created_by, created_at, edited_at`;
+
 const COLS = `id, project_id, activity_id, title, description, assignee_id,
   priority, status, due_at, version, created_at`;
 
@@ -188,7 +199,10 @@ export class TasksService {
     );
   }
 
-  async get(ctx: Ctx, id: string): Promise<{ task: Task; checklist: ChecklistItem[] }> {
+  async get(
+    ctx: Ctx,
+    id: string,
+  ): Promise<{ task: Task; checklist: ChecklistItem[]; comments: TaskComment[] }> {
     const orgId = this.requireOrg(ctx);
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const task = (await client.query(`select ${COLS} from tasks where id = $1`, [id]))
@@ -201,7 +215,14 @@ export class TasksService {
           [id],
         )
       ).rows as ChecklistItem[];
-      return { task, checklist };
+      const comments = (
+        await client.query(
+          `select ${COMMENT_COLS} from task_comments
+             where task_id = $1 order by created_at`,
+          [id],
+        )
+      ).rows as TaskComment[];
+      return { task, checklist, comments };
     });
   }
 
@@ -305,6 +326,68 @@ export class TasksService {
       ).rows[0] as ChecklistItem | undefined;
       if (!row) throw new NotFoundException('Checklist item not found');
       return row;
+    });
+  }
+
+  async listComments(ctx: Ctx, taskId: string): Promise<TaskComment[]> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const exists = (await client.query('select 1 from tasks where id = $1', [taskId])).rows.length;
+      if (!exists) throw new NotFoundException('Task not found');
+      return (
+        await client.query(
+          `select ${COMMENT_COLS} from task_comments
+             where task_id = $1 order by created_at`,
+          [taskId],
+        )
+      ).rows as TaskComment[];
+    });
+  }
+
+  async addComment(ctx: Ctx, taskId: string, body: string): Promise<TaskComment> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const exists = (await client.query('select 1 from tasks where id = $1', [taskId])).rows.length;
+      if (!exists) throw new NotFoundException('Task not found');
+      const comment = (
+        await client.query(
+          `insert into task_comments (org_id, task_id, body, created_by)
+             values (current_org_id(), $1, $2, current_user_id())
+           returning ${COMMENT_COLS}`,
+          [taskId, body],
+        )
+      ).rows[0] as TaskComment;
+      await client.query(
+        `insert into audit_log (org_id, actor_id, action, resource_type, resource_id, after)
+           values (current_org_id(), current_user_id(), 'task.comment', 'task', $1, $2)`,
+        [taskId, JSON.stringify({ commentId: comment.id })],
+      );
+      return comment;
+    });
+  }
+
+  /** Edit a comment — author only. */
+  async editComment(ctx: Ctx, taskId: string, commentId: string, body: string): Promise<TaskComment> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const existing = (
+        await client.query(
+          `select created_by from task_comments where id = $1 and task_id = $2`,
+          [commentId, taskId],
+        )
+      ).rows[0] as { created_by: string | null } | undefined;
+      if (!existing) throw new NotFoundException('Comment not found');
+      const me = (await client.query('select current_user_id() as id')).rows[0] as { id: string };
+      if (existing.created_by !== me.id) {
+        throw new ForbiddenException('Only the author can edit a comment');
+      }
+      return (
+        await client.query(
+          `update task_comments set body = $3, edited_at = now()
+             where id = $1 and task_id = $2 returning ${COMMENT_COLS}`,
+          [commentId, taskId, body],
+        )
+      ).rows[0] as TaskComment;
     });
   }
 }

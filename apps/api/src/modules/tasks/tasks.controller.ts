@@ -15,6 +15,7 @@ import type { RequestContext } from '../../common/tenant/tenant-context';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { AddChecklistItemDto, UpdateChecklistItemDto } from './dto/checklist.dto';
+import { AddTaskCommentDto, EditTaskCommentDto } from './dto/comment.dto';
 import { TasksService } from './tasks.service';
 
 @Controller('tasks')
@@ -87,5 +88,34 @@ export class TasksController {
     @Body() dto: UpdateChecklistItemDto,
   ) {
     return { data: await this.tasks.setChecklistItemDone(ctx, id, itemId, dto.done) };
+  }
+
+  // Comments: a read-level collaboration thread, so task:read (not task:update)
+  // — field workers, who lack task:update, can still discuss their work.
+  @Get(':id/comments')
+  @RequirePermission('task:read')
+  async listComments(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.tasks.listComments(ctx, id) };
+  }
+
+  @Post(':id/comments')
+  @RequirePermission('task:read')
+  async addComment(
+    @CurrentContext() ctx: RequestContext,
+    @Param('id') id: string,
+    @Body() dto: AddTaskCommentDto,
+  ) {
+    return { data: await this.tasks.addComment(ctx, id, dto.body) };
+  }
+
+  @Patch(':id/comments/:commentId')
+  @RequirePermission('task:read')
+  async editComment(
+    @CurrentContext() ctx: RequestContext,
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body() dto: EditTaskCommentDto,
+  ) {
+    return { data: await this.tasks.editComment(ctx, id, commentId, dto.body) };
   }
 }
