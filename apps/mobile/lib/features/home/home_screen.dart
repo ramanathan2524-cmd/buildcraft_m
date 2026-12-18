@@ -31,6 +31,8 @@ class HomeScreen extends ConsumerWidget {
       _Action('Daily reports', Icons.article, '/daily-reports', BrandColors.info),
       _Action('NCRs', Icons.rule, '/ncrs', BrandColors.danger),
       _Action('Equipment', Icons.precision_manufacturing, '/equipment', BrandColors.warning),
+      _Action('Assets', Icons.inventory_2, '/assets', BrandColors.secondary),
+      _Action('Meetings', Icons.groups_2, '/meetings', BrandColors.info),
     ];
     const documents = <_Action>[
       _Action('RFIs', Icons.help_outline, '/rfis', BrandColors.info),

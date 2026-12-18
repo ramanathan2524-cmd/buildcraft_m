@@ -31,6 +31,10 @@ import '../features/approvals/approvals_screen.dart';
 import '../features/chat/chat_screen.dart';
 import '../features/chat/channel_screen.dart';
 import '../features/leave/leave_screen.dart';
+import '../features/meetings/meetings_screen.dart';
+import '../features/meetings/meeting_detail_screen.dart';
+import '../features/assets/assets_screen.dart';
+import '../features/assets/asset_detail_screen.dart';
 import '../features/sync/sync_screen.dart';
 import '../features/org/org_providers.dart';
 
@@ -122,6 +126,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             ChannelScreen(channelId: state.pathParameters['id']!, title: state.extra as String?),
       ),
       GoRoute(path: '/leave', builder: (_, __) => const LeaveScreen()),
+      GoRoute(path: '/meetings', builder: (_, __) => const MeetingsScreen()),
+      GoRoute(
+        path: '/meetings/:id',
+        builder: (_, state) => MeetingDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/assets', builder: (_, __) => const AssetsScreen()),
+      GoRoute(
+        path: '/assets/:id',
+        builder: (_, state) => AssetDetailScreen(id: state.pathParameters['id']!),
+      ),
       GoRoute(path: '/sync', builder: (_, __) => const SyncScreen()),
     ],
   );
