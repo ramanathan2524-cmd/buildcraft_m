@@ -41,15 +41,31 @@ pnpm install
 
 ## 2. Get your connection string
 
-In the dashboard: **Project Settings → Database → Connection string → URI**.
+In the dashboard: **Project Settings → Database → Connection string**.
 
-It looks like:
+You'll see two kinds. Pick based on your machine's network:
+
+- **Direct connection** (`db.<project-ref>.supabase.co:5432`) — simplest, but
+  Supabase now serves this over **IPv6 only**. Use it only if your network has
+  IPv6 (many home/office/CI networks don't).
+- **Session pooler** (`...pooler.supabase.com:5432`, username
+  `postgres.<project-ref>`) — **works over IPv4**, so this is the safe default
+  for most machines. Select **Mode: Session** (not Transaction) for setup.
 
 ```
+# Direct (IPv6):
 postgresql://postgres:<YOUR-DB-PASSWORD>@db.<project-ref>.supabase.co:5432/postgres
+# Session pooler (IPv4 — recommended):
+postgresql://postgres.<project-ref>:<YOUR-DB-PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres
 ```
 
-Copy it — this is the **admin** URL (used once, for setup only).
+Copy whichever you'll use — this is the **admin** URL (used once, for setup
+only). The setup script handles both forms, including the pooler's
+`.<project-ref>` username suffix, and prints a matching runtime URL.
+
+> If `db-setup.sh` or the API hangs then fails with "network unreachable" or a
+> connection timeout, you're on the IPv6 direct URL without IPv6 — switch to the
+> Session pooler URL above.
 
 > Also grab, from **Project Settings → API**: the **Project URL**, the **anon
 > (publishable) key**, and the **service_role key**. You'll need these below.

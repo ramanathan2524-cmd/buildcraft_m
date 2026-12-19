@@ -80,8 +80,16 @@ psql_admin -c "alter role buildcraft_runtime with login password '${RUNTIME_PASS
 green "runtime role ready ✓"
 
 # Build the runtime connection string from the admin URL (same host/db, new user).
-# Strips any userinfo@ from the admin URL and substitutes the runtime creds.
-RUNTIME_URL="$(printf '%s' "$ADMIN_URL" | sed -E "s#://[^@/]*@#://buildcraft_runtime:${RUNTIME_PASSWORD}@#")"
+# Supabase's Session/Transaction pooler (Supavisor) uses a "dbuser.projectref"
+# username — e.g. postgres.abcdefgh — to route to the right project. When the
+# admin URL is a pooler URL we must keep that ".projectref" suffix on the runtime
+# user too (buildcraft_runtime.abcdefgh), or the pooler can't route the login.
+ADMIN_USER="$(printf '%s' "$ADMIN_URL" | sed -E 's#^[a-zA-Z]+://([^:@/]*).*#\1#')"
+case "$ADMIN_USER" in
+  *.*) TENANT_SUFFIX=".${ADMIN_USER#*.}" ;;   # pooler: carry the project ref over
+  *)   TENANT_SUFFIX="" ;;                     # direct connection: no suffix
+esac
+RUNTIME_URL="$(printf '%s' "$ADMIN_URL" | sed -E "s#://[^@/]*@#://buildcraft_runtime${TENANT_SUFFIX}:${RUNTIME_PASSWORD}@#")"
 
 echo
 green "========================  DATABASE READY  ========================"
