@@ -54,6 +54,8 @@ class HomeScreen extends ConsumerWidget {
     const manage = <_Action>[
       _Action('Approvals', Icons.verified_user, '/approvals', BrandColors.success),
       _Action('Portfolio', Icons.dashboard, '/portfolio', BrandColors.secondary),
+      _Action('Leads', Icons.handshake_outlined, '/leads', BrandColors.info),
+      _Action('Proposals', Icons.description, '/proposals', BrandColors.warning),
     ];
 
     return Scaffold(
