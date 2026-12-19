@@ -230,14 +230,29 @@ class _ActionCard extends StatelessWidget {
             width: tile,
             height: tile,
             decoration: BoxDecoration(
-              color: action.color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  action.color.withValues(alpha: 0.18),
+                  action.color.withValues(alpha: 0.08),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: action.color.withValues(alpha: 0.18)),
             ),
             child: Icon(action.icon, size: big ? 32 : 24, color: action.color),
           ),
           const SizedBox(height: 12),
-          Text(action.label,
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: big ? 18 : 15, color: BrandColors.textPrimary)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(action.label,
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: big ? 18 : 15, color: BrandColors.textPrimary)),
+              ),
+              Icon(Icons.arrow_forward_ios, size: big ? 15 : 12, color: BrandColors.textMuted.withValues(alpha: 0.5)),
+            ],
+          ),
         ],
       ),
     );

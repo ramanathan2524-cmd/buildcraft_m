@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 /// BuildCraft brand tokens (mirrors packages/design-tokens/tokens.json).
 ///
@@ -50,24 +51,33 @@ ThemeData buildCraftTheme() {
 
   final base = ThemeData(useMaterial3: true, colorScheme: scheme);
 
+  // Plus Jakarta Sans — a modern geometric sans — across the app. google_fonts
+  // fetches + caches at runtime and falls back to the system font if offline.
+  final fontTheme = GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
+      .apply(bodyColor: BrandColors.textPrimary, displayColor: BrandColors.textPrimary);
+
   return base.copyWith(
     scaffoldBackgroundColor: BrandColors.bgLight,
-    // System font for now; a bundled Manrope/Inter can slot in here later.
-    textTheme: base.textTheme
-        .apply(bodyColor: BrandColors.textPrimary, displayColor: BrandColors.textPrimary)
-        .copyWith(
-          headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
-          titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.2),
-          titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          labelLarge: base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.2),
-        ),
-    appBarTheme: const AppBarTheme(
+    textTheme: fontTheme.copyWith(
+      displaySmall: fontTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
+      headlineMedium: fontTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.4),
+      headlineSmall: fontTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+      titleLarge: fontTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.2),
+      titleMedium: fontTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      labelLarge: fontTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.2),
+    ),
+    appBarTheme: AppBarTheme(
       backgroundColor: BrandColors.primary,
       foregroundColor: Colors.white,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.2),
+      titleTextStyle: GoogleFonts.plusJakartaSans(
+        color: Colors.white,
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.2,
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -92,13 +102,14 @@ ThemeData buildCraftTheme() {
     ),
     cardTheme: CardThemeData(
       color: BrandColors.surface,
-      elevation: 0,
+      elevation: 6,
       margin: EdgeInsets.zero,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         side: const BorderSide(color: BrandColors.border),
       ),
-      shadowColor: BrandColors.primary.withValues(alpha: 0.10),
+      shadowColor: BrandColors.primary.withValues(alpha: 0.12),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: BrandColors.surfaceMuted,
