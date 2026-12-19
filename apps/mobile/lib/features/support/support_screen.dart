@@ -12,7 +12,7 @@ class SupportScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tickets = ref.watch(ticketsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Support')),
+      appBar: const WorkspaceBar(section:'Team', title: Text('Support')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _createDialog(context, ref),
         icon: const Icon(Icons.add),
@@ -82,6 +82,7 @@ class SupportScreen extends ConsumerWidget {
               TextField(controller: body, maxLines: 4, decoration: const InputDecoration(labelText: 'Describe the issue')),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: priority,
                 decoration: const InputDecoration(labelText: 'Priority'),
                 items: const ['low', 'medium', 'high', 'urgent']
@@ -108,7 +109,7 @@ class SupportScreen extends ConsumerWidget {
       ref.invalidate(ticketsProvider);
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ticket raised')));
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

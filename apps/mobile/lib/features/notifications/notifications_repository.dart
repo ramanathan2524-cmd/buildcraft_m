@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
+import '../org/active_org.dart';
 
 class AppNotification {
   AppNotification({required this.id, required this.type, required this.payload, required this.readAt, required this.createdAt});
@@ -53,4 +54,7 @@ class NotificationsRepository {
 final notificationsRepositoryProvider = Provider((ref) => NotificationsRepository(ref));
 
 final notificationsProvider =
-    FutureProvider<List<AppNotification>>((ref) async => ref.read(notificationsRepositoryProvider).list());
+    FutureProvider<List<AppNotification>>((ref) async {
+  if (ref.watch(activeOrgIdProvider) == null) return [];
+  return ref.read(notificationsRepositoryProvider).list();
+});

@@ -22,13 +22,13 @@ class TransmittalDetailScreen extends ConsumerWidget {
         ref.invalidate(transmittalsProvider);
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
         }
       }
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Transmittal')),
+      appBar: const WorkspaceBar(section:'Design studio', title: Text('Transmittal')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(transmittalDetailProvider(id))),
@@ -112,6 +112,7 @@ class TransmittalDetailScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+          scrollable: true,
         title: const Text('Add document'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

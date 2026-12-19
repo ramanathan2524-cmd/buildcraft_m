@@ -1,3 +1,4 @@
+import '../org/org_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,8 +17,8 @@ class DailyReportsScreen extends ConsumerWidget {
     final projectId = ref.watch(selectedProjectIdProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Daily reports')),
-      floatingActionButton: projectId == null
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('Daily reports')),
+      floatingActionButton: projectId == null || !canUse(ref, 'report:create')
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _generate(context, ref, projectId),
@@ -38,7 +39,7 @@ class DailyReportsScreen extends ConsumerWidget {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(dailyReportsProvider),
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16,10,16,104),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
@@ -88,7 +89,7 @@ class DailyReportsScreen extends ConsumerWidget {
       ref.invalidate(dailyReportsProvider);
       if (context.mounted) context.push('/daily-reports/${r.id}');
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

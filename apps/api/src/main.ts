@@ -22,7 +22,7 @@ async function bootstrap(): Promise<void> {
   app.enableCors({ origin: origins.length ? origins : false, credentials: true });
 
   const port = Number(process.env.PORT ?? 3000);
-  await app.listen(port);
+  await app.listen(port, process.env.API_HOST ?? '0.0.0.0');
   new Logger('Bootstrap').log(`BuildCraft API listening on :${port} (/api/v1)`);
 }
 

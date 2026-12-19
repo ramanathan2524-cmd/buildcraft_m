@@ -13,7 +13,7 @@ class LeadsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final leads = ref.watch(leadsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Leads')),
+      appBar: const WorkspaceBar(section:'Business', title: Text('Leads')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _createDialog(context, ref),
         icon: const Icon(Icons.add),
@@ -84,7 +84,7 @@ class LeadsScreen extends ConsumerWidget {
       await ref.read(leadsRepositoryProvider).setStage(l, stage);
       ref.invalidate(leadsProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -123,7 +123,7 @@ class LeadsScreen extends ConsumerWidget {
       ref.invalidate(leadsProvider);
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lead added')));
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

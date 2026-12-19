@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
@@ -12,7 +13,8 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notes = ref.watch(notificationsProvider);
     return Scaffold(
-      appBar: AppBar(
+      appBar: WorkspaceBar(
+        section: 'Team',
         title: const Text('Notifications'),
         actions: [
           TextButton(
@@ -21,10 +23,12 @@ class NotificationsScreen extends ConsumerWidget {
                 await ref.read(notificationsRepositoryProvider).markAllRead();
                 ref.invalidate(notificationsProvider);
               } catch (e) {
-                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+                }
               }
             },
-            child: const Text('Mark all'),
+            child: const Text('Read all'),
           ),
         ],
       ),
@@ -80,7 +84,10 @@ class NotificationsScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              n.createdAt.isNotEmpty ? n.createdAt.split('T').first : '',
+                              switch (DateTime.tryParse(n.createdAt)) {
+                                final DateTime d => DateFormat.MMMd().add_jm().format(d.toLocal()),
+                                _ => ''
+                              },
                               style: const TextStyle(color: BrandColors.textMuted, fontSize: 12),
                             ),
                           ],

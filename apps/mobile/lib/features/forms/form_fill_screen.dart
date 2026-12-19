@@ -21,7 +21,7 @@ class _FormFillScreenState extends ConsumerState<FormFillScreen> {
   Widget build(BuildContext context) {
     final form = ref.watch(formDetailProvider(widget.id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Fill form')),
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('Fill form')),
       body: form.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(formDetailProvider(widget.id))),
@@ -105,7 +105,7 @@ class _FormFillScreenState extends ConsumerState<FormFillScreen> {
         Navigator.of(context).pop();
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -176,6 +176,7 @@ class _SelectFieldState extends State<_SelectField> {
   String? _v;
   @override
   Widget build(BuildContext context) => DropdownButtonFormField<String>(
+        isExpanded: true,
         initialValue: _v,
         decoration: InputDecoration(labelText: widget.label, border: const OutlineInputBorder()),
         items: widget.options.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),

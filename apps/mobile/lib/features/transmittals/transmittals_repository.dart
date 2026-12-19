@@ -1,3 +1,4 @@
+import '../../core/selected_project.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 
@@ -123,10 +124,10 @@ class TransmittalsRepository {
 final transmittalsRepositoryProvider = Provider((ref) => TransmittalsRepository(ref));
 
 /// The project whose transmittals are being viewed.
-final selectedTransmittalProjectProvider = StateProvider<String?>((ref) => null);
+
 
 final transmittalsProvider = FutureProvider<List<Transmittal>>((ref) async {
-  final projectId = ref.watch(selectedTransmittalProjectProvider);
+  final projectId = ref.watch(selectedProjectIdProvider);
   if (projectId == null) return <Transmittal>[];
   return ref.read(transmittalsRepositoryProvider).list(projectId);
 });

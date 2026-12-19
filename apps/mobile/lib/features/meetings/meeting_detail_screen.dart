@@ -15,7 +15,7 @@ class MeetingDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(meetingDetailProvider(id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Meeting')),
+      appBar: const WorkspaceBar(section:'Team', title: Text('Meeting')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(meetingDetailProvider(id))),
@@ -95,7 +95,7 @@ class MeetingDetailScreen extends ConsumerWidget {
       await ref.read(meetingsRepositoryProvider).setActionStatus(id, a.id, status);
       ref.invalidate(meetingDetailProvider(id));
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

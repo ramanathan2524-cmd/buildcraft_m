@@ -1,3 +1,4 @@
+import '../org/org_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,8 +16,8 @@ class InspectionsScreen extends ConsumerWidget {
     final projectId = ref.watch(selectedProjectIdProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Inspections')),
-      floatingActionButton: projectId == null
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('Inspections')),
+      floatingActionButton: projectId == null || !canUse(ref, 'inspection:create')
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _createDialog(context, ref, projectId),
@@ -37,7 +38,7 @@ class InspectionsScreen extends ConsumerWidget {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(inspectionsProvider),
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16,10,16,104),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
@@ -86,9 +87,11 @@ class InspectionsScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: const Text('New inspection'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: templateId,
               decoration: const InputDecoration(labelText: 'Template'),
               items: templates.map((t) => DropdownMenuItem(value: t.id, child: Text(t.name))).toList(),
@@ -111,7 +114,7 @@ class InspectionsScreen extends ConsumerWidget {
           );
       ref.invalidate(inspectionsProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

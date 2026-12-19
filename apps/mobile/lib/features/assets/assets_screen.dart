@@ -14,7 +14,7 @@ class AssetsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final assets = ref.watch(assetsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Assets')),
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('Assets')),
       body: Column(
         children: [
           const ProjectPicker(),

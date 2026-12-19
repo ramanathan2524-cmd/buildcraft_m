@@ -13,7 +13,7 @@ class PortfolioScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final overview = ref.watch(portfolioOverviewProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Portfolio')),
+      appBar: const WorkspaceBar(section:'Business', title: Text('Portfolio')),
       body: overview.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(portfolioOverviewProvider)),
@@ -30,7 +30,7 @@ class PortfolioScreen extends ConsumerWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 1.7,
+                  mainAxisExtent: 104 * MediaQuery.textScalerOf(context).scale(1).clamp(1,2),
                   children: [
                     _StatTile(label: 'Projects', value: o.total('projects'), color: BrandColors.secondary, icon: Icons.apartment),
                     _StatTile(label: 'Open issues', value: o.total('openIssues'), color: BrandColors.warning, icon: Icons.report_problem),
@@ -68,7 +68,7 @@ class PortfolioScreen extends ConsumerWidget {
                       )),
                 const SizedBox(height: 12),
                 Center(
-                  child: Text('Horizon: ${o.horizonDays} days',
+                  child: Text('Looking ahead ${o.horizonDays} days',
                       style: const TextStyle(color: BrandColors.textMuted, fontSize: 12)),
                 ),
               ],

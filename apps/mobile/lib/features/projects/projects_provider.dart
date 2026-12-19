@@ -10,11 +10,7 @@ class Project {
       Project(id: j['id'] as String, name: j['name'] as String);
 }
 
-/// The projects the signed-in user is a member of (GET /projects/mine, scoped by
-/// project membership — the right view for a field worker, who should see their
-/// assignments rather than the whole org portfolio). Needs project:read; returns
-/// an empty list on 403 so roles without that permission still get a usable
-/// screen.
+/// Active project assignments, including workers without project:read.
 final projectsProvider = FutureProvider<List<Project>>((ref) async {
   final api = ref.read(apiClientProvider);
   try {

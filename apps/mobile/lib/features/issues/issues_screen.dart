@@ -1,3 +1,4 @@
+import '../org/org_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/selected_project.dart';
@@ -21,9 +22,10 @@ class IssuesScreen extends ConsumerWidget {
     final issues = ref.watch(issuesProvider);
     final projectId = ref.watch(selectedProjectIdProvider);
 
+    final canUpdate=canUse(ref, 'issue:update');
     return Scaffold(
-      appBar: AppBar(title: const Text('Issues / Snags')),
-      floatingActionButton: projectId == null
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('Issues / Snags')),
+      floatingActionButton: projectId == null || !canUse(ref, 'issue:create')
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _createDialog(context, ref, projectId),
@@ -44,7 +46,7 @@ class IssuesScreen extends ConsumerWidget {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(issuesProvider),
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16,10,16,104),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
@@ -63,7 +65,7 @@ class IssuesScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
-                            if (nexts.isNotEmpty)
+                            if (nexts.isNotEmpty && canUpdate)
                               PopupMenuButton<String>(
                                 icon: const Icon(Icons.more_vert),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -96,7 +98,7 @@ class IssuesScreen extends ConsumerWidget {
       await ref.read(issuesRepositoryProvider).transition(it, status, correctiveAction: corrective);
       ref.invalidate(issuesProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -108,12 +110,14 @@ class IssuesScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: const Text('Raise issue'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: title, decoration: const InputDecoration(labelText: 'Title')),
             TextField(controller: desc, decoration: const InputDecoration(labelText: 'Description')),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: severity,
               decoration: const InputDecoration(labelText: 'Severity'),
               items: const ['low', 'medium', 'high', 'critical'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
@@ -138,7 +142,7 @@ class IssuesScreen extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Queued — will sync when online')));
       }
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }
@@ -148,6 +152,7 @@ Future<String?> _prompt(BuildContext context, String label) {
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
+          scrollable: true,
       title: Text(label),
       content: TextField(controller: ctrl, autofocus: true, decoration: InputDecoration(labelText: label)),
       actions: [

@@ -14,7 +14,7 @@ class ProposalDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(proposalDetailProvider(id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Proposal')),
+      appBar: const WorkspaceBar(section:'Business', title: Text('Proposal')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(proposalDetailProvider(id))),
@@ -108,7 +108,7 @@ class ProposalDetailScreen extends ConsumerWidget {
             .showSnackBar(SnackBar(content: Text(decision == 'accept' ? 'Accepted' : 'Rejected')));
       }
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

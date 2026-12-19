@@ -13,7 +13,7 @@ class MaintenanceScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final wos = ref.watch(workOrdersProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Maintenance')),
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('Maintenance')),
       body: wos.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(workOrdersProvider)),
@@ -77,7 +77,7 @@ class MaintenanceScreen extends ConsumerWidget {
       ref.invalidate(workOrdersProvider);
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Work order completed')));
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

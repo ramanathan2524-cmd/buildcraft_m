@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// BuildCraft brand tokens (mirrors packages/design-tokens/tokens.json).
 ///
@@ -13,9 +12,10 @@ class BrandColors {
   static const secondaryDark = Color(0xFF1B6E5F);
   static const accent = Color(0xFFF4B65D); // Construction Amber
 
-  static const bgLight = Color(0xFFF4F6F6);
+  static const bgLight = Color(0xFFF6F7F2);
   static const surface = Colors.white;
-  static const surfaceMuted = Color(0xFFEDF1F1); // subtle fills (chips, avatars)
+  static const surfaceMuted =
+      Color(0xFFEDF1F1); // subtle fills (chips, avatars)
   static const border = Color(0xFFE2E8E7);
 
   static const textPrimary = Color(0xFF17212B);
@@ -49,30 +49,39 @@ ThemeData buildCraftTheme() {
     outlineVariant: BrandColors.border,
   );
 
-  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+  final base = ThemeData(
+      useMaterial3: true, colorScheme: scheme, fontFamily: 'Plus Jakarta Sans');
 
-  // Plus Jakarta Sans — a modern geometric sans — across the app. google_fonts
-  // fetches + caches at runtime and falls back to the system font if offline.
-  final fontTheme = GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
-      .apply(bodyColor: BrandColors.textPrimary, displayColor: BrandColors.textPrimary);
+  final fontTheme = base.textTheme.apply(
+      bodyColor: BrandColors.textPrimary,
+      displayColor: BrandColors.textPrimary);
 
   return base.copyWith(
+    dialogTheme: DialogThemeData(backgroundColor:BrandColors.surface,surfaceTintColor:Colors.transparent,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),titleTextStyle:fontTheme.titleLarge?.copyWith(fontWeight:FontWeight.w800)),
+    bottomSheetTheme:const BottomSheetThemeData(backgroundColor:BrandColors.surface,showDragHandle:true,dragHandleColor:BrandColors.border),
+    popupMenuTheme:PopupMenuThemeData(color:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),elevation:4),
     scaffoldBackgroundColor: BrandColors.bgLight,
     textTheme: fontTheme.copyWith(
-      displaySmall: fontTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
-      headlineMedium: fontTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.4),
-      headlineSmall: fontTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
-      titleLarge: fontTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.2),
+      displaySmall: fontTheme.displaySmall
+          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
+      headlineMedium: fontTheme.headlineMedium
+          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.4),
+      headlineSmall: fontTheme.headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+      titleLarge: fontTheme.titleLarge
+          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.2),
       titleMedium: fontTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      labelLarge: fontTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.2),
+      labelLarge: fontTheme.labelLarge
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.2),
     ),
-    appBarTheme: AppBarTheme(
+    appBarTheme: const AppBarTheme(
       backgroundColor: BrandColors.primary,
       foregroundColor: Colors.white,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: GoogleFonts.plusJakartaSans(
+      titleTextStyle: TextStyle(
+        fontFamily: 'Plus Jakarta Sans',
         color: Colors.white,
         fontSize: 20,
         fontWeight: FontWeight.w800,
@@ -81,28 +90,37 @@ ThemeData buildCraftTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: BrandColors.secondary,
+        backgroundColor: BrandColors.secondaryDark,
         foregroundColor: Colors.white,
-        minimumSize: const Size.fromHeight(52), // large touch target
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        minimumSize: const Size(72, 52), // large touch target
+        textStyle: const TextStyle(
+            fontFamily: 'Plus Jakarta Sans',
+            fontSize: 16,
+            fontWeight: FontWeight.w700),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: BrandColors.primary,
-        minimumSize: const Size.fromHeight(50),
+        minimumSize: const Size(72, 50),
         side: const BorderSide(color: BrandColors.border),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(
+            fontFamily: 'Plus Jakarta Sans',
+            fontSize: 15,
+            fontWeight: FontWeight.w700),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: BrandColors.secondary, textStyle: const TextStyle(fontWeight: FontWeight.w700)),
+      style: TextButton.styleFrom(
+          foregroundColor: BrandColors.secondary,
+          textStyle: const TextStyle(
+              fontFamily: 'Plus Jakarta Sans', fontWeight: FontWeight.w700)),
     ),
     cardTheme: CardThemeData(
       color: BrandColors.surface,
-      elevation: 6,
+      elevation: 2,
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -114,21 +132,34 @@ ThemeData buildCraftTheme() {
     chipTheme: ChipThemeData(
       backgroundColor: BrandColors.surfaceMuted,
       side: BorderSide.none,
-      labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: BrandColors.textPrimary),
+      labelStyle: const TextStyle(
+          fontFamily: 'Plus Jakarta Sans',
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+          color: BrandColors.textPrimary),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
     ),
     listTileTheme: const ListTileThemeData(
       iconColor: BrandColors.secondary,
-      titleTextStyle: TextStyle(color: BrandColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
-      subtitleTextStyle: TextStyle(color: BrandColors.textMuted, fontSize: 13),
+      titleTextStyle: TextStyle(
+          fontFamily: 'Plus Jakarta Sans',
+          color: BrandColors.textPrimary,
+          fontSize: 16,
+          fontWeight: FontWeight.w700),
+      subtitleTextStyle: TextStyle(
+          fontFamily: 'Plus Jakarta Sans',
+          color: BrandColors.textMuted,
+          fontSize: 13),
     ),
-    dividerTheme: const DividerThemeData(color: BrandColors.border, thickness: 1, space: 1),
+    dividerTheme: const DividerThemeData(
+        color: BrandColors.border, thickness: 1, space: 1),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: BrandColors.surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      labelStyle: const TextStyle(color: BrandColors.textMuted),
+      labelStyle: const TextStyle(
+          fontFamily: 'Plus Jakarta Sans', color: BrandColors.textMuted),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: BrandColors.border),
@@ -142,13 +173,17 @@ ThemeData buildCraftTheme() {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: BrandColors.textPrimary,
-      contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+      contentTextStyle: const TextStyle(
+          fontFamily: 'Plus Jakarta Sans',
+          color: Colors.white,
+          fontWeight: FontWeight.w600),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: BrandColors.secondary,
+      backgroundColor: BrandColors.secondaryDark,
       foregroundColor: Colors.white,
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: BrandColors.secondary),
+    progressIndicatorTheme:
+        const ProgressIndicatorThemeData(color: BrandColors.secondary),
   );
 }

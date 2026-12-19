@@ -1,3 +1,4 @@
+import '../org/org_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
@@ -14,7 +15,7 @@ class HandoverDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(handoverDetailProvider(id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Handover package')),
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('Handover package')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(handoverDetailProvider(id))),
@@ -32,7 +33,7 @@ class HandoverDetailScreen extends ConsumerWidget {
                   status: p.status,
                   chips: [if (p.code != null) StatusPill(p.code!, icon: Icons.tag)],
                 ),
-                if (issued) ...[
+                if (issued && canUse(ref, 'handover:accept')) ...[
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -99,7 +100,7 @@ class HandoverDetailScreen extends ConsumerWidget {
       ref.invalidate(handoverProvider);
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Package accepted')));
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -112,7 +113,7 @@ class HandoverDetailScreen extends ConsumerWidget {
       ref.invalidate(handoverProvider);
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Package rejected')));
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

@@ -7,6 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api_client.dart';
+import '../supabase_client.dart';
+import '../env.dart';
+import '../../features/org/active_org.dart';
 import 'queued_op.dart';
 
 /// Thrown by a [QueueSender] when a replay got no HTTP response at all (the
@@ -46,9 +49,9 @@ abstract class OfflineQueueStore {
 /// sqflite/shared_preferences; the queue is small (pending field writes) and
 /// drains on reconnect, so a single key is sufficient.
 class SecureOfflineQueueStore implements OfflineQueueStore {
-  SecureOfflineQueueStore([FlutterSecureStorage? storage])
-      : _s = storage ?? const FlutterSecureStorage();
-  static const _key = 'buildcraft.offline_queue.v1';
+  SecureOfflineQueueStore(String scope)
+      : _s = const FlutterSecureStorage(), _key = 'buildcraft.offline_queue.v2.$scope';
+  final String _key;
   final FlutterSecureStorage _s;
 
   @override
@@ -183,6 +186,7 @@ class OfflineQueue extends StateNotifier<OfflineQueueState> {
 
   Future<void> hydrate() async {
     final ops = await _store.load();
+    if (!mounted) return;
     state = state.copyWith(ops: ops, hydrated: true);
     if (ops.any((o) => o.state == OpState.pending)) {
       await flush();
@@ -219,7 +223,7 @@ class OfflineQueue extends StateNotifier<OfflineQueueState> {
   /// Replay pending ops, then reconcile. Safe to call repeatedly; re-entrant
   /// calls are ignored while a flush is in flight.
   Future<void> flush() async {
-    if (state.flushing) return;
+    if (!mounted || state.flushing) return;
     if (state.pending.isEmpty) return;
     state = state.copyWith(flushing: true);
     try {
@@ -228,6 +232,7 @@ class OfflineQueue extends StateNotifier<OfflineQueueState> {
       for (final op in pending) {
         try {
           final res = await _sender.send(op);
+          if (!mounted) return;
           if (res.statusCode >= 200 && res.statusCode < 300) {
             _resolve(op.clientOpId, OpState.applied, resourceId: res.resourceId);
           } else if (_isTransient(res.statusCode)) {
@@ -239,14 +244,16 @@ class OfflineQueue extends StateNotifier<OfflineQueueState> {
             _resolve(op.clientOpId, OpState.rejected, error: msg);
           }
         } on TransportException catch (e) {
+          if (!mounted) return;
           _bump(op.clientOpId, e.message);
           break; // still offline — stop
         }
       }
       await _reconcilePending();
+      if (!mounted) return;
       await _store.save(state.ops);
     } finally {
-      state = state.copyWith(flushing: false);
+      if (mounted) state = state.copyWith(flushing: false);
     }
   }
 
@@ -257,6 +264,7 @@ class OfflineQueue extends StateNotifier<OfflineQueueState> {
     if (ids.isEmpty) return;
     try {
       final entries = await _sender.reconcile(ids);
+      if (!mounted) return;
       for (final e in entries) {
         if (!e.known) continue; // server never saw it — keep for replay
         if (e.status == 'applied') {
@@ -314,12 +322,17 @@ class OfflineQueue extends StateNotifier<OfflineQueueState> {
 // Providers
 // --------------------------------------------------------------------------
 
-final offlineQueueStoreProvider = Provider<OfflineQueueStore>((_) => SecureOfflineQueueStore());
+final offlineQueueStoreProvider = Provider<OfflineQueueStore>((ref) {
+  final org = ref.watch(activeOrgIdProvider);
+  final user = Env.configured ? supabase.auth.currentUser?.id : null;
+  if (user == null || org == null) return InMemoryOfflineQueueStore();
+  return SecureOfflineQueueStore('$user.$org');
+});
 
 final queueSenderProvider = Provider<QueueSender>((ref) => ApiQueueSender(ref.read(apiClientProvider)));
 
 final offlineQueueProvider = StateNotifierProvider<OfflineQueue, OfflineQueueState>((ref) {
-  final q = OfflineQueue(ref.read(offlineQueueStoreProvider), ref.read(queueSenderProvider));
+  final q = OfflineQueue(ref.watch(offlineQueueStoreProvider), ref.read(queueSenderProvider));
   // Fire-and-forget hydration; the UI reacts to state as ops load and drain.
   unawaited(q.hydrate());
   return q;

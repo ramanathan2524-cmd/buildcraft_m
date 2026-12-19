@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
+export 'workspace_bar.dart';
 
 /// Shared, reusable UI primitives so every BuildCraft screen reads as one
 /// system: status pills, the branded gradient header, async-state views, empty
@@ -68,8 +69,10 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? statusColor(label);
-    final pretty = label.replaceAll('_', ' ');
+    final raw = label.replaceAll('_', ' ').trim();
+    final pretty = raw.isEmpty ? 'Unknown' : raw[0].toUpperCase() + raw.substring(1);
     return Container(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .43),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.12),
@@ -78,12 +81,21 @@ class StatusPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[Icon(icon, size: 13, color: c), const SizedBox(width: 5)]
-          else ...[
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: c),
+            const SizedBox(width: 5)
+          ] else ...[
             Container(width: 7, height: 7, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
             const SizedBox(width: 6),
           ],
-          Text(pretty, style: TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 12)),
+          Flexible(
+              child: Text(pretty,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: Color.alphaBlend(Colors.black.withValues(alpha: .17), c),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12))),
         ],
       ),
     );
@@ -133,10 +145,10 @@ class BrandLogo extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [BrandColors.secondary, BrandColors.accent]),
+        color: onDark ? BrandColors.accent : BrandColors.primary,
         borderRadius: BorderRadius.circular(size * 0.28),
       ),
-      child: Icon(Icons.architecture, color: Colors.white, size: size * 0.6),
+      child: Icon(Icons.architecture, color: onDark ? BrandColors.primary : BrandColors.accent, size: size * 0.6),
     );
     if (!showWordmark) return mark;
     final color = onDark ? Colors.white : BrandColors.primary;
@@ -149,9 +161,9 @@ class BrandLogo extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('BuildCraft', style: TextStyle(fontSize: size * 0.5, fontWeight: FontWeight.w800, color: color, letterSpacing: -0.4)),
-            Text('Build smarter. Deliver better.',
-                style: TextStyle(fontSize: size * 0.26, color: onDark ? Colors.white70 : BrandColors.textMuted)),
+            Text('BuildCraft',
+                style: TextStyle(
+                    fontSize: size * 0.5, fontWeight: FontWeight.w800, color: color, letterSpacing: -0.4)),
           ],
         ),
       ],
@@ -186,15 +198,20 @@ class DetailHeaderCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.2)),
-                ),
-                if (status != null) Padding(padding: const EdgeInsets.only(left: 10), child: StatusPill(status!)),
-              ],
-            ),
+            Row(children: [
+              Container(
+                  width: 26,
+                  height: 4,
+                  decoration: BoxDecoration(color: BrandColors.accent, borderRadius: BorderRadius.circular(4))),
+              const Spacer(),
+              if (status != null) StatusPill(status!),
+            ]),
+            const SizedBox(height: 10),
+            Text(title,
+                style: Theme.of(context)
+                    .textTheme
+                    .headlineSmall
+                    ?.copyWith(height: 1.19, letterSpacing: -.65, color: BrandColors.primary)),
             if (subtitle != null && subtitle!.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(subtitle!, style: const TextStyle(color: BrandColors.textMuted, fontSize: 14)),
@@ -224,8 +241,16 @@ class MetaRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 120, child: Text(label, style: const TextStyle(color: BrandColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600))),
-          Expanded(child: Text(value, style: const TextStyle(fontSize: 14))),
+          Flexible(
+              flex: 2,
+              fit: FlexFit.tight,
+              child: Text(label,
+                  style:
+                      const TextStyle(color: BrandColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600))),
+          Expanded(
+              flex: 3,
+              child: Text(value,
+                  textAlign: TextAlign.end, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
         ],
       ),
     );
@@ -247,7 +272,8 @@ class SectionHeader extends StatelessWidget {
         children: [
           Expanded(
             child: Text(title.toUpperCase(),
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: BrandColors.textMuted)),
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: BrandColors.textMuted)),
           ),
           if (trailing != null) trailing!,
         ],
@@ -268,33 +294,9 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: BrandColors.primary.withValues(alpha: 0.06),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Material(
-        color: BrandColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Ink(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: BrandColors.border),
-            ),
-            child: Padding(padding: padding, child: child),
-          ),
-        ),
-      ),
-    );
+    return Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)));
   }
 }
 
@@ -341,19 +343,23 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 72,
               height: 72,
-              decoration: const BoxDecoration(color: BrandColors.surfaceMuted, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                  color: const Color(0xffDDEDE3),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: Colors.white, width: 3)),
               child: Icon(icon, size: 34, color: BrandColors.secondary),
             ),
             const SizedBox(height: 16),
-            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            Text(title,
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             if (message != null) ...[
               const SizedBox(height: 6),
               Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: BrandColors.textMuted)),
@@ -377,7 +383,10 @@ class LoadingState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const CircularProgressIndicator(),
-          if (label != null) ...[const SizedBox(height: 14), Text(label!, style: const TextStyle(color: BrandColors.textMuted))],
+          if (label != null) ...[
+            const SizedBox(height: 14),
+            Text(label!, style: const TextStyle(color: BrandColors.textMuted))
+          ],
         ],
       ),
     );
@@ -392,8 +401,8 @@ class ErrorStateView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -401,14 +410,30 @@ class ErrorStateView extends StatelessWidget {
             const SizedBox(height: 14),
             const Text('Something went wrong', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: BrandColors.textMuted)),
+            Text(friendlyError(message),
+                textAlign: TextAlign.center, style: const TextStyle(color: BrandColors.textMuted)),
             if (onRetry != null) ...[
               const SizedBox(height: 18),
-              OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
+              OutlinedButton.icon(
+                  onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
             ],
           ],
         ),
       ),
     );
   }
+}
+
+String friendlyError(Object error) {
+  final message = error.toString();
+  if (message.contains('503')) return 'This service is temporarily unavailable. Please try again later.';
+  if (message.contains('401')) return 'Your session has expired. Sign in again.';
+  if (message.contains('403')) return 'You need permission to open this item.';
+  if (message.contains('409')) return 'This record changed. Refresh it before trying again.';
+  if (message.contains('402')) return 'This action is unavailable on the current plan.';
+  if (message.contains('400')) return 'Check the required fields and try again.';
+  if (message.contains('DioException') || message.contains('SocketException')) {
+    return 'Could not reach your workspace. Check your connection and try again.';
+  }
+  return 'We couldn’t complete that request. Please try again.';
 }

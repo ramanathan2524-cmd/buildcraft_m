@@ -1,3 +1,4 @@
+import '../../core/selected_project.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
@@ -18,6 +19,7 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
   String _type = 'incident';
   final _title = TextEditingController();
   bool _busy = false;
+  bool _failed = false;
   String? _message;
 
   static const _types = {'incident': 'Incident', 'near_miss': 'Near miss', 'hazard': 'Hazard'};
@@ -29,19 +31,24 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
   }
 
   Future<void> _submit() async {
-    if (_projectId == null || _title.text.trim().length < 2) return;
+    if (_projectId == null || _title.text.trim().length < 2) {
+      setState(() { _failed=true; _message='Describe what happened before submitting.'; });
+      return;
+    }
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
       await ref.read(safetyRepositoryProvider).reportQueued(projectId: _projectId!, title: _title.text.trim(), type: _type);
+      if (!mounted) return;
       setState(() {
-        _message = 'Reported. It will sync when you have a connection.';
+        _failed=false;
+        _message = 'Saved to your sync queue. Check the queue for delivery status.';
         _title.clear();
       });
     } catch (e) {
-      setState(() => _message = 'Failed: $e');
+      if (mounted) setState(() { _failed=true; _message='Could not save the report. Try again.'; });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -51,7 +58,7 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
   Widget build(BuildContext context) {
     final projects = ref.watch(projectsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Report Safety')),
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('Report Safety')),
       body: projects.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(projectsProvider)),
@@ -59,7 +66,8 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
           if (list.isEmpty) {
             return const EmptyState(icon: Icons.health_and_safety, title: 'No projects', message: 'No projects are available yet.');
           }
-          _projectId ??= list.first.id;
+          final selected=ref.watch(selectedProjectIdProvider);
+          _projectId=list.where((p)=>p.id==selected).firstOrNull?.id??list.first.id;
           final contacts = ref.watch(_emergencyProvider(_projectId!));
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -71,10 +79,10 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       DropdownButtonFormField<String>(
-                        initialValue: _projectId,
+                        isExpanded:true, initialValue: _projectId,
                         decoration: const InputDecoration(labelText: 'Project', prefixIcon: Icon(Icons.apartment)),
-                        items: list.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
-                        onChanged: (v) => setState(() => _projectId = v),
+                        items: list.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name,overflow:TextOverflow.ellipsis))).toList(),
+                        onChanged: _busy?null:(v) => ref.read(selectedProjectIdProvider.notifier).state = v,
                       ),
                       const SizedBox(height: 16),
                       const Text('Type', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: BrandColors.textMuted)),
@@ -94,7 +102,7 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
                         }).toList(),
                       ),
                       const SizedBox(height: 16),
-                      TextField(controller: _title, maxLines: 3, decoration: const InputDecoration(labelText: 'What happened?', alignLabelWithHint: true)),
+                      TextField(controller: _title, maxLength:200, maxLines: 3, decoration: const InputDecoration(labelText: 'What happened?', alignLabelWithHint: true)),
                     ],
                   ),
                 ),
@@ -105,12 +113,12 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
                 icon: const Icon(Icons.send),
                 label: Text(_busy ? 'Reporting…' : 'Report'),
               ),
-              if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: InlineBanner(message: _message!, kind: BannerKind.success)),
+              if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: InlineBanner(message: _message!, kind: _failed?BannerKind.error:BannerKind.info)),
               const SizedBox(height: 24),
               const SectionHeader('Emergency contacts'),
               contacts.when(
                 loading: () => const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
-                error: (e, _) => Text('$e', style: const TextStyle(color: BrandColors.textMuted)),
+                error: (e, _) => Text(friendlyError(e), style: const TextStyle(color: BrandColors.textMuted)),
                 data: (cs) => cs.isEmpty
                     ? const Text('None configured.', style: TextStyle(color: BrandColors.textMuted))
                     : Column(

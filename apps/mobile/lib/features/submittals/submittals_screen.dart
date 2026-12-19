@@ -16,7 +16,7 @@ class SubmittalsScreen extends ConsumerWidget {
     final projectId = ref.watch(selectedProjectIdProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Submittals')),
+      appBar: const WorkspaceBar(section:'Design studio', title: Text('Submittals')),
       floatingActionButton: projectId == null
           ? null
           : FloatingActionButton.extended(
@@ -38,7 +38,7 @@ class SubmittalsScreen extends ConsumerWidget {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(submittalsProvider),
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16,10,16,104),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
@@ -83,12 +83,14 @@ class SubmittalsScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: const Text('New submittal'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: title, decoration: const InputDecoration(labelText: 'Title')),
             TextField(controller: spec, decoration: const InputDecoration(labelText: 'Spec section')),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: type,
               decoration: const InputDecoration(labelText: 'Type'),
               items: const [
@@ -116,7 +118,7 @@ class SubmittalsScreen extends ConsumerWidget {
           );
       ref.invalidate(submittalsProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

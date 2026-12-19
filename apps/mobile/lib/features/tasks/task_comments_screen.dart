@@ -1,3 +1,4 @@
+import '../../core/env.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/supabase_client.dart';
@@ -35,7 +36,7 @@ class _TaskCommentsScreenState extends ConsumerState<TaskCommentsScreen> {
       _composer.clear();
       ref.invalidate(taskCommentsProvider(widget.taskId));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -44,9 +45,9 @@ class _TaskCommentsScreenState extends ConsumerState<TaskCommentsScreen> {
   @override
   Widget build(BuildContext context) {
     final comments = ref.watch(taskCommentsProvider(widget.taskId));
-    final me = supabase.auth.currentUser?.id;
+    final me = Env.configured ? supabase.auth.currentUser?.id : null;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title ?? 'Task comments')),
+      appBar: WorkspaceBar(section:'Fieldwork', title: Text(widget.title ?? 'Task comments')),
       body: Column(
         children: [
           Expanded(

@@ -1,50 +1,28 @@
-# apps/mobile — BuildCraft Flutter app
+# BuildCraft mobile
 
-**Status: scaffolded and verified (static + build).** Against Flutter 3.47.5:
-`flutter pub get`, `flutter analyze` (**0 issues**), `flutter test` (passing), and a
-**`flutter build web --release` that compiles successfully**. Native platform
-folders (`android/`, `ios/`, `web/`) are generated. **Not yet run on a device/
-simulator with a live Supabase/API** — that's the remaining verification step.
+See [Users and roles](../../docs/USERS_AND_ROLES.md) for mobile previews, onboarding, project invitations and the access matrix.
 
-## What's here
+## Run locally
 
-A single, adaptive, role-based app (spec §3) wired to the proven `/api/v1`:
-
-- **Stack:** Flutter + Riverpod (state/DI), GoRouter (guarded nav), Dio
-  (networking), `supabase_flutter` (auth), `flutter_secure_storage`.
-- **Core:** `lib/core/` — env (`--dart-define`), theme (brand tokens), Supabase
-  init, `ApiClient` (attaches the Supabase token + `X-Org-Id` to every request).
-- **Auth + onboarding:** email/password sign-in; a no-membership user lands on
-  onboarding to accept an invitation token (hits `/onboarding` + `/onboarding/accept`).
-- **Role-adaptive home:** workers get a simplified 3-action layout; other roles
-  get the fuller list.
-- **Feature slices** (presentation + repository):
-  - Attendance — check-in / check-out (`/attendance/*`), no-GPS exception path.
-  - My Tasks — assigned tasks + status transitions (`/tasks/me`, `PATCH /tasks/:id`).
-  - Safety — report incident/near-miss/hazard + emergency contacts (`/safety/*`).
-
-Repositories are the single data source; UI widgets never call the API directly.
-
-## Run (on a machine with Flutter)
+Use Flutter 3.47.5 and a configured API. Set SUPABASE_URL, SUPABASE_ANON_KEY and API_BASE_URL in your shell using the public client settings from [Setup](../../SETUP.md). Use a server address reachable by the phone. The client adds /api/v1 to API_BASE_URL.
 
 ```bash
 cd apps/mobile
 flutter pub get
-flutter analyze        # ✅ 0 issues
-flutter test           # ✅ passing
-flutter build web --release   # ✅ compiles (platform folders already generated)
+flutter analyze
+flutter test
 flutter run \
-  --dart-define=SUPABASE_URL=http://localhost:54321 \
-  --dart-define=SUPABASE_ANON_KEY=<publishable key> \
-  --dart-define=API_BASE_URL=http://localhost:3000
+  --dart-define=SUPABASE_URL="${SUPABASE_URL:?Set the Supabase project URL}" \
+  --dart-define=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:?Set the public client key}" \
+  --dart-define=API_BASE_URL="${API_BASE_URL:?Set the API origin}"
 ```
 
-## Not yet (next passes)
+For a UI-only walkthrough use `flutter run --dart-define=PREVIEW=true`. This bypasses sign-in and lists the available tools. Records still require a server. Never distribute preview builds to production users.
 
-Run-on-device verification (after `flutter create .`), GPS capture (geolocator),
-camera/photo upload via the media reserve→finalize pipeline, offline Drift queue +
-sync, FCM/APNs push, ARB localization, biometrics, and the remaining role
-dashboards. See `docs/phases/`.
+## Upgrade and test
 
-> No secrets live in this app. Public client keys are not authorization controls —
-> the API + RLS enforce access.
+1. Sync queued actions in the old build before upgrading. Older queue records lack an account identifier. New builds keep a separate secure queue per user and firm.
+2. Verify client project assignments, apply migration 0081 and deploy the API with GET /organizations/active/permissions before installing the updated app.
+3. Sign in with a test account on a real device. Check the role, create or select a project and verify the tool list. Test sign-out and switching accounts on a shared device.
+4. Check attendance with location granted, denied and disabled. Verify that an exception records a reason. The app requests a single position on check-in. Site geofence evaluation also needs a site ID, which the project picker does not supply.
+5. Use a dedicated signing configuration and production endpoints for release. The Android project currently uses debug signing. Live device and store verification are pending.

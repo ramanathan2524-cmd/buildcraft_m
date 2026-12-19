@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/ui/ui.dart';
-import '../projects/projects_provider.dart';
+import '../common/project_picker.dart';
+import '../org/org_providers.dart';
+import '../../core/selected_project.dart';
 import '../procurement/vendors_repository.dart';
 import 'rfqs_repository.dart';
 
@@ -14,40 +16,20 @@ class RfqsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final projects = ref.watch(projectsProvider);
-    final selected = ref.watch(selectedRfqProjectProvider);
+    final selected = ref.watch(selectedProjectIdProvider);
     final rfqs = ref.watch(rfqsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('RFQs')),
-      floatingActionButton: selected == null
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('RFQs')),
+      floatingActionButton: selected == null || !canUse(ref,'rfq:manage')
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _createDialog(context, ref, selected),
               icon: const Icon(Icons.add),
               label: const Text('New RFQ'),
             ),
-      body: projects.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
-        data: (projectList) {
-          if (projectList.isEmpty) return const Center(child: Text('No projects available.'));
-          if (selected == null) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              ref.read(selectedRfqProjectProvider.notifier).state = projectList.first.id;
-            });
-          }
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: DropdownButtonFormField<String>(
-                  initialValue: selected ?? projectList.first.id,
-                  decoration: const InputDecoration(labelText: 'Project', border: OutlineInputBorder()),
-                  items: projectList.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
-                  onChanged: (v) => ref.read(selectedRfqProjectProvider.notifier).state = v,
-                ),
-              ),
+      body:Column(children:[
+            const ProjectPicker(),
               Expanded(
                 child: rfqs.when(
                   loading: () => const LoadingState(),
@@ -80,10 +62,7 @@ class RfqsScreen extends ConsumerWidget {
                   },
                 ),
               ),
-            ],
-          );
-        },
-      ),
+      ]),
     );
   }
 
@@ -176,7 +155,7 @@ class RfqsScreen extends ConsumerWidget {
           );
       ref.invalidate(rfqsProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

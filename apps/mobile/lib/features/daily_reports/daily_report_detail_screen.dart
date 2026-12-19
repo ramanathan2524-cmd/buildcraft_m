@@ -26,12 +26,12 @@ class DailyReportDetailScreen extends ConsumerWidget {
         ref.invalidate(dailyReportDetailProvider(id));
         ref.invalidate(dailyReportsProvider);
       } catch (e) {
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Daily report')),
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('Daily report')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(dailyReportDetailProvider(id))),

@@ -23,7 +23,7 @@ class NcrsScreen extends ConsumerWidget {
     final projectId = ref.watch(selectedProjectIdProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('NCRs')),
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('NCRs')),
       floatingActionButton: projectId == null
           ? null
           : FloatingActionButton.extended(
@@ -45,7 +45,7 @@ class NcrsScreen extends ConsumerWidget {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(ncrsProvider),
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16,10,16,104),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
@@ -102,7 +102,7 @@ class NcrsScreen extends ConsumerWidget {
       await ref.read(ncrsRepositoryProvider).update(n, status: status, disposition: disposition, correctiveAction: corrective?.trim());
       ref.invalidate(ncrsProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -114,12 +114,14 @@ class NcrsScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: const Text('Raise NCR'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: title, decoration: const InputDecoration(labelText: 'Title')),
             TextField(controller: desc, decoration: const InputDecoration(labelText: 'Nonconformity'), maxLines: 3),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: severity,
               decoration: const InputDecoration(labelText: 'Severity'),
               items: const ['minor', 'major', 'critical'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
@@ -138,7 +140,7 @@ class NcrsScreen extends ConsumerWidget {
       await ref.read(ncrsRepositoryProvider).raise(projectId: projectId, title: title.text.trim(), description: desc.text.trim(), severity: severity);
       ref.invalidate(ncrsProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }
@@ -160,6 +162,7 @@ Future<String?> _prompt(BuildContext context, String label) {
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
+          scrollable: true,
       title: Text(label),
       content: TextField(controller: ctrl, autofocus: true, decoration: InputDecoration(labelText: label)),
       actions: [

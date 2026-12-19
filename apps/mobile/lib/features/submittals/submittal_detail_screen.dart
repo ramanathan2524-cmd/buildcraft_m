@@ -25,12 +25,12 @@ class SubmittalDetailScreen extends ConsumerWidget {
         ref.invalidate(submittalDetailProvider(id));
         ref.invalidate(submittalsProvider);
       } catch (e) {
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Submittal')),
+      appBar: const WorkspaceBar(section:'Design studio', title: Text('Submittal')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(submittalDetailProvider(id))),

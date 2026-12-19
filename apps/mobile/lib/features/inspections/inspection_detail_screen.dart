@@ -1,3 +1,4 @@
+import '../org/org_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
@@ -20,12 +21,12 @@ class InspectionDetailScreen extends ConsumerWidget {
         ref.invalidate(inspectionDetailProvider(id));
         ref.invalidate(inspectionsProvider);
       } catch (e) {
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Inspection')),
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('Inspection')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(inspectionDetailProvider(id))),
@@ -55,7 +56,7 @@ class InspectionDetailScreen extends ConsumerWidget {
                           children: [
                             Text(it.text, style: const TextStyle(fontWeight: FontWeight.w600)),
                             const SizedBox(height: 10),
-                            if (isDraft)
+                            if (isDraft && canUse(ref, 'inspection:update'))
                               Wrap(
                                 spacing: 8,
                                 children: _responses.map((r) => ChoiceChip(
@@ -76,13 +77,13 @@ class InspectionDetailScreen extends ConsumerWidget {
                       ),
                     )),
                 const SizedBox(height: 16),
-                if (isDraft)
+                if (isDraft && canUse(ref, 'inspection:update'))
                   FilledButton.icon(
                     onPressed: pending > 0 ? null : () => run(() => repo.submit(insp)),
                     icon: const Icon(Icons.send),
                     label: Text(pending > 0 ? '$pending item(s) unanswered' : 'Submit for approval'),
                   ),
-                if (insp.status == 'submitted') ...[
+                if (insp.status == 'submitted' && canUse(ref, 'inspection:approve')) ...[
                   FilledButton.icon(
                     onPressed: () => _approve(context, ref, insp, 'passed', run),
                     icon: const Icon(Icons.check_circle),
@@ -95,7 +96,7 @@ class InspectionDetailScreen extends ConsumerWidget {
                     label: const Text('Approve — Fail'),
                   ),
                 ],
-                if (insp.status == 'failed')
+                if (insp.status == 'failed' && canUse(ref, 'inspection:create'))
                   FilledButton.icon(
                     onPressed: () => run(() => repo.reinspect(insp)),
                     icon: const Icon(Icons.refresh),

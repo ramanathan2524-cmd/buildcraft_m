@@ -15,7 +15,7 @@ class LeaveScreen extends ConsumerWidget {
     final balance = ref.watch(leaveBalanceProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Leave')),
+      appBar: const WorkspaceBar(section:'Team', title: Text('Leave')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _requestDialog(context, ref),
         icon: const Icon(Icons.add),
@@ -114,7 +114,7 @@ class LeaveScreen extends ConsumerWidget {
       ref.invalidate(myLeaveProvider);
       ref.invalidate(leaveBalanceProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -141,6 +141,7 @@ class LeaveScreen extends ConsumerWidget {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: typeId,
                 decoration: const InputDecoration(labelText: 'Type'),
                 items: types.map((t) => DropdownMenuItem(value: t.id, child: Text(t.name))).toList(),
@@ -210,7 +211,7 @@ class LeaveScreen extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Leave requested')));
       }
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

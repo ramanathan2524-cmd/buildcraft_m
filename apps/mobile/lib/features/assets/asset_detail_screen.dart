@@ -1,3 +1,4 @@
+import '../org/org_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
@@ -14,8 +15,8 @@ class AssetDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(assetDetailProvider(id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Asset')),
-      floatingActionButton: detail.hasValue
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('Asset')),
+      floatingActionButton: detail.hasValue && canUse(ref, 'asset:defect')
           ? FloatingActionButton.extended(
               onPressed: () => _raise(context, ref),
               icon: const Icon(Icons.report),
@@ -90,12 +91,14 @@ class AssetDetailScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: const Text('Raise defect'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: title, decoration: const InputDecoration(labelText: 'Title')),
             TextField(controller: desc, decoration: const InputDecoration(labelText: 'Description')),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: severity,
               decoration: const InputDecoration(labelText: 'Severity'),
               items: const ['low', 'medium', 'high', 'critical']
@@ -122,7 +125,7 @@ class AssetDetailScreen extends ConsumerWidget {
       ref.invalidate(assetDetailProvider(id));
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Defect raised')));
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

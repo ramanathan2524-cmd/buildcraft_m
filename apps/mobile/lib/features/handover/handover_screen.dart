@@ -14,7 +14,7 @@ class HandoverScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final packages = ref.watch(handoverProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Handover')),
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('Handover')),
       body: Column(
         children: [
           const ProjectPicker(),

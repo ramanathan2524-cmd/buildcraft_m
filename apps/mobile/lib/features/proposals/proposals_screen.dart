@@ -14,7 +14,7 @@ class ProposalsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final proposals = ref.watch(proposalsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Proposals')),
+      appBar: const WorkspaceBar(section:'Business', title: Text('Proposals')),
       body: proposals.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(proposalsProvider)),

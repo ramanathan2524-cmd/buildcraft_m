@@ -15,7 +15,7 @@ class RfqDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(rfqDetailProvider(id));
     return Scaffold(
-      appBar: AppBar(title: const Text('RFQ')),
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('RFQ')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(rfqDetailProvider(id))),
@@ -116,7 +116,7 @@ class RfqDetailScreen extends ConsumerWidget {
       ref.invalidate(rfqDetailProvider(id));
       ref.invalidate(rfqsProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -129,6 +129,7 @@ class RfqDetailScreen extends ConsumerWidget {
         builder: (ctx, setState) => AlertDialog(
           title: const Text('Award to'),
           content: DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: selected,
             items: submitted.map((q) => DropdownMenuItem(value: q.id, child: Text('${q.vendorName} · ${q.total}'))).toList(),
             onChanged: (v) => setState(() => selected = v ?? selected),
@@ -168,6 +169,7 @@ class RfqDetailScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: vendorId,
                     decoration: const InputDecoration(labelText: 'Vendor'),
                     items: pending.map((v) => DropdownMenuItem(value: v.vendorId, child: Text(v.vendorName))).toList(),
@@ -224,7 +226,7 @@ class RfqDetailScreen extends ConsumerWidget {
           );
       ref.invalidate(rfqDetailProvider(id));
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }

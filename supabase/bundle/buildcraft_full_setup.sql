@@ -4932,6 +4932,13 @@ create policy tc_tenant_del on task_comments for delete using (org_id = current_
 
 grant select, insert, update, delete on task_comments to buildcraft_runtime;
 
+-- ========== 0081_scope_existing_clients.sql ==========
+-- Earlier invitation acceptance used the membership default (organization-wide).
+-- Preserve all project assignments and never broaden an existing restriction.
+update public.memberships
+   set project_scoped = true, updated_at = now()
+ where primary_role = 'Client' and not project_scoped;
+
 -- ========== seed.sql (permissions, system roles, demo orgs) ==========
 -- ============================================================================
 -- BuildCraft seed — SYNTHETIC data for local dev & isolation tests only.

@@ -13,7 +13,7 @@ class MeetingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final meetings = ref.watch(meetingsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Meetings')),
+      appBar: const WorkspaceBar(section:'Team', title: Text('Meetings')),
       body: Column(
         children: [
           const ProjectPicker(),

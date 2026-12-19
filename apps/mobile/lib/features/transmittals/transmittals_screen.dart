@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../core/ui/ui.dart';
-import '../projects/projects_provider.dart';
+import '../common/project_picker.dart';
+import '../org/org_providers.dart';
+import '../../core/selected_project.dart';
 import 'transmittals_repository.dart';
 
 /// Project-scoped transmittal register. Pick a project, see its transmittals,
@@ -13,41 +15,20 @@ class TransmittalsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final projects = ref.watch(projectsProvider);
-    final selected = ref.watch(selectedTransmittalProjectProvider);
+    final selected = ref.watch(selectedProjectIdProvider);
     final transmittals = ref.watch(transmittalsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Transmittals')),
-      floatingActionButton: selected == null
+      appBar: const WorkspaceBar(section:'Design studio', title: Text('Transmittals')),
+      floatingActionButton: selected == null || !canUse(ref,'transmittal:create')
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _createDialog(context, ref, selected),
               icon: const Icon(Icons.add),
               label: const Text('New'),
             ),
-      body: projects.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Failed: $e')),
-        data: (projectList) {
-          if (projectList.isEmpty) return const Center(child: Text('No projects available.'));
-          // Default the selection to the first project.
-          if (selected == null) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              ref.read(selectedTransmittalProjectProvider.notifier).state = projectList.first.id;
-            });
-          }
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: DropdownButtonFormField<String>(
-                  initialValue: selected ?? projectList.first.id,
-                  decoration: const InputDecoration(labelText: 'Project', border: OutlineInputBorder()),
-                  items: projectList.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
-                  onChanged: (v) => ref.read(selectedTransmittalProjectProvider.notifier).state = v,
-                ),
-              ),
+      body:Column(children:[
+            const ProjectPicker(),
               Expanded(
                 child: transmittals.when(
                   loading: () => const LoadingState(),
@@ -89,10 +70,7 @@ class TransmittalsScreen extends ConsumerWidget {
                   },
                 ),
               ),
-            ],
-          );
-        },
-      ),
+      ]),
     );
   }
 
@@ -106,6 +84,7 @@ class TransmittalsScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: const Text('New transmittal'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -114,6 +93,7 @@ class TransmittalsScreen extends ConsumerWidget {
               TextField(controller: toParty, decoration: const InputDecoration(labelText: 'To (recipient)')),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: purpose,
                 decoration: const InputDecoration(labelText: 'Purpose'),
                 items: const [
@@ -145,7 +125,7 @@ class TransmittalsScreen extends ConsumerWidget {
       ref.invalidate(transmittalsProvider);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     }
   }

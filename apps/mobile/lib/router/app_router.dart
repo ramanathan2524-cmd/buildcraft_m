@@ -1,3 +1,5 @@
+import '../features/media/project_files_screen.dart';
+import '../features/projects/project_setup_screen.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +65,7 @@ class _AuthRefresh extends ChangeNotifier {
     }
   }
   StreamSubscription<dynamic>? _sub;
+  void membershipChanged() => notifyListeners();
   @override
   void dispose() {
     _sub?.cancel();
@@ -73,6 +76,11 @@ class _AuthRefresh extends ChangeNotifier {
 final goRouterProvider = Provider<GoRouter>((ref) {
   final refresh = _AuthRefresh();
   ref.onDispose(refresh.dispose);
+  if (Env.configured && !Env.preview) {
+    ref.listen(onboardingProvider, (_, next) {
+      if (next.hasValue && !next.isLoading) refresh.membershipChanged();
+    });
+  }
 
   return GoRouter(
     initialLocation: '/',
@@ -94,6 +102,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/onboarding', builder: (_, __) => const OnboardingScreen()),
       GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
+      GoRoute(path: '/projects/new', builder: (_, __) => const ProjectSetupScreen(invite:false)),
+      GoRoute(path: '/projects/invite', builder: (_, __) => const ProjectSetupScreen(invite:true)),
       GoRoute(path: '/attendance', builder: (_, __) => const AttendanceScreen()),
       GoRoute(path: '/tasks', builder: (_, __) => const TasksScreen()),
       GoRoute(
@@ -109,6 +119,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/issues', builder: (_, __) => const IssuesScreen()),
       GoRoute(path: '/rfis', builder: (_, __) => const RfisScreen()),
+      GoRoute(path: '/files', builder: (_, __) => const ProjectFilesScreen()),
       GoRoute(path: '/drawings', builder: (_, __) => const DrawingsScreen()),
       GoRoute(
         path: '/drawings/:id',

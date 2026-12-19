@@ -1,3 +1,4 @@
+import '../../core/selected_project.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 
@@ -192,10 +193,10 @@ class RfqsRepository {
 final rfqsRepositoryProvider = Provider((ref) => RfqsRepository(ref));
 
 /// The project whose RFQs are being viewed.
-final selectedRfqProjectProvider = StateProvider<String?>((ref) => null);
+
 
 final rfqsProvider = FutureProvider<List<Rfq>>((ref) async {
-  final projectId = ref.watch(selectedRfqProjectProvider);
+  final projectId = ref.watch(selectedProjectIdProvider);
   if (projectId == null) return <Rfq>[];
   return ref.read(rfqsRepositoryProvider).list(projectId);
 });

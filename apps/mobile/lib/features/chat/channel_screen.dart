@@ -1,3 +1,4 @@
+import '../../core/env.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/supabase_client.dart';
@@ -44,7 +45,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
       _composer.clear();
       ref.invalidate(messagesProvider(widget.channelId));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -53,10 +54,10 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
   @override
   Widget build(BuildContext context) {
     final messages = ref.watch(messagesProvider(widget.channelId));
-    final me = supabase.auth.currentUser?.id;
+    final me = Env.configured ? supabase.auth.currentUser?.id : null;
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title ?? 'Channel')),
+      appBar: WorkspaceBar(section:'Team', title: Text(widget.title ?? 'Channel')),
       body: Column(
         children: [
           Expanded(

@@ -12,7 +12,7 @@ class FormsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final forms = ref.watch(formsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Forms')),
+      appBar: const WorkspaceBar(section:'Project delivery', title: Text('Forms')),
       body: forms.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(formsProvider)),

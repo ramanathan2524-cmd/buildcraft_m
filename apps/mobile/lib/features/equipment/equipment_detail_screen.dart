@@ -18,7 +18,7 @@ class EquipmentDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(equipmentDetailProvider(id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Equipment')),
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('Equipment')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(equipmentDetailProvider(id))),
@@ -153,6 +153,7 @@ class EquipmentDetailScreen extends ConsumerWidget {
         builder: (ctx, setState) => AlertDialog(
           title: const Text('Assign to project'),
           content: DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: selected,
             decoration: const InputDecoration(labelText: 'Project'),
             items: projects.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
@@ -192,6 +193,7 @@ class EquipmentDetailScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: logType,
                   decoration: const InputDecoration(labelText: 'Type'),
                   items: _logTypes.map((t) => DropdownMenuItem(value: t, child: Text(t.replaceAll('_', ' ')))).toList(),

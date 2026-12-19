@@ -113,8 +113,8 @@ export class OnboardingService {
         );
 
         await client.query(
-          `insert into memberships (org_id, user_id, primary_role)
-             values (current_org_id(), $1, $2)
+          `insert into memberships (org_id, user_id, primary_role, project_scoped)
+             values (current_org_id(), $1, $2, $2 = 'Client')
              on conflict (org_id, user_id) do nothing`,
           [user.userId, inv.role_key],
         );

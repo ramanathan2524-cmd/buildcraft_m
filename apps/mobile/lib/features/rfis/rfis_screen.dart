@@ -1,3 +1,4 @@
+import '../org/org_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/selected_project.dart';
@@ -11,12 +12,14 @@ class RfisScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final answer = canUse(ref, 'rfi:answer');
+    final close = canUse(ref, 'rfi:update');
     final rfis = ref.watch(rfisProvider);
     final projectId = ref.watch(selectedProjectIdProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('RFIs')),
-      floatingActionButton: projectId == null
+      appBar: const WorkspaceBar(section:'Design studio', title: Text('RFIs')),
+      floatingActionButton: projectId == null || !canUse(ref, 'rfi:create')
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _raiseDialog(context, ref, projectId),
@@ -37,7 +40,7 @@ class RfisScreen extends ConsumerWidget {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(rfisProvider),
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16,10,16,104),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
@@ -52,7 +55,7 @@ class RfisScreen extends ConsumerWidget {
                                   child: Text('${r.number} · ${r.subject}',
                                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                                 ),
-                                if (_actions(context, ref, r) case final w?) w,
+                                if (_actions(context, ref, r, answer, close) case final w?) w,
                               ],
                             ),
                             const SizedBox(height: 8),
@@ -80,10 +83,10 @@ class RfisScreen extends ConsumerWidget {
     );
   }
 
-  Widget? _actions(BuildContext context, WidgetRef ref, Rfi r) {
+  Widget? _actions(BuildContext context, WidgetRef ref, Rfi r, bool answer, bool close) {
     final items = <PopupMenuEntry<String>>[];
-    if (r.status == 'open') items.add(const PopupMenuItem(value: 'answer', child: Text('Answer')));
-    if (r.status == 'answered') items.add(const PopupMenuItem(value: 'close', child: Text('Close')));
+    if (r.status == 'open' && answer) items.add(const PopupMenuItem(value: 'answer', child: Text('Answer')));
+    if (r.status == 'answered' && close) items.add(const PopupMenuItem(value: 'close', child: Text('Close')));
     if (items.isEmpty) return null;
     return PopupMenuButton<String>(
       itemBuilder: (_) => items,
@@ -98,7 +101,7 @@ class RfisScreen extends ConsumerWidget {
           }
           ref.invalidate(rfisProvider);
         } catch (e) {
-          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
         }
       },
     );
@@ -112,12 +115,14 @@ class RfisScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
+          scrollable: true,
           title: const Text('Raise RFI'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: subject, decoration: const InputDecoration(labelText: 'Subject')),
             TextField(controller: question, decoration: const InputDecoration(labelText: 'Question'), maxLines: 3),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: priority,
               decoration: const InputDecoration(labelText: 'Priority'),
               items: const ['low', 'medium', 'high'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
@@ -136,7 +141,7 @@ class RfisScreen extends ConsumerWidget {
       await ref.read(rfisRepositoryProvider).raise(projectId: projectId, subject: subject.text.trim(), question: question.text.trim(), priority: priority);
       ref.invalidate(rfisProvider);
     } catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 }
@@ -146,6 +151,7 @@ Future<String?> _prompt(BuildContext context, String label) {
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
+          scrollable: true,
       title: Text(label),
       content: TextField(controller: ctrl, autofocus: true, maxLines: 3, decoration: InputDecoration(labelText: label)),
       actions: [

@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -110,8 +111,21 @@ export class MediaService {
       ).rows[0] as MediaAsset;
     });
 
-    const signed = await this.storage.createSignedUploadUrl(BUCKET, storagePath, UPLOAD_TTL);
-    return { asset, upload: { url: signed.url, expiresAt: signed.expiresAt, bucket: BUCKET, path: storagePath } };
+    try {
+      const signed = await this.storage.createSignedUploadUrl(BUCKET, storagePath, UPLOAD_TTL);
+      return { asset, upload: { url: signed.url, expiresAt: signed.expiresAt, bucket: BUCKET, path: storagePath } };
+    } catch {
+      // No signed URL was issued to the caller. Release only this unused
+      // reservation so unavailable storage cannot exhaust a firm's quota.
+      await this.db.withTenant({ orgId, userId: ctx.userId }, (client) =>
+        client.query(
+          `delete from media_assets
+             where id = $1 and uploaded_by = current_user_id() and status = 'reserved'`,
+          [asset.id],
+        ),
+      );
+      throw new ServiceUnavailableException('Project storage is currently unavailable');
+    }
   }
 
   /** Stage 2: verify the uploaded object; gate until it is clean. */

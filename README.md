@@ -4,7 +4,7 @@
 
 An AI-powered, multi-tenant construction & architecture management platform (SaaS).
 
-> **Status:** Phase 0 complete (discovery, architecture, security design). Phase 1 foundation scaffolding in progress. This is **not** production-ready. See [PROJECT_STATUS.md](./PROJECT_STATUS.md) for the authoritative, honest state of every phase.
+Start with [Users and roles](docs/USERS_AND_ROLES.md) for a walkthrough of the mobile workflow, or [Setup](SETUP.md) for local configuration. See [Project status](PROJECT_STATUS.md) for implementation notes.
 
 ---
 

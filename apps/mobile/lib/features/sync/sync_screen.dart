@@ -21,13 +21,13 @@ class SyncScreen extends ConsumerWidget {
     final rejected = state.rejected;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: WorkspaceBar(section:'Workspace',
         title: const Text('Sync'),
         actions: [
           if (state.flushing)
             const Padding(
               padding: EdgeInsets.all(16),
-              child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+              child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: BrandColors.primary)),
             )
           else
             IconButton(

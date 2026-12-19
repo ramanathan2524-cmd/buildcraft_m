@@ -15,7 +15,7 @@ class ApprovalsScreen extends ConsumerWidget {
     final inbox = ref.watch(approvalsInboxProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Approvals')),
+      appBar: const WorkspaceBar(section:'Team', title: Text('Approvals')),
       body: inbox.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(approvalsInboxProvider)),
@@ -100,7 +100,7 @@ class ApprovalsScreen extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     }
   }

@@ -14,7 +14,7 @@ class PlanningScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final schedule = ref.watch(scheduleProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Planning')),
+      appBar: const WorkspaceBar(section:'Design studio', title: Text('Planning')),
       body: Column(
         children: [
           const ProjectPicker(),

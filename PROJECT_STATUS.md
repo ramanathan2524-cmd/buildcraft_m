@@ -2,7 +2,15 @@
 
 **Authoritative, honest status of every phase.** Updated at the end of each work session. If something is not listed as "Done ✅", it is not done. Nothing here is claimed as production-ready.
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-19_
+
+## Latest mobile and access checks
+
+The [user and role guide](docs/USERS_AND_ROLES.md) covers the new mobile workspace. Home shows project selection, permission-based shortcuts and assigned tasks. Tools adds search. Account includes project creation and invitations. First-time users can join or create a firm. Attendance supports foreground location or an explicit exception. Offline storage is separated by account and firm.
+
+The latest local run passed Flutter analysis, 14 mobile tests, API type checking, 606 API unit tests and 415 HTTP tests. All 81 migrations, the seed, tenant isolation and permission checks passed on disposable PostgreSQL. Earlier phase rows below are historical results.
+
+Before rollout, sync older queues, check client assignments, apply migration 0081 and deploy the permission endpoint. Connected device QA, production signing, iOS verification and hosted deployment remain open. Payment processing still uses a mock provider.
 
 ---
 

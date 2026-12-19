@@ -1,3 +1,4 @@
+import '../../core/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -16,7 +17,8 @@ class DrawingViewerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final file = ref.watch(drawingFileProvider(mediaAssetId));
     return Scaffold(
-      appBar: AppBar(
+      appBar: WorkspaceBar(
+        section: 'Design studio',
         title: Text(title),
         actions: [
           IconButton(
@@ -31,7 +33,7 @@ class DrawingViewerScreen extends ConsumerWidget {
         error: (e, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text('Could not open the file: $e', textAlign: TextAlign.center),
+            child: Text(friendlyError(e), textAlign: TextAlign.center),
           ),
         ),
         data: (f) {
@@ -43,7 +45,8 @@ class DrawingViewerScreen extends ConsumerWidget {
                 child: Image.network(
                   f.url,
                   fit: BoxFit.contain,
-                  loadingBuilder: (c, child, progress) => progress == null ? child : const Center(child: CircularProgressIndicator()),
+                  loadingBuilder: (c, child, progress) =>
+                      progress == null ? child : const Center(child: CircularProgressIndicator()),
                   errorBuilder: (c, e, _) => const Center(child: Text('Failed to load image.')),
                 ),
               ),
@@ -79,7 +82,8 @@ class DrawingViewerScreen extends ConsumerWidget {
     final uri = Uri.parse(url);
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No app available to open this file.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('No app available to open this file.')));
     }
   }
 }

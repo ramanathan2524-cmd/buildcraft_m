@@ -101,6 +101,30 @@ d('HTTP e2e — invitations & onboarding', () => {
     expect(reaccept.status).toBe(400);
   });
 
+  it('limits a newly invited client to the assigned project and its own permissions', async () => {
+    const email = 'design-review@example.test';
+    const owner = await h.token(ACME_OWNER);
+    const projectId = 'aaaa0003-0000-0000-0000-000000000001';
+    const other = await h.call('/projects', {
+      tok: owner, org: ACME, method: 'POST', body: { name: 'Private studio' },
+    });
+    expect(other.status).toBe(201);
+    const invite = await h.call('/invitations', {
+      tok: owner, org: ACME, method: 'POST', body: { email, roleKey: 'Client', projectId },
+    });
+    const { token } = ((await invite.json()) as { data: { token: string } }).data;
+    const tok = await h.token(randomUUID(), email);
+    expect((await h.call('/onboarding/accept', { tok, method: 'POST', body: { token } })).status).toBe(201);
+    const projects = await h.call('/projects', { tok, org: ACME });
+    expect(((await projects.json()) as { data: { id: string }[] }).data.map(p => p.id)).toEqual([projectId]);
+    const path = '/organizations/active/permissions';
+    expect((await h.call(path, { tok })).status).toBe(403);
+    const access = await h.call(path, { tok, org: ACME });
+    const keys = ((await access.json()) as { data: string[] }).data;
+    expect(keys).toContain('handover:accept');
+    expect(keys).not.toContain('finance:read');
+  });
+
   it('a leaked token cannot be redeemed by a different email (403)', async () => {
     const ownerTok = await h.token(ACME_OWNER);
     const email = `intended-${Date.now()}@acme.test`;

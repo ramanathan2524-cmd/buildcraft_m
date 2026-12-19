@@ -322,7 +322,6 @@ export class SupportTicketsService {
   async update(ctx: Ctx, id: string, dto: UpdateTicketDto, expectedVersion: number): Promise<TicketWithSla> {
     const orgId = this.requireOrg(ctx);
     if (Number.isNaN(expectedVersion)) throw new BadRequestException('If-Match version is required');
-    const now = new Date().toISOString();
 
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
       const policy = await this.loadSlaPolicy(client);
@@ -372,16 +371,18 @@ export class SupportTicketsService {
                  then waiting_ms + (extract(epoch from (now() - waiting_since)) * 1000)::bigint
                else waiting_ms end,
              version = version + 1
-           where id = $1 and version = $9 returning ${COLS}`,
+           where id = $1 and version = $9 returning ${COLS}, now() as evaluated_at`,
           [
             id, dto.subject ?? null, dto.category ?? null, dto.priority ?? null, target,
             dto.assigneeId !== undefined, dto.assigneeId ?? null, dto.resolution ?? null, expectedVersion,
           ],
         )
-      ).rows[0] as Ticket | undefined;
+      ).rows[0] as (Ticket & { evaluated_at: string }) | undefined;
       if (!updated) throw new ConflictException('Concurrent modification');
       await this.audit(client, target ? `ticket.${target}` : 'ticket.update', id);
-      return withSla(updated, now, policy);
+      // Evaluate the live segment on the same clock that stamps waiting_since.
+      const { evaluated_at, ...ticket } = updated;
+      return withSla(ticket, evaluated_at, policy);
     });
   }
 

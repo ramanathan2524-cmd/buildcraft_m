@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+import '../org/org_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,19 +14,36 @@ const _next = {
   'done': ['verified'],
 };
 
-class TasksScreen extends ConsumerWidget {
+class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TasksScreen> createState() => _TasksState();
+}
+
+class _TasksState extends ConsumerState<TasksScreen> {
+  String filter = 'All';
+  bool done(TaskItem t) => const {'done', 'verified', 'cancelled', 'canceled'}.contains(t.status);
+  @override
+  Widget build(BuildContext context) {
     final tasks = ref.watch(myTasksProvider);
+    final canUpdate = canUse(ref, 'task:update');
     return Scaffold(
-      appBar: AppBar(title: const Text('My Tasks')),
+      appBar: const WorkspaceBar(section: 'Fieldwork', title: Text('My Tasks')),
       body: tasks.when(
         loading: () => const LoadingState(label: 'Loading your tasks…'),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(myTasksProvider)),
-        data: (list) {
-          if (list.isEmpty) {
+        data: (all) {
+          final completed = all.where(done).length;
+          final list = all
+              .where((t) => switch (filter) {
+                    'Active' => !done(t),
+                    'Blocked' => t.status == 'blocked',
+                    'Completed' => done(t),
+                    _ => true
+                  })
+              .toList();
+          if (all.isEmpty) {
             return const EmptyState(
               icon: Icons.task_alt,
               title: 'All clear',
@@ -35,10 +54,54 @@ class TasksScreen extends ConsumerWidget {
             onRefresh: () async => ref.invalidate(myTasksProvider),
             child: ListView.separated(
               padding: const EdgeInsets.all(16),
-              itemCount: list.length,
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: list.length + 1,
               separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (context, i) {
-                final t = list[i];
+                if (i == 0) {
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Container(
+                        padding: const EdgeInsets.all(21),
+                        decoration:
+                            BoxDecoration(gradient: brandGradient, borderRadius: BorderRadius.circular(22)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Text('ACROSS PROJECTS',
+                              style: TextStyle(
+                                  color: BrandColors.accent,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.4,
+                                  fontSize: 11)),
+                          const SizedBox(height: 8),
+                          Text('${all.length - completed} active',
+                              style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: Colors.white)),
+                          const SizedBox(height: 16),
+                          LinearProgressIndicator(
+                              value: completed / all.length,
+                              minHeight: 6,
+                              borderRadius: BorderRadius.circular(8),
+                              color: BrandColors.accent,
+                              backgroundColor: Colors.white24),
+                          const SizedBox(height: 8),
+                          Text('$completed of ${all.length} completed',
+                              style: const TextStyle(color: Colors.white)),
+                        ])),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(children: [
+                          for (final tab in ['All', 'Active', 'Blocked', 'Completed'])
+                            Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                    label: Text(tab),
+                                    selected: filter == tab,
+                                    showCheckmark: false,
+                                    onSelected: (_) => setState(() => filter = tab)))
+                        ])),
+                    if (list.isEmpty) const EmptyState(icon: Icons.task_alt, title: 'No tasks in this view'),
+                  ]);
+                }
+                final t = list[i - 1];
                 final nexts = _next[t.status] ?? const <String>[];
                 return AppCard(
                   onTap: () => context.push('/tasks/${t.id}/comments', extra: t.title),
@@ -50,7 +113,20 @@ class TasksScreen extends ConsumerWidget {
                           children: [
                             Text(t.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 8),
-                            StatusPill(t.status),
+                            Wrap(spacing: 6, runSpacing: 5, children: [
+                              StatusPill(t.status),
+                              if (t.priority == 'urgent' || t.priority == 'high')
+                                StatusPill(t.priority, icon: Icons.flag_outlined)
+                            ]),
+                            if (t.due != null)
+                              Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Text('Due ${DateFormat.yMMMd().format(t.due!)}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: !done(t) && t.due!.isBefore(DateTime.now())
+                                              ? BrandColors.danger
+                                              : BrandColors.textMuted))),
                           ],
                         ),
                       ),
@@ -59,7 +135,7 @@ class TasksScreen extends ConsumerWidget {
                         onPressed: () => context.push('/tasks/${t.id}/comments', extra: t.title),
                         icon: const Icon(Icons.forum_outlined, color: BrandColors.textMuted),
                       ),
-                      if (nexts.isNotEmpty)
+                      if (nexts.isNotEmpty && canUpdate)
                         PopupMenuButton<String>(
                           tooltip: 'Advance',
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -69,7 +145,7 @@ class TasksScreen extends ConsumerWidget {
                               ref.invalidate(myTasksProvider);
                             } catch (e) {
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
                               }
                             }
                           },
@@ -85,21 +161,7 @@ class TasksScreen extends ConsumerWidget {
                                     ),
                                   ))
                               .toList(),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: BrandColors.surfaceMuted,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text('Advance', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: BrandColors.primary)),
-                                SizedBox(width: 4),
-                                Icon(Icons.expand_more, size: 18, color: BrandColors.primary),
-                              ],
-                            ),
-                          ),
+                          icon: const Icon(Icons.more_vert_rounded),
                         ),
                     ],
                   ),

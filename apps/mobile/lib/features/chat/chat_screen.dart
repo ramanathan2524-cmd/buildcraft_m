@@ -13,7 +13,7 @@ class ChatScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final channels = ref.watch(channelsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Chat')),
+      appBar: const WorkspaceBar(section:'Team', title: Text('Chat')),
       body: channels.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(channelsProvider)),

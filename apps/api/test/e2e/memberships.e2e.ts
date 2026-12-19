@@ -69,6 +69,22 @@ d('HTTP e2e — member & role administration', () => {
     expect((await h.call('/vendors', { tok: client, org: ACME })).status).toBe(403);
   });
 
+  it('changing staff to Client restricts project visibility immediately', async () => {
+    const owner = await h.token(OWNER);
+    const engineer = await h.token(ENGINEER);
+    const created = await h.call('/projects', {
+      tok: owner, org: ACME, method: 'POST', body: { name: 'Other client project' },
+    });
+    expect(created.status).toBe(201);
+    const listProjects = async () => ((await (await h.call('/projects', {
+      tok: engineer, org: ACME,
+    })).json()) as { data: unknown[] }).data;
+    expect(await listProjects()).toHaveLength(2);
+    expect((await setRole(owner, ENGINEER, 'Client')).status).toBe(200);
+    expect(await listProjects()).toHaveLength(1);
+    expect((await setRole(owner, ENGINEER, 'SiteEngineer')).status).toBe(200);
+  });
+
   it('suspending a member cuts access at the tenant guard; reactivating restores it', async () => {
     const owner = await h.token(OWNER);
     const client = await h.token(CLIENT);

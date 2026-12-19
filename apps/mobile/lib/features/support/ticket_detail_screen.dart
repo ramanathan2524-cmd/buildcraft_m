@@ -32,7 +32,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
       _reply.clear();
       ref.invalidate(ticketDetailProvider(widget.id));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -42,7 +42,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
   Widget build(BuildContext context) {
     final detail = ref.watch(ticketDetailProvider(widget.id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Ticket')),
+      appBar: const WorkspaceBar(section:'Team', title: Text('Ticket')),
       body: detail.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(ticketDetailProvider(widget.id))),

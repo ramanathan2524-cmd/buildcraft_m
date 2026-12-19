@@ -13,7 +13,7 @@ class ReportDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final report = ref.watch(reportDetailProvider(id));
     return Scaffold(
-      appBar: AppBar(title: const Text('Report')),
+      appBar: const WorkspaceBar(section:'Business', title: Text('Report')),
       body: report.when(
         loading: () => const LoadingState(),
         error: (e, _) => ErrorStateView(message: '$e', onRetry: () => ref.invalidate(reportDetailProvider(id))),

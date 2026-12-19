@@ -4,7 +4,7 @@
  * and cross-tenant isolation. Uses an in-memory StoragePort double so the flow is
  * exercised without a live Supabase Storage backend.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createHarness, type E2EHarness } from './harness';
 import { InMemoryStorage } from './in-memory-storage';
 import { STORAGE_PORT } from '../../src/modules/media/storage/storage.port';
@@ -67,6 +67,22 @@ d('HTTP e2e — media (reserve/finalize/download)', () => {
       projectId: PROJECT, kind: 'image', contentType: 'image/jpeg', byteSize: 1000,
     });
     expect(res.status).toBe(403); // owner is not a project_member of this project
+  });
+
+  it('releases a reservation if storage cannot issue an upload URL', async () => {
+    const tok = await h.token(ENGINEER);
+    const signing = vi.spyOn(storage, 'createSignedUploadUrl').mockRejectedValueOnce(new Error('unavailable'));
+    try {
+      const response = await reserve(tok, {
+        projectId: PROJECT, kind: 'document', contentType: 'application/pdf', byteSize: 2048, filename: 'retry.pdf',
+      });
+      expect(response.status).toBe(503);
+      const mine = await h.call('/media/mine', { tok, org: ACME });
+      const files = ((await mine.json()) as { data: { filename: string }[] }).data;
+      expect(files.some((file) => file.filename === 'retry.pdf')).toBe(false);
+    } finally {
+      signing.mockRestore();
+    }
   });
 
   it('full happy path: reserve → upload → finalize (verified) → listed → signed download', async () => {

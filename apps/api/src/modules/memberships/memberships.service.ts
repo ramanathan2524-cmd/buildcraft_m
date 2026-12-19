@@ -146,7 +146,8 @@ export class MembershipsService {
       // Single primary role: replace any existing grants with the chosen one.
       await client.query('delete from membership_roles where membership_id = $1', [m.id]);
       await client.query('insert into membership_roles (membership_id, role_id) values ($1, $2)', [m.id, role.id]);
-      await client.query(`update memberships set primary_role = $2, updated_at = now() where id = $1`, [m.id, dto.roleKey]);
+      await client.query(`update memberships set primary_role = $2,
+        project_scoped = project_scoped or $2 = 'Client', updated_at = now() where id = $1`, [m.id, dto.roleKey]);
       await this.audit(client, userId, `membership.role.${dto.roleKey}`);
       return this.one(client, userId);
     });

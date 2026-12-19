@@ -7,7 +7,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Buildcraft Mobile</string>
+	<string>BuildCraft</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Take a site photo to share with the selected project.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Select a photo to upload to your project.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Attach your current location to a project attendance check-in when you choose to share it.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

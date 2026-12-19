@@ -19,7 +19,7 @@ class EquipmentScreen extends ConsumerWidget {
     final equipment = ref.watch(equipmentListProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Equipment')),
+      appBar: const WorkspaceBar(section:'Fieldwork', title: Text('Equipment')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _registerDialog(context, ref),
         icon: const Icon(Icons.add),
@@ -60,7 +60,7 @@ class EquipmentScreen extends ConsumerWidget {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(equipmentListProvider),
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16,10,16,104),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, i) {
@@ -133,6 +133,7 @@ class EquipmentScreen extends ConsumerWidget {
                 TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: category,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(_label(c)))).toList(),
@@ -140,6 +141,7 @@ class EquipmentScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: ownership,
                   decoration: const InputDecoration(labelText: 'Ownership'),
                   items: const [
@@ -175,7 +177,7 @@ class EquipmentScreen extends ConsumerWidget {
       ref.invalidate(equipmentListProvider);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
       }
     }
   }
