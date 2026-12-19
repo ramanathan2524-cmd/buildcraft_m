@@ -49,6 +49,7 @@ class HomeScreen extends ConsumerWidget {
       _Action('My leave', Icons.beach_access, '/leave', BrandColors.secondary),
       _Action('Notifications', Icons.notifications, '/notifications', BrandColors.warning),
       _Action('Support', Icons.support_agent, '/support', BrandColors.info),
+      _Action('Forms', Icons.dynamic_form, '/forms', BrandColors.secondary),
     ];
     // Manager / approver surfaces.
     const manage = <_Action>[
@@ -56,6 +57,7 @@ class HomeScreen extends ConsumerWidget {
       _Action('Portfolio', Icons.dashboard, '/portfolio', BrandColors.secondary),
       _Action('Leads', Icons.handshake_outlined, '/leads', BrandColors.info),
       _Action('Proposals', Icons.description, '/proposals', BrandColors.warning),
+      _Action('Planning', Icons.timeline, '/planning', BrandColors.info),
     ];
 
     return Scaffold(

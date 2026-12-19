@@ -45,6 +45,9 @@ import '../features/notifications/notifications_screen.dart';
 import '../features/leads/leads_screen.dart';
 import '../features/proposals/proposals_screen.dart';
 import '../features/proposals/proposal_detail_screen.dart';
+import '../features/planning/planning_screen.dart';
+import '../features/forms/forms_screen.dart';
+import '../features/forms/form_fill_screen.dart';
 import '../features/sync/sync_screen.dart';
 import '../features/org/org_providers.dart';
 
@@ -164,6 +167,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/proposals/:id',
         builder: (_, state) => ProposalDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/planning', builder: (_, __) => const PlanningScreen()),
+      GoRoute(path: '/forms', builder: (_, __) => const FormsScreen()),
+      GoRoute(
+        path: '/forms/:id',
+        builder: (_, state) => FormFillScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(path: '/sync', builder: (_, __) => const SyncScreen()),
     ],
