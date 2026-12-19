@@ -51,6 +51,7 @@ d('HTTP e2e — custom role administration', () => {
     expect((await h.call('/roles/catalog', { tok: eng, org: ACME })).status).toBe(403);
     expect((await h.call('/roles/presets', { tok: eng, org: ACME })).status).toBe(403);
     expect((await h.call('/roles', { tok: eng, org: ACME, method: 'POST', body: { name: 'X', permissionKeys: ['task:read'] } })).status).toBe(403);
+    expect((await h.call('/roles/starter-set', { tok: eng, org: ACME, method: 'POST' })).status).toBe(403);
   });
 
   it('lists system roles and exposes the permission catalog', async () => {
@@ -132,6 +133,35 @@ d('HTTP e2e — custom role administration', () => {
       expect((await h.call(`/roles/presets/${preset.key}`, { tok: owner, org: ACME, method: 'POST' })).status).toBe(409);
       // …and clean up so the suite is repeatable.
       expect((await h.call(`/roles/${role.id}`, { tok: owner, org: ACME, method: 'DELETE' })).status).toBe(200);
+    }
+  });
+
+  it('the recommended starter set creates every preset in one click, idempotently', async () => {
+    const owner = await h.token(OWNER);
+
+    const applied = ((await (await h.call('/roles/starter-set', { tok: owner, org: ACME, method: 'POST' })).json()) as {
+      data: { created: RoleDetail[]; skipped: { key: string }[] };
+    }).data;
+    // Every preset is accounted for (created now or already present).
+    expect(applied.created.length + applied.skipped.length).toBe(ROLE_PRESETS.length);
+
+    const after = await listRoles(owner);
+    for (const preset of ROLE_PRESETS) {
+      expect(after.find((r) => r.key === preset.key), `${preset.key} present`).toBeTruthy();
+    }
+
+    // Re-applying is a no-op: everything is skipped, nothing duplicated.
+    const again = ((await (await h.call('/roles/starter-set', { tok: owner, org: ACME, method: 'POST' })).json()) as {
+      data: { created: RoleDetail[]; skipped: { key: string }[] };
+    }).data;
+    expect(again.created.length).toBe(0);
+    expect(again.skipped.length).toBe(ROLE_PRESETS.length);
+
+    // Cleanup: remove the preset roles so the suite stays repeatable.
+    const roles = await listRoles(owner);
+    for (const preset of ROLE_PRESETS) {
+      const role = roles.find((r) => r.key === preset.key);
+      if (role) expect((await h.call(`/roles/${role.id}`, { tok: owner, org: ACME, method: 'DELETE' })).status).toBe(200);
     }
   });
 

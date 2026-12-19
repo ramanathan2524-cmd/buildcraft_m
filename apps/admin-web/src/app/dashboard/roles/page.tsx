@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
   applyRolePreset,
+  applyRoleStarterSet,
   createRole,
   deleteRole,
   listPermissionCatalog,
@@ -29,6 +30,8 @@ export default function RolesPage() {
   const [name, setName] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [applyingAll, setApplyingAll] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!activeOrg) return;
@@ -117,6 +120,28 @@ export default function RolesPage() {
     }
   }
 
+  const remainingPresets = presets.filter((p) => !p.already_exists).length;
+
+  async function onApplyStarterSet() {
+    if (!activeOrg) return;
+    if (!window.confirm('Create the full recommended set of architecture-firm roles? Roles you already have are skipped.')) return;
+    setApplyingAll(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await applyRoleStarterSet(activeOrg.id);
+      setNotice(
+        `Starter set applied — created ${res.created.length} role${res.created.length === 1 ? '' : 's'}` +
+          (res.skipped.length ? `, skipped ${res.skipped.length} already present.` : '.'),
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to apply the starter set');
+    } finally {
+      setApplyingAll(false);
+    }
+  }
+
   async function onApplyPreset(key: string) {
     if (!activeOrg) return;
     setError(null);
@@ -151,11 +176,39 @@ export default function RolesPage() {
       </p>
 
       {error && <p className="bc-error">{error}</p>}
+      {notice && (
+        <p className="bc-card" style={{ background: 'rgba(31,122,77,0.12)', color: 'var(--bc-success, #1f7a4d)', fontWeight: 600 }}>
+          {notice}
+        </p>
+      )}
+
+      {/* One-click recommended set ----------------------------------------- */}
+      {!editing && (
+        <div
+          className="bc-card"
+          style={{
+            display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-between',
+            flexWrap: 'wrap', background: 'rgba(244,182,93,0.10)', border: '1px solid rgba(244,182,93,0.4)',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 16 }}>Recommended starter set</div>
+            <div className="bc-muted" style={{ fontSize: 13 }}>
+              {remainingPresets > 0
+                ? `Create all ${presets.length} architecture-firm roles at once — a complete org structure in one click. ${remainingPresets} not yet added.`
+                : 'All recommended roles are already in place. You can still edit any of them below.'}
+            </div>
+          </div>
+          <button className="bc-btn" disabled={applyingAll || remainingPresets === 0} onClick={onApplyStarterSet}>
+            {applyingAll ? 'Setting up…' : remainingPresets === 0 ? 'All added' : `Set up all ${remainingPresets} roles`}
+          </button>
+        </div>
+      )}
 
       {/* Presets ------------------------------------------------------------ */}
       {!editing && (
         <>
-          <h2 style={{ fontSize: 18 }}>Architecture-firm presets</h2>
+          <h2 style={{ fontSize: 18, marginTop: 24 }}>Architecture-firm presets</h2>
           <p className="bc-muted" style={{ fontSize: 13, marginTop: 0 }}>
             One-click starting points. Create one, then edit its permissions to suit your practice.
           </p>

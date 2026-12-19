@@ -132,6 +132,37 @@ export class RolesService {
     });
   }
 
+  /**
+   * One-click: create the full recommended architecture-firm role structure.
+   * Idempotent — presets already present in the org are skipped, not duplicated —
+   * so it is safe to run again after adding a role or two manually. Runs in a
+   * single transaction so the whole set lands together or not at all.
+   */
+  async applyStarterSet(ctx: Ctx): Promise<{ created: RoleDetail[]; skipped: { key: string; name: string }[] }> {
+    const orgId = this.requireOrg(ctx);
+    return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {
+      const existing = new Set(
+        (await client.query(`select key from roles where org_id = current_org_id()`)).rows.map(
+          (r) => (r as { key: string }).key,
+        ),
+      );
+      const created: RoleDetail[] = [];
+      const skipped: { key: string; name: string }[] = [];
+      for (const preset of ROLE_PRESETS) {
+        if (existing.has(preset.key)) {
+          skipped.push({ key: preset.key, name: preset.name });
+          continue;
+        }
+        const permIds = await this.resolvePermissionIds(client, preset.permissions);
+        const roleId = await this.insertRole(client, preset.key, preset.name);
+        await this.setRolePermissions(client, roleId, permIds);
+        await this.audit(client, roleId, `role.preset.${preset.key}`);
+        created.push(await this.one(client, roleId));
+      }
+      return { created, skipped };
+    });
+  }
+
   async update(ctx: Ctx, id: string, dto: UpdateRoleDto): Promise<RoleDetail> {
     const orgId = this.requireOrg(ctx);
     return this.db.withTenant({ orgId, userId: ctx.userId }, async (client) => {

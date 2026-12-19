@@ -40,6 +40,13 @@ export class RolesController {
     return { data: await this.roles.create(ctx, dto) };
   }
 
+  /** One-click: create the full recommended architecture-firm role set (idempotent). */
+  @Post('starter-set')
+  @RequirePermission('membership:administer')
+  async applyStarterSet(@CurrentContext() ctx: RequestContext) {
+    return { data: await this.roles.applyStarterSet(ctx) };
+  }
+
   /** Create a role from a named preset in one step. */
   @Post('presets/:presetKey')
   @RequirePermission('membership:administer')

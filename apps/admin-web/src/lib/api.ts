@@ -3195,3 +3195,12 @@ export async function updateRole(orgId: string, id: string, input: { name?: stri
 export async function deleteRole(orgId: string, id: string): Promise<void> {
   await apiFetch(`/roles/${id}`, orgId, { method: 'DELETE' });
 }
+
+export interface StarterSetResult {
+  created: RoleDetail[];
+  skipped: { key: string; name: string }[];
+}
+/** One-click: create the full recommended architecture-firm role set (idempotent). */
+export async function applyRoleStarterSet(orgId: string): Promise<StarterSetResult> {
+  return (await apiFetch<{ data: StarterSetResult }>('/roles/starter-set', orgId, { method: 'POST', body: '{}' })).data;
+}
