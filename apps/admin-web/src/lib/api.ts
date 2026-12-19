@@ -3151,3 +3151,47 @@ export interface PurgeResult {
 export async function purgeAccount(orgId: string): Promise<PurgeResult> {
   return (await apiFetch<{ data: PurgeResult }>('/account/purge', orgId, { method: 'POST', body: '{}' })).data;
 }
+
+// --- Custom role administration (roles module) ---------------------------
+export interface RoleDetail {
+  id: string;
+  key: string;
+  name: string;
+  is_system: boolean;
+  permissions: string[];
+  member_count: number;
+}
+export interface PermissionCatalogEntry {
+  key: string;
+  description: string | null;
+  group: string;
+}
+export interface RolePresetInfo {
+  key: string;
+  name: string;
+  description: string;
+  permissions: string[];
+  already_exists: boolean;
+}
+
+export async function listRoles(orgId: string): Promise<RoleDetail[]> {
+  return (await apiFetch<{ data: RoleDetail[] }>('/roles', orgId)).data;
+}
+export async function listPermissionCatalog(orgId: string): Promise<PermissionCatalogEntry[]> {
+  return (await apiFetch<{ data: PermissionCatalogEntry[] }>('/roles/catalog', orgId)).data;
+}
+export async function listRolePresets(orgId: string): Promise<RolePresetInfo[]> {
+  return (await apiFetch<{ data: RolePresetInfo[] }>('/roles/presets', orgId)).data;
+}
+export async function createRole(orgId: string, input: { name: string; permissionKeys: string[] }): Promise<RoleDetail> {
+  return (await apiFetch<{ data: RoleDetail }>('/roles', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
+}
+export async function applyRolePreset(orgId: string, presetKey: string): Promise<RoleDetail> {
+  return (await apiFetch<{ data: RoleDetail }>(`/roles/presets/${presetKey}`, orgId, { method: 'POST', body: '{}' })).data;
+}
+export async function updateRole(orgId: string, id: string, input: { name?: string; permissionKeys?: string[] }): Promise<RoleDetail> {
+  return (await apiFetch<{ data: RoleDetail }>(`/roles/${id}`, orgId, { method: 'PATCH', body: JSON.stringify(input) })).data;
+}
+export async function deleteRole(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/roles/${id}`, orgId, { method: 'DELETE' });
+}

@@ -91,6 +91,7 @@ function Header() {
     { href: '/dashboard/handover', label: 'Handover' },
     { href: '/dashboard/meetings', label: 'Meetings' },
     { href: '/dashboard/team', label: 'Team' },
+    { href: '/dashboard/roles', label: 'Roles' },
     { href: '/dashboard/jobs', label: 'Jobs' },
     { href: '/dashboard/webhooks', label: 'Webhooks' },
     { href: '/dashboard/support', label: 'Support' },

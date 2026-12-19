@@ -40,6 +40,7 @@ import { EquipmentModule } from './modules/equipment/equipment.module';
 import { RfqsModule } from './modules/rfqs/rfqs.module';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
 import { MembershipsModule } from './modules/memberships/memberships.module';
+import { RolesModule } from './modules/roles/roles.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { SyncModule } from './modules/sync/sync.module';
 import { AssetsModule } from './modules/assets/assets.module';
@@ -101,6 +102,7 @@ import { PlatformModule } from './modules/platform/platform.module';
     RfqsModule,
     ReconciliationModule,
     MembershipsModule,
+    RolesModule,
     AuditModule,
     SyncModule,
     AssetsModule,

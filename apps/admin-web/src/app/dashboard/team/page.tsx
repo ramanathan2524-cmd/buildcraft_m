@@ -15,18 +15,6 @@ import {
   type Member,
 } from '@/lib/api';
 
-const ROLES = [
-  'OrganizationOwner',
-  'ProjectManager',
-  'Architect',
-  'SiteEngineer',
-  'Accountant',
-  'Contractor',
-  'Worker',
-  'Client',
-  'Vendor',
-];
-
 export default function TeamPage() {
   const { activeOrg } = useOrg();
   const [invites, setInvites] = useState<Invitation[]>([]);
@@ -120,8 +108,8 @@ export default function TeamPage() {
         <div>
           <label className="bc-label" htmlFor="invrole">Role</label>
           <select id="invrole" className="bc-input" value={roleKey} onChange={(e) => setRoleKey(e.target.value)}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>{r}</option>
+            {assignable.map((r) => (
+              <option key={r.key} value={r.key}>{r.name}</option>
             ))}
           </select>
         </div>
