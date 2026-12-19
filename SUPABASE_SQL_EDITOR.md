@@ -48,17 +48,18 @@ Auth is **email + password**.
 3. SQL Editor → **New query** → paste this (replace the two placeholders) → Run:
 
 ```sql
-insert into app_users (id, email, full_name)
+insert into app_users (id, email, display_name)
 values ('<USER-UUID>', '<their-email>', 'Owner')
 on conflict (id) do nothing;
 
-insert into memberships (org_id, user_id, primary_role, status)
-values ('11111111-1111-1111-1111-111111111111', '<USER-UUID>', 'OrganizationOwner', 'active')
-on conflict do nothing;
-
-insert into membership_roles (org_id, user_id, role_id)
-select '11111111-1111-1111-1111-111111111111', '<USER-UUID>', id
-from roles where key = 'OrganizationOwner' and org_id is null
+with m as (
+  insert into memberships (org_id, user_id, status, primary_role)
+  values ('11111111-1111-1111-1111-111111111111', '<USER-UUID>', 'active', 'OrganizationOwner')
+  on conflict (org_id, user_id) do update set status = 'active', primary_role = 'OrganizationOwner'
+  returning id
+)
+insert into membership_roles (membership_id, role_id)
+select m.id, '00000000-0000-0000-0000-0000000000a1' from m
 on conflict do nothing;
 ```
 
