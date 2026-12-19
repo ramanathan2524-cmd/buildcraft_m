@@ -9,6 +9,7 @@ import '../features/onboarding/onboarding_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/attendance/attendance_screen.dart';
 import '../features/tasks/tasks_screen.dart';
+import '../features/tasks/task_comments_screen.dart';
 import '../features/safety/safety_screen.dart';
 import '../features/transmittals/transmittals_screen.dart';
 import '../features/transmittals/transmittal_detail_screen.dart';
@@ -48,6 +49,9 @@ import '../features/proposals/proposal_detail_screen.dart';
 import '../features/planning/planning_screen.dart';
 import '../features/forms/forms_screen.dart';
 import '../features/forms/form_fill_screen.dart';
+import '../features/finance/finance_screen.dart';
+import '../features/reports/reports_screen.dart';
+import '../features/reports/report_detail_screen.dart';
 import '../features/sync/sync_screen.dart';
 import '../features/org/org_providers.dart';
 
@@ -92,6 +96,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
       GoRoute(path: '/attendance', builder: (_, __) => const AttendanceScreen()),
       GoRoute(path: '/tasks', builder: (_, __) => const TasksScreen()),
+      GoRoute(
+        path: '/tasks/:id/comments',
+        builder: (_, state) =>
+            TaskCommentsScreen(taskId: state.pathParameters['id']!, title: state.extra as String?),
+      ),
       GoRoute(path: '/safety', builder: (_, __) => const SafetyScreen()),
       GoRoute(path: '/transmittals', builder: (_, __) => const TransmittalsScreen()),
       GoRoute(
@@ -173,6 +182,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/forms/:id',
         builder: (_, state) => FormFillScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(path: '/finance', builder: (_, __) => const FinanceScreen()),
+      GoRoute(path: '/reports', builder: (_, __) => const ReportsScreen()),
+      GoRoute(
+        path: '/reports/:id',
+        builder: (_, state) => ReportDetailScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(path: '/sync', builder: (_, __) => const SyncScreen()),
     ],

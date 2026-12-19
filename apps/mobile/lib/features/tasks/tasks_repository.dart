@@ -15,6 +15,22 @@ class TaskItem {
       );
 }
 
+class TaskComment {
+  TaskComment({required this.id, required this.body, required this.createdBy, required this.createdAt, required this.editedAt});
+  final String id;
+  final String body;
+  final String? createdBy;
+  final String createdAt;
+  final String? editedAt;
+  factory TaskComment.fromJson(Map<String, dynamic> j) => TaskComment(
+        id: j['id'] as String,
+        body: (j['body'] ?? '') as String,
+        createdBy: j['created_by'] as String?,
+        createdAt: (j['created_at'] ?? '') as String,
+        editedAt: j['edited_at'] as String?,
+      );
+}
+
 class TasksRepository {
   TasksRepository(this._ref);
   final Ref _ref;
@@ -30,8 +46,22 @@ class TasksRepository {
     await api.patch<Map<String, dynamic>>('/tasks/${task.id}',
         body: {'status': status}, headers: {'if-match': '${task.version}'});
   }
+
+  Future<List<TaskComment>> comments(String taskId) async {
+    final api = _ref.read(apiClientProvider);
+    final res = await api.get<Map<String, dynamic>>('/tasks/$taskId/comments');
+    return (res.data!['data'] as List).cast<Map<String, dynamic>>().map(TaskComment.fromJson).toList();
+  }
+
+  Future<void> addComment(String taskId, String body) async {
+    final api = _ref.read(apiClientProvider);
+    await api.post<Map<String, dynamic>>('/tasks/$taskId/comments', body: {'body': body});
+  }
 }
 
 final tasksRepositoryProvider = Provider((ref) => TasksRepository(ref));
 
 final myTasksProvider = FutureProvider<List<TaskItem>>((ref) => ref.read(tasksRepositoryProvider).mine());
+
+final taskCommentsProvider =
+    FutureProvider.family<List<TaskComment>, String>((ref, taskId) => ref.read(tasksRepositoryProvider).comments(taskId));

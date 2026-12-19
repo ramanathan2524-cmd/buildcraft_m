@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../core/ui/ui.dart';
 import 'tasks_repository.dart';
@@ -40,6 +41,7 @@ class TasksScreen extends ConsumerWidget {
                 final t = list[i];
                 final nexts = _next[t.status] ?? const <String>[];
                 return AppCard(
+                  onTap: () => context.push('/tasks/${t.id}/comments', extra: t.title),
                   child: Row(
                     children: [
                       Expanded(
@@ -51,6 +53,11 @@ class TasksScreen extends ConsumerWidget {
                             StatusPill(t.status),
                           ],
                         ),
+                      ),
+                      IconButton(
+                        tooltip: 'Comments',
+                        onPressed: () => context.push('/tasks/${t.id}/comments', extra: t.title),
+                        icon: const Icon(Icons.forum_outlined, color: BrandColors.textMuted),
                       ),
                       if (nexts.isNotEmpty)
                         PopupMenuButton<String>(

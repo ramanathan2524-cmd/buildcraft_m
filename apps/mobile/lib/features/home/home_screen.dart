@@ -58,6 +58,8 @@ class HomeScreen extends ConsumerWidget {
       _Action('Leads', Icons.handshake_outlined, '/leads', BrandColors.info),
       _Action('Proposals', Icons.description, '/proposals', BrandColors.warning),
       _Action('Planning', Icons.timeline, '/planning', BrandColors.info),
+      _Action('Finance', Icons.account_balance_wallet, '/finance', BrandColors.secondary),
+      _Action('Reports', Icons.insights, '/reports', BrandColors.info),
     ];
 
     return Scaffold(
