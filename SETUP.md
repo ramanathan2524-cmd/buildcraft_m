@@ -144,13 +144,16 @@ SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_JWKS_URL=https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json
 SUPABASE_SERVICE_ROLE_KEY=<service_role key>
 
+# The address the admin web runs on; the browser is blocked without it
+ALLOWED_ORIGINS=http://localhost:3001
+
 PORT=3000
 ```
 
 Run it:
 
 ```bash
-pnpm --filter @buildcraft/api start:dev
+pnpm --filter @buildcraft/api dev
 # API on http://localhost:3000  (routes under /api/v1)
 ```
 

@@ -58,6 +58,7 @@ function Header() {
     { href: '/dashboard/portfolio', label: 'Portfolio' },
     { href: '/dashboard/approvals', label: 'Approvals' },
     { href: '/dashboard/chat', label: 'Chat' },
+    { href: '/dashboard/land', label: 'Land map' },
     { href: '/dashboard/projects', label: 'Projects' },
     { href: '/dashboard/tasks', label: 'Tasks' },
     { href: '/dashboard/issues', label: 'Issues' },
@@ -107,6 +108,7 @@ function Header() {
   ];
   return (
     <header
+      className="bc-header"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -117,7 +119,7 @@ function Header() {
       }}
     >
       <div style={{ fontWeight: 800 }}>BuildCraft</div>
-      <nav style={{ display: 'flex', gap: 16 }}>
+      <nav style={{ display: 'flex', gap: 16, overflowX: 'auto', minWidth: 0, whiteSpace: 'nowrap', scrollbarWidth: 'thin' }}>
         {nav.map((n) => (
           <Link
             key={n.href}
@@ -134,7 +136,7 @@ function Header() {
       </nav>
       <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
         <OrgSwitcher />
-        <button className="bc-btn" style={{ background: 'rgba(255,255,255,0.15)' }} onClick={signOut}>
+        <button className="bc-btn" style={{ background: 'rgba(255,255,255,0.15)', whiteSpace: 'nowrap' }} onClick={signOut}>
           Sign out
         </button>
       </div>

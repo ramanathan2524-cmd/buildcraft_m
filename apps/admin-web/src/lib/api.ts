@@ -575,7 +575,15 @@ export async function markAllNotificationsRead(orgId: string): Promise<void> {
 }
 
 export interface ChatChannel { id: string; name: string | null; type: string; unread?: number }
-export interface ChatMessage { id: string; body: string; sender_id: string | null; created_at: string }
+export interface ChatAttachment {
+  id: string; kind: 'image' | 'video' | 'audio' | 'document'; filename: string;
+  content_type: string; size_bytes: number; duration_ms: number | null;
+}
+export interface ChatMessage {
+  id: string; body: string; sender_id: string | null; sender_name: string | null; created_at: string;
+  mention_all: boolean; mentions: { id: string; name: string }[]; attachments: ChatAttachment[];
+}
+export interface ChatPerson { id: string; name: string; role: string | null }
 
 export async function listChatChannels(orgId: string): Promise<ChatChannel[]> {
   return (await apiFetch<{ data: ChatChannel[] }>('/chat/channels', orgId)).data;
@@ -586,14 +594,132 @@ export async function createChatChannel(
 ): Promise<ChatChannel> {
   return (await apiFetch<{ data: ChatChannel }>('/chat/channels', orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
-export async function listChatMessages(orgId: string, channelId: string): Promise<ChatMessage[]> {
-  return (await apiFetch<{ data: ChatMessage[] }>(`/chat/channels/${channelId}/messages`, orgId)).data;
+export async function listChatMessages(orgId: string, channelId: string, before?: string): Promise<ChatMessage[]> {
+  const q = before ? `?before=${encodeURIComponent(before)}` : '';
+  return (await apiFetch<{ data: ChatMessage[] }>(`/chat/channels/${channelId}/messages${q}`, orgId)).data;
 }
-export async function postChatMessage(orgId: string, channelId: string, body: string): Promise<ChatMessage> {
-  return (await apiFetch<{ data: ChatMessage }>(`/chat/channels/${channelId}/messages`, orgId, { method: 'POST', body: JSON.stringify({ body }) })).data;
+export async function postChatMessage(
+  orgId: string,
+  channelId: string,
+  input: { body: string; mentions?: string[]; mentionAll?: boolean; addMentioned?: boolean; attachmentIds?: string[] },
+): Promise<ChatMessage & { notTagged: string[] }> {
+  return (await apiFetch<{ data: ChatMessage & { notTagged: string[] } }>(`/chat/channels/${channelId}/messages`, orgId, { method: 'POST', body: JSON.stringify(input) })).data;
 }
 export async function markChatRead(orgId: string, channelId: string): Promise<void> {
   await apiFetch(`/chat/channels/${channelId}/read`, orgId, { method: 'POST' });
+}
+
+export async function listChatPeople(orgId: string): Promise<ChatPerson[]> {
+  return (await apiFetch<{ data: ChatPerson[] }>('/chat/people', orgId)).data;
+}
+export async function getChatMembers(orgId: string, channelId: string): Promise<{ user_id: string; name: string }[]> {
+  return (await apiFetch<{ data: { members: { user_id: string; name: string }[] } }>(`/chat/channels/${channelId}`, orgId)).data.members;
+}
+/** Upload one file straight to private storage; returns the id to send with a message. */
+export async function uploadChatFile(
+  orgId: string, channelId: string, file: Blob, filename: string, contentType: string, durationMs?: number,
+): Promise<{ id: string; kind: ChatAttachment['kind'] }> {
+  const { data: r } = await apiFetch<{
+    data: { id: string; kind: ChatAttachment['kind']; contentType: string; upload: { url: string; bucket: string; path: string } };
+  }>(`/chat/channels/${channelId}/attachments`, orgId, {
+    method: 'POST', body: JSON.stringify({ filename: filename.slice(-255), contentType, byteSize: file.size, durationMs }),
+  });
+  try {
+    const token = new URL(r.upload.url).searchParams.get('token');
+    if (!token) throw new Error('Upload was not authorized');
+    // Storage records the Blob's own type, so give it exactly the approved one.
+    const { error } = await getSupabaseBrowserClient().storage.from(r.upload.bucket)
+      .uploadToSignedUrl(r.upload.path, token, new Blob([file], { type: r.contentType }), { contentType: r.contentType });
+    if (error) throw new Error(`Upload failed: ${error.message}`);
+    await apiFetch(`/chat/attachments/${r.id}/finalize`, orgId, { method: 'POST' });
+  } catch (err) {
+    await discardChatFile(orgId, r.id).catch(() => undefined);
+    throw err;
+  }
+  return { id: r.id, kind: r.kind };
+}
+export async function discardChatFile(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/chat/attachments/${id}`, orgId, { method: 'DELETE' });
+}
+export async function getChatFileUrl(orgId: string, id: string): Promise<string> {
+  return (await apiFetch<{ data: { url: string } }>(`/chat/attachments/${id}/url`, orgId)).data.url;
+}
+
+/** What the signed-in user may do in this org. For hiding buttons; the API enforces it. */
+export async function getMyPermissions(orgId: string): Promise<string[]> {
+  return (await apiFetch<{ data: string[] }>('/organizations/active/permissions', orgId)).data;
+}
+
+// --- Land register -------------------------------------------------------
+export type AreaUnit = 'sqft' | 'sqm' | 'cent' | 'ground' | 'acre' | 'hectare';
+export interface Plot {
+  id: string; project_id: string | null; project_name: string | null; label: string | null;
+  district: string; taluk: string; village: string; street: string | null; survey_no: string; subdivision_no: string;
+  patta_no: string | null; owner_name: string | null; owner_hidden: boolean; owner_type: string; land_use: string;
+  extent_sqm: number; drawn_area_sqm: number | null;
+  geometry: { type: 'MultiPolygon'; coordinates: number[][][][] } | null; lat: number | null; lng: number | null;
+  record_status: 'unverified' | 'verified' | 'disputed'; verified_at: string | null; verified_by_name: string | null;
+  verification_ref: string | null; notes: string | null; version: number;
+  guideline_rate: string | null; guideline_unit: AreaUnit | null; guideline_from: string | null;
+  guideline_source: string | null; guideline_match: 'survey' | 'street' | 'village' | null; guideline_value: string | null;
+}
+export interface PlotInput {
+  projectId?: string | null; label?: string; district?: string; taluk?: string; village?: string; street?: string;
+  surveyNo?: string; subdivisionNo?: string; pattaNo?: string; ownerName?: string; ownerType?: string; landUse?: string;
+  extent?: number; extentUnit?: string; geometry?: unknown; lat?: number; lng?: number; notes?: string; version?: number;
+}
+export interface GuidelineRate {
+  id: string; district: string; village: string; street: string | null; survey_no: string | null;
+  subdivision_no: string | null; land_use: string | null; rate: string; unit: AreaUnit; effective_from: string; source_ref: string;
+}
+export interface GuidelineRateInput {
+  district: string; village: string; street?: string; surveyNo?: string; subdivisionNo?: string; landUse?: string;
+  rate: number; unit: string; effectiveFrom: string; sourceRef: string;
+}
+export interface Feasibility {
+  plotAreaSqm: number; allowed: boolean; issues: string[]; rule: string; maxHeightM: number; maxFloors: string | null;
+  maxDwellings: number | null; maxCommercialSqm: number | null; fsi: number; maxFloorAreaSqm: number;
+  premium: { percent: number; extraFloorAreaSqm: number; charge: number | null } | null;
+  setbacks: { frontM: number; rearM: number; sideM: number; sides: 0 | 1 | 2; note: string | null };
+  footprintSqm: number | null; floorsToUseFsi: number | null; notice: string;
+}
+export interface ProjectSite { id: string; project_id: string; project_name: string; status: string; name: string; lat: number; lng: number }
+
+const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+
+export async function listPlots(orgId: string, q?: string): Promise<{ parcels: Plot[]; truncated: boolean }> {
+  return (await apiFetch<{ data: { parcels: Plot[]; truncated: boolean } }>(`/land/parcels${q ? `?q=${encodeURIComponent(q)}` : ''}`, orgId)).data;
+}
+export async function savePlot(orgId: string, input: PlotInput, id?: string): Promise<Plot> {
+  const path = id ? `/land/parcels/${id}` : '/land/parcels';
+  return (await apiFetch<{ data: Plot }>(path, orgId, { method: id ? 'PATCH' : 'POST', body: JSON.stringify(input) })).data;
+}
+export async function deletePlot(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/land/parcels/${id}`, orgId, { method: 'DELETE' });
+}
+export async function verifyPlot(orgId: string, id: string, status: string, reference?: string): Promise<Plot> {
+  return (await apiFetch<{ data: Plot }>(`/land/parcels/${id}/verify`, orgId, post({ status, reference }))).data;
+}
+export async function importPlots(orgId: string, parcels: unknown[]): Promise<{ created: number; errors: { row: number; message: string }[] }> {
+  return (await apiFetch<{ data: { created: number; errors: { row: number; message: string }[] } }>('/land/parcels/import', orgId, post({ parcels }))).data;
+}
+export async function getFeasibility(orgId: string, id: string, params: Record<string, string>): Promise<Feasibility> {
+  return (await apiFetch<{ data: Feasibility }>(`/land/parcels/${id}/feasibility?${new URLSearchParams(params)}`, orgId)).data;
+}
+export async function listGuidelineRates(orgId: string): Promise<GuidelineRate[]> {
+  return (await apiFetch<{ data: GuidelineRate[] }>('/land/rates', orgId)).data;
+}
+export async function addGuidelineRates(orgId: string, rates: GuidelineRateInput[]): Promise<void> {
+  await apiFetch('/land/rates', orgId, post({ rates }));
+}
+export async function deleteGuidelineRate(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/land/rates/${id}`, orgId, { method: 'DELETE' });
+}
+export async function listProjectSites(orgId: string): Promise<ProjectSite[]> {
+  return (await apiFetch<{ data: ProjectSite[] }>('/land/sites', orgId)).data;
+}
+export async function setProjectSite(orgId: string, projectId: string, lat: number, lng: number): Promise<void> {
+  await apiFetch('/land/sites', orgId, post({ projectId, lat, lng }));
 }
 
 export interface Drawing {

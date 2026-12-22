@@ -12,6 +12,12 @@ import {
 function describe(n: Notification): string {
   const rt = (n.payload.resourceType as string) ?? 'item';
   switch (n.type) {
+    case 'chat.mention': {
+      const who = (n.payload.senderName as string) ?? 'Someone';
+      const where = n.payload.channelName ? ` in #${n.payload.channelName as string}` : ' in chat';
+      const preview = (n.payload.preview as string) ?? '';
+      return `${who} tagged you${where}${preview ? `: ${preview}` : ''}`;
+    }
     case 'approval.requested': return `New approval needed for a ${rt}`;
     case 'approval.pending': return `An approval for a ${rt} awaits your step`;
     case 'approval.approved': return `Your ${rt} request was approved`;
