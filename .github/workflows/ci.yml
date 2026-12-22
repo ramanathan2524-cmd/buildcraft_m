@@ -61,6 +61,7 @@ jobs:
           done
           $ADMIN -f supabase/seed.sql >/dev/null
           $ADMIN -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
+          $ADMIN -f tests/db/data_api_lockdown.sql
           # Run tests CONNECTED AS the restricted runtime role (RLS in force).
           RUNTIME="env PGPASSWORD=testpw psql -v ON_ERROR_STOP=1 -h localhost -U buildcraft_runtime -d postgres"
           $RUNTIME -f tests/db/tenant_isolation.sql

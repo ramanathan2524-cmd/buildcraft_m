@@ -39,6 +39,9 @@ done
 echo "== seed =="
 psqlc < "$REPO/supabase/seed.sql" >/dev/null
 
+echo "== public Data API roles locked out =="
+psqlc < "$REPO/tests/db/data_api_lockdown.sql"
+
 echo "== enable runtime-role login for the test =="
 psqlc -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
 

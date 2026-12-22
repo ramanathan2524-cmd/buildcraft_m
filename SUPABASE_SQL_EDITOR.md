@@ -38,6 +38,17 @@ this is the password the app uses to connect.
 
 That's it — the database is fully built.
 
+### Turn off the Data API
+
+BuildCraft never uses Supabase's auto-generated table API, so switch it off:
+**Project Settings → Data API → disable**. Login and file storage keep working.
+The SQL also removes the public roles' access to every BuildCraft table, but it
+cannot change PostGIS's `spatial_ref_sys` table, which Supabase owns.
+
+**Database already set up?** Paste and run only
+[`0082_lock_down_data_api.sql`](supabase/migrations/0082_lock_down_data_api.sql).
+It deletes no data and can be run more than once.
+
 ## Step 4 — Create your first login user
 
 Auth is **email + password**.
