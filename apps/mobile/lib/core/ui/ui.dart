@@ -437,3 +437,17 @@ String friendlyError(Object error) {
   }
   return 'We couldn’t complete that request. Please try again.';
 }
+
+/// A label on the left, its value on the right.
+class DetailRow extends StatelessWidget {
+  const DetailRow(this.label, this.value, {super.key});
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 120, child: Text(label, style: const TextStyle(color: BrandColors.textMuted))),
+          Expanded(child: Text(value)),
+        ]),
+      );
+}

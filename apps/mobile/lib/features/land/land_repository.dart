@@ -2,13 +2,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
 import '../org/active_org.dart';
+import '../org/org_providers.dart';
 
 const _sqftInSqm = 0.09290304;
 const _centInSqm = 40.468564224;
 const _groundInSqm = 222.967296;
-const _unitNames = {'sqft': 'sq ft', 'sqm': 'sq m', 'cent': 'cent', 'ground': 'ground', 'acre': 'acre', 'hectare': 'hectare'};
+const unitNames = {'sqft': 'sq ft', 'sqm': 'sq m', 'cent': 'cent', 'ground': 'ground', 'acre': 'acre', 'hectare': 'hectare'};
 const ownerTypes = {
   'private': 'Private', 'company': 'Company', 'government': 'Government', 'temple_trust': 'Temple or trust', 'unknown': 'Not known',
+};
+
+const landUses = {
+  'residential': 'Residential', 'commercial': 'Commercial', 'industrial': 'Industrial',
+  'agricultural': 'Agricultural', 'institutional': 'Institutional', 'other': 'Other',
 };
 
 String _n(num value, [int digits = 0]) => NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: digits).format(value);
@@ -52,7 +58,7 @@ class Plot {
     if (rate == null) return null;
     final match = const {'survey': 'this survey number', 'street': 'this street'}[_s('guideline_match')] ?? 'the whole village';
     final from = DateTime.tryParse(_s('guideline_from') ?? '');
-    return '₹${_n(rate)} per ${_unitNames[_s('guideline_unit')] ?? _s('guideline_unit')}, set for $match'
+    return '₹${_n(rate)} per ${unitNames[_s('guideline_unit')] ?? _s('guideline_unit')}, set for $match'
         '${from == null ? '' : ' from ${DateFormat('d MMM yyyy').format(from)}'}. Source: ${_s('guideline_source') ?? 'not given'}';
   }
 
@@ -96,3 +102,20 @@ final plotsProvider = FutureProvider.autoDispose.family<List<Plot>, String>((ref
       .get<Map<String, dynamic>>('/land/parcels', query: query.isEmpty ? null : {'q': query});
   return [for (final p in res.data!['data']['parcels'] as List) Plot((p as Map).cast<String, dynamic>())];
 });
+
+class LandRepository {
+  LandRepository(this._api);
+  final ApiClient _api;
+
+  Future<Plot> create(Map<String, dynamic> input) async =>
+      Plot((await _api.post<Map<String, dynamic>>('/land/parcels', body: input)).data!['data'] as Map<String, dynamic>);
+
+  Future<Map<String, dynamic>> feasibility(String id, Map<String, String> query) async =>
+      (await _api.get<Map<String, dynamic>>('/land/parcels/$id/feasibility', query: query)).data!['data'] as Map<String, dynamic>;
+}
+
+final landRepositoryProvider = Provider((ref) => LandRepository(ref.watch(apiClientProvider)));
+
+/// Hides buttons the person cannot use. The API checks again.
+final landAccessProvider = Provider.autoDispose
+    .family<bool, String>((ref, permission) => ref.watch(permissionsProvider).valueOrNull?.contains(permission) ?? false);

@@ -1,154 +1,118 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { OrgProvider, useOrg } from './OrgProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { getUnreadCount } from '@/lib/api';
+import { getUnreadCount, listChatChannels } from '@/lib/api';
+import { isCurrent, visibleNav } from './nav';
+import './nav.css';
 
-function NotifBadge() {
-  const { activeOrg } = useOrg();
-  const [count, setCount] = useState(0);
+const REFRESH_MS = 30_000;
+
+/** Unread chat messages and notifications. Refreshes while the tab is visible and after moving between pages. */
+function useUnread(pathname: string): Record<string, number> {
+  const { activeOrg, permissions, permissionsLoading } = useOrg();
+  const orgId = activeOrg?.id;
+  const canChat = !permissionsLoading && (!permissions || permissions.includes('chat:read'));
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => { setCounts({}); }, [orgId]);
   useEffect(() => {
-    if (!activeOrg) return;
+    if (!orgId) return;
     let on = true;
-    getUnreadCount(activeOrg.id).then((c) => on && setCount(c)).catch(() => undefined);
-    return () => { on = false; };
-  }, [activeOrg]);
-  if (count <= 0) return null;
-  return (
-    <span style={{ marginLeft: 6, background: 'var(--bc-accent)', color: 'var(--bc-text)', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800 }}>
-      {count}
-    </span>
-  );
+    const load = () => {
+      if (document.hidden) return;
+      const put = (href: string) => (n: number) => { if (on) setCounts((c) => ({ ...c, [href]: n })); };
+      getUnreadCount(orgId).then(put('/dashboard/notifications')).catch(() => undefined);
+      if (canChat) {
+        listChatChannels(orgId).then((all) => all.reduce((n, c) => n + (c.unread ?? 0), 0))
+          .then(put('/dashboard/chat')).catch(() => undefined);
+      }
+    };
+    load();
+    const timer = setInterval(load, REFRESH_MS);
+    document.addEventListener('visibilitychange', load);
+    return () => { on = false; clearInterval(timer); document.removeEventListener('visibilitychange', load); };
+  }, [orgId, canChat, pathname]);
+  return counts;
 }
 
 function OrgSwitcher() {
   const { orgs, activeOrg, setActiveOrgId, loading } = useOrg();
-  if (loading) return <span className="bc-muted">Loading…</span>;
-  if (orgs.length === 0) return <span className="bc-muted">No organizations</span>;
+  if (loading) return <span className="nav-quiet">Loading…</span>;
+  if (orgs.length === 0) return <span className="nav-quiet">No organizations</span>;
   return (
-    <select
-      className="bc-input"
-      style={{ width: 'auto', minWidth: 200 }}
-      value={activeOrg?.id ?? ''}
-      onChange={(e) => setActiveOrgId(e.target.value)}
-      aria-label="Active organization"
-    >
-      {orgs.map((o) => (
-        <option key={o.id} value={o.id}>
-          {o.name}
-        </option>
-      ))}
+    <select className="bc-input" value={activeOrg?.id ?? ''} onChange={(e) => setActiveOrgId(e.target.value)} aria-label="Active organization">
+      {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
     </select>
   );
 }
 
-function Header() {
+function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { permissions, permissionsLoading } = useOrg();
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState(false); // small screens only
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const unread = useUnread(pathname);
+  // While permissions load, show only what everyone may open, so links do not appear and then vanish.
+  const groups = useMemo(
+    () => visibleNav(permissionsLoading ? [] : permissions, search), [permissions, permissionsLoading, search]);
+  const total = Object.values(unread).reduce((a, b) => a + b, 0);
+
+  useEffect(() => { setOpen(false); setSearch(''); }, [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); menuButton.current?.focus(); } };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [open]);
+
   async function signOut() {
     await getSupabaseBrowserClient().auth.signOut();
     router.replace('/login');
     router.refresh();
   }
-  const nav = [
-    { href: '/dashboard', label: 'Overview' },
-    { href: '/dashboard/portfolio', label: 'Portfolio' },
-    { href: '/dashboard/approvals', label: 'Approvals' },
-    { href: '/dashboard/chat', label: 'Chat' },
-    { href: '/dashboard/land', label: 'Land map' },
-    { href: '/dashboard/projects', label: 'Projects' },
-    { href: '/dashboard/tasks', label: 'Tasks' },
-    { href: '/dashboard/issues', label: 'Issues' },
-    { href: '/dashboard/inspections', label: 'Inspections' },
-    { href: '/dashboard/drawings', label: 'Drawings' },
-    { href: '/dashboard/transmittals', label: 'Transmittals' },
-    { href: '/dashboard/rfis', label: 'RFIs' },
-    { href: '/dashboard/submittals', label: 'Submittals' },
-    { href: '/dashboard/ncrs', label: 'NCRs' },
-    { href: '/dashboard/procurement', label: 'Procurement' },
-    { href: '/dashboard/rfqs', label: 'RFQs' },
-    { href: '/dashboard/inventory', label: 'Inventory' },
-    { href: '/dashboard/estimates', label: 'Estimates' },
-    { href: '/dashboard/planning', label: 'Planning' },
-    { href: '/dashboard/financials', label: 'Financials' },
-    { href: '/dashboard/finance', label: 'Finance' },
-    { href: '/dashboard/billing', label: 'Billing' },
-    { href: '/dashboard/reconciliation', label: 'Reconciliation' },
-    { href: '/dashboard/contracts', label: 'Contracts' },
-    { href: '/dashboard/ra-bills', label: 'RA bills' },
-    { href: '/dashboard/receipts', label: 'Receipts' },
-    { href: '/dashboard/contractor-bills', label: 'Contractor bills' },
-    { href: '/dashboard/reports', label: 'Daily reports' },
-    { href: '/dashboard/safety', label: 'Safety' },
-    { href: '/dashboard/media', label: 'Media' },
-    { href: '/dashboard/attendance', label: 'Attendance' },
-    { href: '/dashboard/notifications', label: 'Notifications' },
-    { href: '/dashboard/assets', label: 'Assets' },
-    { href: '/dashboard/equipment', label: 'Equipment' },
-    { href: '/dashboard/maintenance', label: 'Maintenance' },
-    { href: '/dashboard/handover', label: 'Handover' },
-    { href: '/dashboard/meetings', label: 'Meetings' },
-    { href: '/dashboard/team', label: 'Team' },
-    { href: '/dashboard/roles', label: 'Roles' },
-    { href: '/dashboard/jobs', label: 'Jobs' },
-    { href: '/dashboard/webhooks', label: 'Webhooks' },
-    { href: '/dashboard/support', label: 'Support' },
-    { href: '/dashboard/leads', label: 'Leads (CRM)' },
-    { href: '/dashboard/proposals', label: 'Proposals' },
-    { href: '/dashboard/api-keys', label: 'API keys' },
-    { href: '/dashboard/forms', label: 'Custom forms' },
-    { href: '/dashboard/payroll', label: 'Payroll' },
-    { href: '/dashboard/leave', label: 'Leave' },
-    { href: '/dashboard/branding', label: 'Branding' },
-    { href: '/dashboard/subscription', label: 'Subscription' },
-    { href: '/dashboard/audit', label: 'Audit log' },
-  ];
+
   return (
-    <header
-      className="bc-header"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 24,
-        padding: '14px 24px',
-        background: 'var(--bc-primary)',
-        color: '#fff',
-      }}
-    >
-      <div style={{ fontWeight: 800 }}>BuildCraft</div>
-      <nav style={{ display: 'flex', gap: 16, overflowX: 'auto', minWidth: 0, whiteSpace: 'nowrap', scrollbarWidth: 'thin' }}>
-        {nav.map((n) => (
-          <Link
-            key={n.href}
-            href={n.href}
-            style={{
-              color: pathname === n.href ? 'var(--bc-accent)' : 'rgba(255,255,255,0.85)',
-              fontWeight: 600,
-            }}
-          >
-            {n.label}
-            {n.href === '/dashboard/notifications' && <NotifBadge />}
-          </Link>
-        ))}
-      </nav>
-      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <OrgSwitcher />
-        <button className="bc-btn" style={{ background: 'rgba(255,255,255,0.15)', whiteSpace: 'nowrap' }} onClick={signOut}>
-          Sign out
+    <div className="nav-shell">
+      <div className="nav-topbar">
+        <button ref={menuButton} className="nav-toggle" aria-expanded={open} aria-controls="main-nav" onClick={() => setOpen(!open)}>
+          {open ? 'Close' : 'Menu'}{!open && total > 0 && <span className="nav-count">{total > 99 ? '99+' : total}</span>}
         </button>
+        <strong>BuildCraft</strong>
       </div>
-    </header>
+      <aside id="main-nav" className={`nav-side${open ? ' open' : ''}`}>
+        <div className="nav-head">
+          <strong className="nav-brand">BuildCraft</strong>
+          <OrgSwitcher />
+          <input className="bc-input" type="search" placeholder="Find a page" aria-label="Find a page" value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && search.trim() && groups[0]) router.push(groups[0].items[0].href); }} />
+        </div>
+        <nav aria-label="Main">
+          {groups.length === 0 && <p className="nav-quiet">No page matches.</p>}
+          {groups.map((g) => (
+            <div key={g.title} className="nav-group">
+              {g.title && <h2>{g.title}</h2>}
+              {g.items.map((i) => (
+                <Link key={i.href} href={i.href} aria-current={isCurrent(pathname, i.href) ? 'page' : undefined}>
+                  {i.label}
+                  {unread[i.href] > 0 && <span className="nav-count">{unread[i.href] > 99 ? '99+' : unread[i.href]}<span className="nav-sr"> unread</span></span>}
+                </Link>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <button className="nav-signout" onClick={signOut}>Sign out</button>
+      </aside>
+      <main className={pathname === '/dashboard/land' ? 'nav-main wide' : 'nav-main'}>{children}</main>
+    </div>
   );
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <OrgProvider>
-      <Header />
-      <main style={{ maxWidth: 1100, margin: '0 auto', padding: 24 }}>{children}</main>
-    </OrgProvider>
-  );
+  return <OrgProvider><Shell>{children}</Shell></OrgProvider>;
 }

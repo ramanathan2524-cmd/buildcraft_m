@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useOrg } from './OrgProvider';
+import { visibleNav } from './nav';
 import { getPortfolioActionItems, type PortfolioActionItems } from '@/lib/api';
 
 function Stat({ value, label, tone }: { value: number; label: string; tone?: string }) {
@@ -14,26 +15,17 @@ function Stat({ value, label, tone }: { value: number; label: string; tone?: str
   );
 }
 
-const QUICK_LINKS: { href: string; label: string }[] = [
-  { href: '/dashboard/portfolio', label: 'Portfolio' },
-  { href: '/dashboard/rfis', label: 'RFIs' },
-  { href: '/dashboard/submittals', label: 'Submittals' },
-  { href: '/dashboard/ncrs', label: 'NCRs' },
-  { href: '/dashboard/tasks', label: 'Tasks' },
-  { href: '/dashboard/issues', label: 'Issues' },
-  { href: '/dashboard/inspections', label: 'Inspections' },
-  { href: '/dashboard/safety', label: 'Safety' },
-  { href: '/dashboard/procurement', label: 'Procurement' },
-  { href: '/dashboard/billing', label: 'Billing' },
-];
+const QUICK = ['land', 'projects', 'portfolio', 'rfis', 'submittals', 'ncrs', 'tasks', 'issues', 'inspections', 'safety', 'procurement', 'billing'];
 
 export default function OverviewPage() {
-  const { activeOrg, orgs, loading, error } = useOrg();
+  const { activeOrg, orgs, loading, error, permissions, permissionsLoading } = useOrg();
+  const quick = visibleNav(permissionsLoading ? [] : permissions).flatMap((g) => g.items).filter((i) => QUICK.includes(i.href.split('/')[2]));
   const [actions, setActions] = useState<PortfolioActionItems | null>(null);
   const [actionsError, setActionsError] = useState<string | null>(null);
 
+  const canSeePortfolio = !permissionsLoading && (!permissions || permissions.includes('portfolio:read'));
   useEffect(() => {
-    if (!activeOrg) { setActions(null); return; }
+    if (!activeOrg || !canSeePortfolio) { setActions(null); return; }
     let on = true;
     setActions(null);
     setActionsError(null);
@@ -41,7 +33,7 @@ export default function OverviewPage() {
       .then((a) => on && setActions(a))
       .catch((e) => on && setActionsError(e instanceof Error ? e.message : 'Could not load action items'));
     return () => { on = false; };
-  }, [activeOrg]);
+  }, [activeOrg, canSeePortfolio]);
 
   if (loading) return <p className="bc-muted">Loading…</p>;
   if (error) return <p className="bc-error">{error}</p>;
@@ -71,13 +63,15 @@ export default function OverviewPage() {
           <div style={{ fontSize: 20, fontWeight: 700 }}>{activeOrg.name}</div>
           <div style={{ marginTop: 6 }}><span className="bc-chip">{activeOrg.primary_role}</span></div>
         </div>
-        <div className="bc-muted" style={{ fontSize: 12, maxWidth: 260 }}>
-          You belong to {orgs.length} organization{orgs.length === 1 ? '' : 's'}. Use the switcher in the header to change the active tenant.
-        </div>
+        {orgs.length > 1 && (
+          <div className="bc-muted" style={{ fontSize: 13, maxWidth: 260 }}>
+            You belong to {orgs.length} organizations. Use the menu to switch between them.
+          </div>
+        )}
       </div>
 
       {/* Action command-center — reuses the portfolio action rollup. */}
-      <div className="bc-card" style={{ marginBottom: 16 }}>
+      {canSeePortfolio && <div className="bc-card" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
           <div style={{ fontWeight: 700 }}>Needs attention — across projects</div>
           <Link href="/dashboard/portfolio" style={{ fontSize: 13 }}>Open portfolio →</Link>
@@ -117,12 +111,12 @@ export default function OverviewPage() {
             )}
           </>
         )}
-      </div>
+      </div>}
 
       <div className="bc-card">
         <div style={{ fontWeight: 700, marginBottom: 10 }}>Jump to</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {QUICK_LINKS.map((l) => (
+          {quick.map((l) => (
             <Link key={l.href} href={l.href} className="bc-chip" style={{ textDecoration: 'none' }}>
               {l.label}
             </Link>

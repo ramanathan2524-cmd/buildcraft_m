@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOrg } from '../OrgProvider';
-import { getMyPermissions, listPlots, listProjects, listProjectSites, setProjectSite, type Plot, type Project, type ProjectSite } from '@/lib/api';
+import { listPlots, listProjects, listProjectSites, setProjectSite, type Plot, type Project, type ProjectSite } from '@/lib/api';
 import { area, rupees, STATUS, surveyNo } from './format';
 import { COLOURS, LandMap, type ColourBy, type MapTarget, type Point } from './LandMap';
 import { PlotDetails } from './PlotDetails';
@@ -28,17 +28,16 @@ const PLACES: { name: string; center: Point; zoom: number }[] = [
 type Panel = 'list' | 'details' | 'form' | 'rates' | 'import' | 'site';
 
 export default function LandPage() {
-  const { activeOrg } = useOrg();
+  const { activeOrg, permissions } = useOrg();
   if (!activeOrg) return <p className="bc-muted">Select an organization first.</p>;
-  return <Land key={activeOrg.id} orgId={activeOrg.id} />;
+  return <Land key={activeOrg.id} orgId={activeOrg.id} perms={permissions ?? []} />;
 }
 
-function Land({ orgId }: { orgId: string }) {
+function Land({ orgId, perms }: { orgId: string; perms: string[] }) {
   const [plots, setPlots] = useState<Plot[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [sites, setSites] = useState<ProjectSite[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [perms, setPerms] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('list');
@@ -69,7 +68,6 @@ function Land({ orgId }: { orgId: string }) {
   useEffect(() => {
     void loadSites();
     listProjects(orgId).then(setProjects).catch(() => undefined);
-    getMyPermissions(orgId).then(setPerms).catch(() => undefined);
   }, [orgId, loadSites]);
 
   const canManage = perms.includes('land:manage');

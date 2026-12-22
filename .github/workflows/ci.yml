@@ -12,8 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 10 }
+      - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -27,8 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 10 }
+      - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -81,8 +79,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 10 }
+      - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -91,12 +88,17 @@ jobs:
       - name: Migrate + seed, then run e2e as the runtime role
         env: { PGPASSWORD: postgres }
         run: |
-          ADMIN="psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres"
-          for f in supabase/migrations/*.sql; do $ADMIN -f "$f" >/dev/null; done
-          $ADMIN -f supabase/seed.sql >/dev/null
-          $ADMIN -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
-          DATABASE_URL="postgresql://buildcraft_runtime:testpw@localhost:5432/postgres" \
-            pnpm --filter @buildcraft/api test:e2e
+          # Each test file starts from a clean copy of this template (see
+          # test/e2e/reset-db.ts); without that, files disturb each other.
+          PG="psql -v ON_ERROR_STOP=1 -h localhost -U postgres"
+          $PG -d postgres -c "create database bc_e2e_tmpl template template0;"
+          for f in supabase/migrations/*.sql supabase/seed.sql; do $PG -d bc_e2e_tmpl -f "$f" >/dev/null; done
+          $PG -d postgres -c "alter role buildcraft_runtime with login password 'testpw';" >/dev/null
+          $PG -d postgres -c "alter database bc_e2e_tmpl with allow_connections false;"
+          export DATABASE_URL="postgresql://buildcraft_runtime:testpw@localhost:5432/bc_e2e_work"
+          export E2E_RESET_ADMIN_URL="postgresql://postgres:postgres@localhost:5432/postgres"
+          export E2E_RESET_TEMPLATE=bc_e2e_tmpl E2E_RESET_TARGET=bc_e2e_work
+          pnpm --filter @buildcraft/api test:e2e
 
   mobile:
     name: Flutter app (analyze + test)

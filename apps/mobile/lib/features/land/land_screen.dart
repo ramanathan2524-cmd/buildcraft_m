@@ -8,7 +8,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/env.dart';
 import '../../core/theme.dart';
 import '../../core/ui/ui.dart';
+import 'build_check.dart';
 import 'land_repository.dart';
+import 'plot_form.dart';
 
 const _plain = '{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#e9eeec"}}]}';
 const _ownerColours = {
@@ -140,8 +142,21 @@ class _LandScreenState extends ConsumerState<LandScreen> {
         builder: (_) => PlotSheet(p));
   }
 
+  Future<void> _add([LatLng? at]) async {
+    if (!ref.read(landAccessProvider('land:manage'))) return;
+    final saved = await Navigator.of(context).push<Plot>(
+        MaterialPageRoute(builder: (_) => PlotFormScreen(at: at == null ? null : (at.latitude, at.longitude))));
+    if (saved == null || !mounted) return;
+    _debounce?.cancel();
+    _search.clear();
+    setState(() => _query = '');
+    ref.invalidate(plotsProvider);
+    _show(saved);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final canAdd = ref.watch(landAccessProvider('land:manage'));
     final plots = ref.watch(plotsProvider(_query));
     ref.listen(plotsProvider(_query), (_, next) {
       if (next.hasValue) _draw(next.requireValue);
@@ -166,6 +181,10 @@ class _LandScreenState extends ConsumerState<LandScreen> {
           itemBuilder: (_) => [for (final n in _places.keys) PopupMenuItem(value: n, child: Text(n))],
         ),
       ]),
+      floatingActionButton: canAdd
+          ? FloatingActionButton.extended(
+              onPressed: _add, icon: const Icon(Icons.add_location_alt_outlined), label: const Text('Add plot'))
+          : null,
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
@@ -189,8 +208,9 @@ class _LandScreenState extends ConsumerState<LandScreen> {
                 ? EmptyState(
                     icon: Icons.landscape_outlined,
                     title: _query.isEmpty ? 'No plots yet' : 'No plots match',
-                    message: _query.isEmpty ? 'Plots added on the web appear here.' : null)
+                    message: _query.isEmpty ? (canAdd ? 'Hold a spot on the map, or use Add plot.' : 'Plots your team adds appear here.') : null)
                 : ListView.separated(
+                    padding: EdgeInsets.only(bottom: canAdd ? 88 : 0), // room for the button
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (_, i) {
@@ -224,6 +244,7 @@ class _LandScreenState extends ConsumerState<LandScreen> {
         },
         onStyleLoadedCallback: _onStyle,
         onMapClick: (_, at) => _onTap(at),
+        onMapLongClick: (_, at) => _add(at),
         gestureRecognizers: const {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
       );
 }
@@ -282,18 +303,11 @@ class PlotSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget row(String label, String value) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 120, child: Text(label, style: const TextStyle(color: BrandColors.textMuted))),
-            Expanded(child: Text(value)),
-          ]),
-        );
     Widget link(String label, String url) =>
         TextButton(onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication), child: Text(label));
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Text(plot.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           Text(plot.place, style: const TextStyle(color: BrandColors.textMuted)),
@@ -308,13 +322,14 @@ class PlotSheet extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 8),
-          row('Owner', plot.owner),
-          row('Owner type', ownerTypes[plot.ownerType] ?? 'Not known'),
-          row('Patta number', plot.patta),
-          row('Survey number', plot.survey),
-          row('Extent', areaLong(plot.extentSqm)),
-          row('Land use', plot.landUse[0].toUpperCase() + plot.landUse.substring(1)),
-          row('Record', plot.verifiedNote == null ? plot.statusLabel : '${plot.statusLabel}: ${plot.verifiedNote}'),
+          DetailRow('Owner', plot.owner),
+          DetailRow('Owner type', ownerTypes[plot.ownerType] ?? 'Not known'),
+          DetailRow('Patta number', plot.patta),
+          DetailRow('Survey number', plot.survey),
+          DetailRow('Extent', areaLong(plot.extentSqm)),
+          DetailRow('Land use', landUses[plot.landUse] ?? 'Other'),
+          DetailRow('Record', plot.verifiedNote == null ? plot.statusLabel : '${plot.statusLabel}: ${plot.verifiedNote}'),
+          BuildCheck(plot),
           const SizedBox(height: 8),
           const Text('Your team entered this plot. It is not proof of ownership. Compare it with the official records.', style: TextStyle(fontSize: 13)),
           Wrap(children: [

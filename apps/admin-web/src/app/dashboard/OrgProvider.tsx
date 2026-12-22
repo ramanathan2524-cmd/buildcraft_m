@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
-import { listOrganizations, type Org } from '@/lib/api';
+import { getMyPermissions, listOrganizations, type Org } from '@/lib/api';
 
 interface OrgState {
   orgs: Org[];
@@ -9,6 +9,9 @@ interface OrgState {
   setActiveOrgId: (id: string) => void;
   loading: boolean;
   error: string | null;
+  /** What the person may do in the active org; null if it could not be loaded. For hiding links and buttons only. */
+  permissions: string[] | null;
+  permissionsLoading: boolean;
 }
 
 const OrgContext = createContext<OrgState | null>(null);
@@ -41,6 +44,17 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const [access, setAccess] = useState<{ orgId: string; permissions: string[] | null } | null>(null);
+  useEffect(() => {
+    if (!activeId) return;
+    let on = true;
+    getMyPermissions(activeId)
+      .then((permissions) => on && setAccess({ orgId: activeId, permissions }))
+      .catch(() => on && setAccess({ orgId: activeId, permissions: null }));
+    return () => { on = false; };
+  }, [activeId]);
+  const current = access?.orgId === activeId ? access : null;
+
   function setActiveOrgId(id: string) {
     setActiveId(id);
     if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, id);
@@ -49,7 +63,7 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   const activeOrg = orgs.find((o) => o.id === activeId) ?? null;
 
   return (
-    <OrgContext.Provider value={{ orgs, activeOrg, setActiveOrgId, loading, error }}>
+    <OrgContext.Provider value={{ orgs, activeOrg, setActiveOrgId, loading, error, permissions: activeId ? current?.permissions ?? null : [], permissionsLoading: activeId ? !current : loading }}>
       {children}
     </OrgContext.Provider>
   );
