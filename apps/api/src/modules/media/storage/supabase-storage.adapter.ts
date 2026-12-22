@@ -15,7 +15,8 @@ export class SupabaseStorageAdapter implements StoragePort {
   private getClient(): SupabaseClient {
     if (this.client) return this.client;
     const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SECRET_KEY;
+    // Setup guides use Supabase's own name for this key; accept both.
+    const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) {
       throw new Error('SUPABASE_URL and SUPABASE_SECRET_KEY are required for storage operations');
     }
@@ -42,8 +43,16 @@ export class SupabaseStorageAdapter implements StoragePort {
     return { exists: true, size: meta?.size, contentType: meta?.mimetype };
   }
 
-  async createSignedDownloadUrl(bucket: string, path: string, ttlSeconds: number): Promise<SignedUrl> {
-    const { data, error } = await this.getClient().storage.from(bucket).createSignedUrl(path, ttlSeconds);
+  async remove(bucket: string, paths: string[]): Promise<void> {
+    const { error } = await this.getClient().storage.from(bucket).remove(paths);
+    if (error) throw new Error(`remove failed: ${error.message}`);
+  }
+
+  async createSignedDownloadUrl(
+    bucket: string, path: string, ttlSeconds: number, downloadAs?: string,
+  ): Promise<SignedUrl> {
+    const { data, error } = await this.getClient().storage.from(bucket)
+      .createSignedUrl(path, ttlSeconds, downloadAs ? { download: downloadAs } : undefined);
     if (error || !data) throw new Error(`createSignedDownloadUrl failed: ${error?.message}`);
     return { url: data.signedUrl, expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString() };
   }

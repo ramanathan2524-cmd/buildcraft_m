@@ -151,6 +151,9 @@ insert into permissions (key, description) values
   ('branding:manage','Set the organization''s custom branding (name, colour, support contacts)'),
   ('subscription:read','View the organization''s plan, subscription & entitlement usage'),
   ('subscription:manage','Change plan, adjust seats, suspend/resume & cancel the subscription'),
+  ('land:read','View the land map, plots, guideline values & building-rule checks'),
+  ('land:owner','See plot owner names (personal data)'),
+  ('land:manage','Add, edit, import & verify plots and guideline values'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -200,6 +203,7 @@ insert into role_permissions (role_id, permission_id)
                 'proposal:read','proposal:manage',
                 'form:read','form:submit','form:manage',
                 'leave:request','leave:read','leave:approve',
+                'land:read',
                 'branding:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
@@ -297,6 +301,27 @@ on conflict do nothing;
 insert into tasks (org_id, project_id, title, assignee_id, created_by) values
   ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','Pour foundation — Block A','aaaaaaa1-0000-0000-0000-000000000002','aaaaaaa1-0000-0000-0000-000000000001'),
   ('22222222-2222-2222-2222-222222222222','bbbb0003-0000-0000-0000-000000000001','Site survey — Villa 1',null,'bbbbbbb2-0000-0000-0000-000000000001');
+
+-- Land register samples (0084). INVENTED plots, owners and values that only show
+-- what the map looks like. They are not real survey numbers or guideline values.
+insert into land_parcels (org_id, label, district, taluk, village, street, survey_no, subdivision_no, patta_no,
+                          owner_name, owner_type, land_use, extent_sqm, geom, location, notes)
+select '11111111-1111-1111-1111-111111111111', v.label, v.district, v.taluk, v.village, v.street, v.survey_no, v.sub,
+       v.patta, v.owner_name, v.owner_type, v.land_use, v.extent, st_geomfromtext(v.wkt, 4326),
+       st_centroid(st_geomfromtext(v.wkt, 4326)), 'Sample data. Not a real land record.'
+  from (values
+  ('Sample plot A','Chennai','Velachery','Velachery','Sample Main Road','SAMPLE-101','1','SAMPLE','Sample owner (not a real person)','private','residential',216,'MULTIPOLYGON(((80.2180000 12.9785000,80.2181106 12.9785000,80.2181106 12.9786627,80.2180000 12.9786627,80.2180000 12.9785000)))'),
+  ('Sample plot B','Chennai','Velachery','Velachery','Sample Main Road','SAMPLE-101','2','SAMPLE','Sample owner (not a real person)','private','residential',216,'MULTIPOLYGON(((80.2181500 12.9785000,80.2182606 12.9785000,80.2182606 12.9786627,80.2181500 12.9786627,80.2181500 12.9785000)))'),
+  ('Sample plot C','Chennai','Sholinganallur','Sholinganallur','Sample OMR Street','SAMPLE-220','','SAMPLE','Sample owner (not a real person)','company','commercial',2200,'MULTIPOLYGON(((80.2275000 12.9010000,80.2278686 12.9010000,80.2278686 12.9014973,80.2275000 12.9014973,80.2275000 12.9010000)))'),
+  ('Sample plot D','Chengalpattu','Tambaram','Tambaram','Sample West Street','SAMPLE-45','3A','SAMPLE','Sample owner (not a real person)','private','residential',360,'MULTIPOLYGON(((80.1170000 12.9240000,80.1171382 12.9240000,80.1171382 12.9242170,80.1170000 12.9242170,80.1170000 12.9240000)))'),
+  ('Sample plot E','Tiruvallur','Avadi','Avadi','Sample Lake Street','SAMPLE-310','','SAMPLE','Sample owner (not a real person)','government','institutional',4200,'MULTIPOLYGON(((80.1010000 13.1145000,80.1015534 13.1145000,80.1015534 13.1151329,80.1010000 13.1151329,80.1010000 13.1145000)))'),
+  ('Sample plot F','Kancheepuram','Sriperumbudur','Sriperumbudur','Sample SIPCOT Road','SAMPLE-512','1B','SAMPLE','Sample owner (not a real person)','private','industrial',8800,'MULTIPOLYGON(((79.9500000 12.9680000,79.9507375 12.9680000,79.9507375 12.9689946,79.9500000 12.9689946,79.9500000 12.9680000)))')
+  ) as v(label, district, taluk, village, street, survey_no, sub, patta, owner_name, owner_type, land_use, extent, wkt)
+on conflict do nothing;
+insert into guideline_rates (org_id, district, village, rate, unit, effective_from, source_ref) values
+  ('11111111-1111-1111-1111-111111111111','Chennai','Velachery',1000,'sqft','2020-01-01','SAMPLE. Not a real guideline value'),
+  ('11111111-1111-1111-1111-111111111111','Chennai','Sholinganallur',2000,'sqft','2020-01-01','SAMPLE. Not a real guideline value'),
+  ('11111111-1111-1111-1111-111111111111','Chengalpattu','Tambaram',500,'sqft','2020-01-01','SAMPLE. Not a real guideline value');
 
 -- Sample public holidays for Acme (phase 7 — 0055). Dates chosen to avoid the
 -- ranges the leave e2e exercises.

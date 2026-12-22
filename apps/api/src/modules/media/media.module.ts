@@ -10,5 +10,6 @@ import { SupabaseStorageAdapter } from './storage/supabase-storage.adapter';
   imports: [AuthModule, SubscriptionsModule],
   controllers: [MediaController],
   providers: [MediaService, { provide: STORAGE_PORT, useClass: SupabaseStorageAdapter }],
+  exports: [STORAGE_PORT],
 })
 export class MediaModule {}

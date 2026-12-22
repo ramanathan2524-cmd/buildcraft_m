@@ -33,6 +33,14 @@ export class InMemoryStorage implements StoragePort {
       : { exists: false };
   }
 
+  async remove(bucket: string, paths: string[]): Promise<void> {
+    paths.forEach((p) => this.objects.delete(this.key(bucket, p)));
+  }
+
+  has(bucket: string, path: string): boolean {
+    return this.objects.has(this.key(bucket, path));
+  }
+
   async createSignedDownloadUrl(bucket: string, path: string, ttl: number): Promise<SignedUrl> {
     return {
       url: `memory://download/${bucket}/${path}?ttl=${ttl}`,

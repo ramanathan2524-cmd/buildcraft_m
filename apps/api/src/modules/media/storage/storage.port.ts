@@ -21,5 +21,7 @@ export interface ObjectStat {
 export interface StoragePort {
   createSignedUploadUrl(bucket: string, path: string, ttlSeconds: number): Promise<SignedUrl>;
   stat(bucket: string, path: string): Promise<ObjectStat>;
-  createSignedDownloadUrl(bucket: string, path: string, ttlSeconds: number): Promise<SignedUrl>;
+  /** `downloadAs` forces a download with that file name instead of inline display. */
+  createSignedDownloadUrl(bucket: string, path: string, ttlSeconds: number, downloadAs?: string): Promise<SignedUrl>;
+  remove(bucket: string, paths: string[]): Promise<void>;
 }

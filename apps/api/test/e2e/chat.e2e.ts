@@ -5,6 +5,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHarness, type E2EHarness } from './harness';
+import { InMemoryStorage } from './in-memory-storage';
+import { STORAGE_PORT } from '../../src/modules/media/storage/storage.port';
 
 const HAS_DB = !!process.env.DATABASE_URL;
 const d = HAS_DB ? describe : describe.skip;
@@ -19,13 +21,20 @@ const GLOBEX_OWNER = 'bbbbbbb2-0000-0000-0000-000000000001';
 const PROJECT = 'aaaa0003-0000-0000-0000-000000000001';
 
 interface Channel { id: string; name: string | null; unread?: number }
-interface Message { id: string; body: string; sender_id: string | null }
+interface Message {
+  id: string; body: string; sender_id: string | null; sender_name: string | null; mention_all: boolean;
+  mentions: { id: string; name: string }[];
+  attachments: { id: string; kind: string; filename: string; duration_ms: number | null }[];
+  notTagged?: string[];
+}
+interface Reserved { id: string; kind: string; upload: { bucket: string; path: string } }
 
 d('HTTP e2e — chat', () => {
   let h: E2EHarness;
   let channelId: string;
+  const storage = new InMemoryStorage();
   beforeAll(async () => {
-    h = await createHarness();
+    h = await createHarness({ overrides: [{ token: STORAGE_PORT, value: storage }] });
   });
   afterAll(async () => {
     await h?.close();
@@ -102,6 +111,134 @@ d('HTTP e2e — chat', () => {
     // owner is now a member and can read
     const read = await h.call(`/chat/channels/${channelId}/messages`, { tok: await h.token(OWNER), org: ACME });
     expect(read.status).toBe(200);
+  });
+
+  const json = async <T>(r: Response) => ((await r.json()) as { data: T }).data;
+  async function newChannel(tok: string, body: object = {}) {
+    return (await json<Channel>(await h.call('/chat/channels', {
+      tok, org: ACME, method: 'POST', body: { name: 'Fresh', ...body },
+    }))).id;
+  }
+  async function upload(tok: string, ch: string, body: { contentType: string; byteSize: number; filename: string; durationMs?: number }) {
+    const res = await h.call(`/chat/channels/${ch}/attachments`, { tok, org: ACME, method: 'POST', body });
+    expect(res.status).toBe(201);
+    const r = await json<Reserved>(res);
+    storage.put(r.upload.bucket, r.upload.path, { size: body.byteSize, contentType: body.contentType.split(';')[0] });
+    return r;
+  }
+  const post = (tok: string, ch: string, body: object) =>
+    h.call(`/chat/channels/${ch}/messages`, { tok, org: ACME, method: 'POST', body });
+
+  it('any chat user can list everyone who can be tagged; people without chat are left out', async () => {
+    const people = await json<{ id: string; name: string }[]>(
+      await h.call('/chat/people', { tok: await h.token(WORKER), org: ACME }),
+    );
+    const ids = people.map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining([OWNER, ENGINEER, WORKER]));
+    expect(ids).not.toContain(CLIENT);
+    expect(ids).not.toContain(GLOBEX_OWNER);
+  });
+
+  it('tagging someone outside the channel adds and notifies them, only when asked to', async () => {
+    const eng = await h.token(ENGINEER);
+    const owner = await h.token(OWNER);
+    const ch = await newChannel(eng, { memberIds: [WORKER] });
+
+    const without = await json<Message>(await post(eng, ch, { body: 'hi', mentions: [OWNER] }));
+    expect(without.notTagged).toEqual([OWNER]);
+    expect((await h.call(`/chat/channels/${ch}/messages`, { tok: owner, org: ACME })).status).toBe(403);
+
+    // A worker cannot manage channels but can still tag anyone.
+    const res = await post(await h.token(WORKER), ch, { body: 'please look', mentions: [OWNER], addMentioned: true });
+    const msg = await json<Message>(res);
+    expect(msg.notTagged).toEqual([]);
+    expect(msg.mentions).toEqual([{ id: OWNER, name: 'Asha (Acme Owner)' }]);
+    expect(msg.sender_name).toBe('Devi (Acme Worker)');
+    expect((await h.call(`/chat/channels/${ch}/messages`, { tok: owner, org: ACME })).status).toBe(200);
+    const notes = await json<{ type: string; payload: { messageId?: string; senderName?: string } }[]>(
+      await h.call('/notifications', { tok: owner, org: ACME }),
+    );
+    expect(notes.find((n) => n.payload.messageId === msg.id)?.payload.senderName).toBe('Devi (Acme Worker)');
+  });
+
+  it('tagging never adds a stranger, someone without chat, or a third person to a direct chat', async () => {
+    const eng = await h.token(ENGINEER);
+    const ch = await newChannel(eng);
+    const msg = await json<Message>(await post(eng, ch, { body: 'x', mentions: [CLIENT, GLOBEX_OWNER], addMentioned: true }));
+    expect(msg.mentions).toEqual([]);
+    expect(msg.notTagged?.sort()).toEqual([CLIENT, GLOBEX_OWNER].sort());
+    const direct = await newChannel(eng, { type: 'direct', memberIds: [WORKER] });
+    const d2 = await json<Message>(await post(eng, direct, { body: 'x', mentions: [OWNER], addMentioned: true }));
+    expect(d2.notTagged).toEqual([OWNER]);
+  });
+
+  it('tagging everyone notifies each member once', async () => {
+    const eng = await h.token(ENGINEER);
+    const ch = await newChannel(eng, { memberIds: [WORKER, OWNER] });
+    const msg = await json<Message>(await post(eng, ch, { body: 'all hands', mentionAll: true, mentions: [WORKER] }));
+    expect(msg.mention_all).toBe(true);
+    for (const u of [WORKER, OWNER]) {
+      const notes = await json<{ payload: { messageId?: string } }[]>(
+        await h.call('/notifications', { tok: await h.token(u), org: ACME }),
+      );
+      expect(notes.filter((n) => n.payload.messageId === msg.id)).toHaveLength(1);
+    }
+  });
+
+  it('sends a file and a voice message that only channel members can open', async () => {
+    const eng = await h.token(ENGINEER);
+    const worker = await h.token(WORKER);
+    const owner = await h.token(OWNER);
+    const ch = await newChannel(eng, { memberIds: [WORKER] });
+    const pdf = await upload(eng, ch, { contentType: 'application/pdf', byteSize: 900, filename: 'plan.pdf' });
+    const voice = await upload(eng, ch, { contentType: 'audio/webm;codecs=opus', byteSize: 500, filename: 'voice.webm', durationMs: 4200 });
+    expect(voice.kind).toBe('audio');
+
+    // Not sendable before it is confirmed, and invisible to others until sent.
+    expect((await post(eng, ch, { attachmentIds: [pdf.id] })).status).toBe(400);
+    for (const a of [pdf, voice]) {
+      expect((await h.call(`/chat/attachments/${a.id}/finalize`, { tok: eng, org: ACME, method: 'POST' })).status).toBe(201);
+    }
+    expect((await h.call(`/chat/attachments/${pdf.id}/url`, { tok: worker, org: ACME })).status).toBe(404);
+    // Someone else cannot send my file.
+    expect((await post(worker, ch, { attachmentIds: [pdf.id] })).status).toBe(400);
+
+    const sent = await json<Message>(await post(eng, ch, { attachmentIds: [pdf.id, voice.id] }));
+    expect(sent.attachments.map((a) => a.filename).sort()).toEqual(['plan.pdf', 'voice.webm']);
+    expect(sent.attachments.find((a) => a.kind === 'audio')?.duration_ms).toBe(4200);
+    expect((await h.call(`/chat/attachments/${pdf.id}/url`, { tok: worker, org: ACME })).status).toBe(200);
+    expect((await h.call(`/chat/attachments/${pdf.id}/url`, { tok: owner, org: ACME })).status).toBe(404);
+    // Sent files cannot be re-sent or withdrawn through the unsent route.
+    expect((await post(eng, ch, { attachmentIds: [pdf.id] })).status).toBe(400);
+    expect((await h.call(`/chat/attachments/${pdf.id}`, { tok: eng, org: ACME, method: 'DELETE' })).status).not.toBe(200);
+  });
+
+  it('refuses unsafe types, oversized files, mismatches, outsiders and empty messages', async () => {
+    const eng = await h.token(ENGINEER);
+    const ch = await newChannel(eng);
+    const reserve = (tok: string, body: object) =>
+      h.call(`/chat/channels/${ch}/attachments`, { tok, org: ACME, method: 'POST', body });
+    expect((await reserve(eng, { contentType: 'text/html', byteSize: 10, filename: 'x.html' })).status).toBe(400);
+    expect((await reserve(eng, { contentType: 'image/svg+xml', byteSize: 10, filename: 'x.svg' })).status).toBe(400);
+    expect((await reserve(eng, { contentType: 'audio/mp4', byteSize: 99_999_999, filename: 'x.m4a' })).status).toBe(400);
+    expect((await reserve(await h.token(OWNER), { contentType: 'image/png', byteSize: 10, filename: 'x.png' })).status).toBe(403);
+    expect((await post(eng, ch, { body: '   ' })).status).toBe(400);
+
+    const bad = await json<Reserved>(await reserve(eng, { contentType: 'image/png', byteSize: 10, filename: 'x.png' }));
+    storage.put(bad.upload.bucket, bad.upload.path, { size: 11, contentType: 'image/png' });
+    expect((await h.call(`/chat/attachments/${bad.id}/finalize`, { tok: eng, org: ACME, method: 'POST' })).status).toBe(400);
+    expect(storage.has(bad.upload.bucket, bad.upload.path)).toBe(false);
+  });
+
+  it('chat files count towards plan storage even for people outside the channel', async () => {
+    const eng = await h.token(ENGINEER);
+    const owner = await h.token(OWNER);
+    const used = async () =>
+      (await json<{ storage: { usedBytes: number } }>(await h.call('/subscription', { tok: owner, org: ACME }))).storage.usedBytes;
+    const ch = await newChannel(eng);
+    const before = await used();
+    await upload(eng, ch, { contentType: 'image/png', byteSize: 12_345, filename: 'a.png' });
+    expect((await used()) - before).toBe(12_345);
   });
 
   it('another tenant sees none of this org’s channels [§15.17]', async () => {

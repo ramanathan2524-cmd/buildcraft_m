@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
+import { MediaModule } from '../media/media.module';
 import { NotificationsModule } from '../notifications/notifications.module';
-import { ChatController } from './chat.controller';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
+import { ChatAttachmentsController, ChatController, ChatPeopleController } from './chat.controller';
+import { ChatAttachmentsService } from './chat-attachments.service';
 import { ChatService } from './chat.service';
 
 @Module({
-  imports: [NotificationsModule],
-  controllers: [ChatController],
-  providers: [ChatService],
+  imports: [NotificationsModule, MediaModule, SubscriptionsModule],
+  controllers: [ChatController, ChatPeopleController, ChatAttachmentsController],
+  providers: [ChatService, ChatAttachmentsService],
 })
 export class ChatModule {}

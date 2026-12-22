@@ -641,7 +641,8 @@ export class SubscriptionsService {
   async storageUsageBytes(client: PoolClient): Promise<number> {
     const row = (
       await client.query(
-        `select coalesce(sum(coalesce(size_bytes, reserved_size_bytes, 0)), 0)::bigint as used
+        `select (coalesce(sum(coalesce(size_bytes, reserved_size_bytes, 0)), 0)
+                 + chat_storage_bytes())::bigint as used
            from media_assets
           where status in ('reserved', 'uploaded', 'verified')`,
       )
