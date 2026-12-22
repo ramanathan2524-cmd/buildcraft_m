@@ -5014,6 +5014,184 @@ begin
   end loop;
 end $$;
 
+-- ========== 0083_chat_tags_and_files.sql ==========
+-- ============================================================================
+-- BuildCraft 0083 — chat: tagging, file attachments and voice messages.
+--
+-- Attachments are NOT media_assets: those belong to a project and are visible
+-- org-wide, while a chat file must only be visible to that channel's members.
+-- Upload is two-stage like media (reserve → direct upload → finalize); an
+-- attachment stays private to its uploader until it is sent with a message.
+-- ============================================================================
+
+alter table messages add column mentions uuid[] not null default '{}';
+alter table messages add column mention_all boolean not null default false;
+
+create table chat_attachments (
+  id            uuid primary key default gen_random_uuid(),
+  org_id        uuid not null references organizations(id) on delete cascade,
+  channel_id    uuid not null references chat_channels(id) on delete cascade,
+  message_id    uuid references messages(id) on delete cascade,
+  uploaded_by   uuid not null references app_users(id),
+  kind          text not null check (kind in ('image','video','audio','document')),
+  bucket        text not null default 'media',
+  storage_path  text not null unique,
+  filename      text not null,
+  content_type  text not null,
+  size_bytes    bigint not null check (size_bytes > 0),
+  duration_ms   int check (duration_ms >= 0),
+  status        text not null default 'reserved' check (status in ('reserved','ready')),
+  created_at    timestamptz not null default now(),
+  check (message_id is null or status = 'ready')
+);
+create index idx_chat_att_message on chat_attachments(message_id);
+create index idx_chat_att_org on chat_attachments(org_id);
+create index idx_chat_att_unsent on chat_attachments(uploaded_by, created_at) where message_id is null;
+
+alter table chat_attachments enable row level security;
+alter table chat_attachments force row level security;
+create policy catt_sel on chat_attachments for select
+  using (org_id = current_org_id() and app_is_channel_member(channel_id)
+         and (message_id is not null or uploaded_by = current_user_id()));
+create policy catt_ins on chat_attachments for insert
+  with check (org_id = current_org_id() and uploaded_by = current_user_id()
+              and message_id is null and app_is_channel_member(channel_id));
+-- Only the uploader can change an attachment, and only until it is sent.
+create policy catt_upd on chat_attachments for update
+  using (org_id = current_org_id() and uploaded_by = current_user_id() and message_id is null)
+  with check (org_id = current_org_id() and uploaded_by = current_user_id()
+              and app_is_channel_member(channel_id));
+create policy catt_del on chat_attachments for delete
+  using (org_id = current_org_id() and uploaded_by = current_user_id() and message_id is null);
+grant select, insert, update, delete on chat_attachments to buildcraft_runtime;
+
+-- Plan storage usage must count every channel's files, including channels the
+-- caller cannot read, so the total (only) is exposed through a definer function.
+create or replace function chat_storage_bytes() returns bigint
+  language sql stable security definer set search_path = public as $$
+    select coalesce(sum(size_bytes), 0)::bigint from chat_attachments where org_id = current_org_id();
+$$;
+revoke all on function chat_storage_bytes() from public;
+grant execute on function chat_storage_bytes() to buildcraft_runtime;
+
+-- The private bucket the API stores files in. Skipped where Supabase Storage is
+-- not installed; if it cannot be created here, create it in the dashboard.
+do $$
+begin
+  if to_regclass('storage.buckets') is not null then
+    insert into storage.buckets (id, name, public) values ('media', 'media', false)
+      on conflict do nothing;
+  end if;
+exception when others then
+  raise notice 'could not create the private "media" storage bucket: %', sqlerrm;
+end $$;
+
+-- ========== 0084_land_register.sql ==========
+-- ============================================================================
+-- BuildCraft 0084 — land register: plots on a map, patta details, guideline values.
+--
+-- Tamil Nadu publishes no API for patta ownership or registration guideline
+-- values, so this is the firm's OWN register: every record is entered or imported
+-- by a user, starts "unverified", and is marked verified only after someone has
+-- checked it against the official portal. Nothing here is a title record.
+--
+-- Owner names are personal data and need the separate land:owner permission.
+-- ============================================================================
+
+create table land_parcels (
+  id              uuid primary key default gen_random_uuid(),
+  org_id          uuid not null references organizations(id) on delete cascade,
+  project_id      uuid references projects(id) on delete set null,
+  label           text,
+  district        text not null,
+  taluk           text not null default '',
+  village         text not null,
+  street          text,
+  survey_no       text not null,
+  subdivision_no  text not null default '',
+  patta_no        text,
+  owner_name      text,
+  owner_type      text not null default 'unknown'
+                  check (owner_type in ('private','government','temple_trust','company','unknown')),
+  land_use        text not null default 'residential'
+                  check (land_use in ('residential','commercial','industrial','agricultural','institutional','other')),
+  extent_sqm      numeric(20,8) not null check (extent_sqm > 0),
+  geom            geometry(MultiPolygon, 4326),
+  location        geometry(Point, 4326),
+  record_status   text not null default 'unverified' check (record_status in ('unverified','verified','disputed')),
+  verified_by     uuid references app_users(id),
+  verified_at     timestamptz,
+  verification_ref text,
+  notes           text,
+  source          text not null default 'manual' check (source in ('manual','import')),
+  created_by      uuid references app_users(id),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  version         int not null default 1
+);
+create unique index uq_land_parcel_survey on land_parcels
+  (org_id, lower(district), lower(taluk), lower(village), lower(survey_no), lower(subdivision_no));
+create index idx_land_parcel_location on land_parcels using gist (location);
+create index idx_land_parcel_org on land_parcels(org_id, created_at desc);
+create trigger trg_land_parcels_updated before update on land_parcels
+  for each row execute function set_updated_at();
+
+create table guideline_rates (
+  id              uuid primary key default gen_random_uuid(),
+  org_id          uuid not null references organizations(id) on delete cascade,
+  district        text not null,
+  village         text not null,
+  street          text,
+  survey_no       text,
+  subdivision_no  text,
+  land_use        text check (land_use in ('residential','commercial','industrial','agricultural','institutional','other')),
+  rate            numeric(18,4) not null check (rate > 0),
+  unit            text not null check (unit in ('sqft','sqm','cent','ground','acre','hectare')),
+  -- Exact conversions: 1 ft = 0.3048 m; cent = 435.6 sq ft; ground = 2400 sq ft.
+  rate_per_sqm    numeric(24,8) generated always as (
+                    rate / case unit when 'sqft' then 0.09290304 when 'sqm' then 1
+                                     when 'cent' then 40.468564224 when 'ground' then 222.967296
+                                     when 'acre' then 4046.8564224 when 'hectare' then 10000 end) stored,
+  effective_from  date not null,
+  source_ref      text not null,
+  created_by      uuid references app_users(id),
+  created_at      timestamptz not null default now(),
+  check (subdivision_no is null or survey_no is not null)
+);
+create index idx_guideline_lookup on guideline_rates(org_id, lower(district), lower(village), effective_from desc);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['land_parcels','guideline_rates'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('create policy %1$s_sel on %1$s for select using (org_id = current_org_id())', t);
+    execute format('create policy %1$s_ins on %1$s for insert with check (org_id = current_org_id())', t);
+    execute format('create policy %1$s_upd on %1$s for update using (org_id = current_org_id()) with check (org_id = current_org_id())', t);
+    execute format('create policy %1$s_del on %1$s for delete using (org_id = current_org_id())', t);
+    execute format('grant select, insert, update, delete on %I to buildcraft_runtime', t);
+  end loop;
+end $$;
+
+-- Project-restricted users (clients) only ever see plots of their own projects.
+create policy land_parcels_project_scope on land_parcels as restrictive for select
+  using (not current_user_is_project_scoped() or (project_id is not null and can_access_project(project_id)));
+
+-- Permissions. Databases that are already seeded need the grants here; on a
+-- fresh database the roles do not exist yet and seed.sql grants them.
+insert into permissions (key, description) values
+  ('land:read','View the land map, plots, guideline values & building-rule checks'),
+  ('land:owner','See plot owner names (personal data)'),
+  ('land:manage','Add, edit, import & verify plots and guideline values')
+on conflict (key) do nothing;
+insert into role_permissions (role_id, permission_id)
+  select r.id, p.id from roles r join permissions p
+      on (r.key = 'OrganizationOwner' and p.key in ('land:read','land:owner','land:manage'))
+      or (r.key = 'SiteEngineer' and p.key = 'land:read')
+   where r.org_id is null
+on conflict do nothing;
+
 -- ========== seed.sql (permissions, system roles, demo orgs) ==========
 -- ============================================================================
 -- BuildCraft seed — SYNTHETIC data for local dev & isolation tests only.
@@ -5168,6 +5346,9 @@ insert into permissions (key, description) values
   ('branding:manage','Set the organization''s custom branding (name, colour, support contacts)'),
   ('subscription:read','View the organization''s plan, subscription & entitlement usage'),
   ('subscription:manage','Change plan, adjust seats, suspend/resume & cancel the subscription'),
+  ('land:read','View the land map, plots, guideline values & building-rule checks'),
+  ('land:owner','See plot owner names (personal data)'),
+  ('land:manage','Add, edit, import & verify plots and guideline values'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 
@@ -5217,6 +5398,7 @@ insert into role_permissions (role_id, permission_id)
                 'proposal:read','proposal:manage',
                 'form:read','form:submit','form:manage',
                 'leave:request','leave:read','leave:approve',
+                'land:read',
                 'branding:read');
 insert into role_permissions (role_id, permission_id)
   select '00000000-0000-0000-0000-0000000000a3', id from permissions
@@ -5314,6 +5496,27 @@ on conflict do nothing;
 insert into tasks (org_id, project_id, title, assignee_id, created_by) values
   ('11111111-1111-1111-1111-111111111111','aaaa0003-0000-0000-0000-000000000001','Pour foundation — Block A','aaaaaaa1-0000-0000-0000-000000000002','aaaaaaa1-0000-0000-0000-000000000001'),
   ('22222222-2222-2222-2222-222222222222','bbbb0003-0000-0000-0000-000000000001','Site survey — Villa 1',null,'bbbbbbb2-0000-0000-0000-000000000001');
+
+-- Land register samples (0084). INVENTED plots, owners and values that only show
+-- what the map looks like. They are not real survey numbers or guideline values.
+insert into land_parcels (org_id, label, district, taluk, village, street, survey_no, subdivision_no, patta_no,
+                          owner_name, owner_type, land_use, extent_sqm, geom, location, notes)
+select '11111111-1111-1111-1111-111111111111', v.label, v.district, v.taluk, v.village, v.street, v.survey_no, v.sub,
+       v.patta, v.owner_name, v.owner_type, v.land_use, v.extent, st_geomfromtext(v.wkt, 4326),
+       st_centroid(st_geomfromtext(v.wkt, 4326)), 'Sample data. Not a real land record.'
+  from (values
+  ('Sample plot A','Chennai','Velachery','Velachery','Sample Main Road','SAMPLE-101','1','SAMPLE','Sample owner (not a real person)','private','residential',216,'MULTIPOLYGON(((80.2180000 12.9785000,80.2181106 12.9785000,80.2181106 12.9786627,80.2180000 12.9786627,80.2180000 12.9785000)))'),
+  ('Sample plot B','Chennai','Velachery','Velachery','Sample Main Road','SAMPLE-101','2','SAMPLE','Sample owner (not a real person)','private','residential',216,'MULTIPOLYGON(((80.2181500 12.9785000,80.2182606 12.9785000,80.2182606 12.9786627,80.2181500 12.9786627,80.2181500 12.9785000)))'),
+  ('Sample plot C','Chennai','Sholinganallur','Sholinganallur','Sample OMR Street','SAMPLE-220','','SAMPLE','Sample owner (not a real person)','company','commercial',2200,'MULTIPOLYGON(((80.2275000 12.9010000,80.2278686 12.9010000,80.2278686 12.9014973,80.2275000 12.9014973,80.2275000 12.9010000)))'),
+  ('Sample plot D','Chengalpattu','Tambaram','Tambaram','Sample West Street','SAMPLE-45','3A','SAMPLE','Sample owner (not a real person)','private','residential',360,'MULTIPOLYGON(((80.1170000 12.9240000,80.1171382 12.9240000,80.1171382 12.9242170,80.1170000 12.9242170,80.1170000 12.9240000)))'),
+  ('Sample plot E','Tiruvallur','Avadi','Avadi','Sample Lake Street','SAMPLE-310','','SAMPLE','Sample owner (not a real person)','government','institutional',4200,'MULTIPOLYGON(((80.1010000 13.1145000,80.1015534 13.1145000,80.1015534 13.1151329,80.1010000 13.1151329,80.1010000 13.1145000)))'),
+  ('Sample plot F','Kancheepuram','Sriperumbudur','Sriperumbudur','Sample SIPCOT Road','SAMPLE-512','1B','SAMPLE','Sample owner (not a real person)','private','industrial',8800,'MULTIPOLYGON(((79.9500000 12.9680000,79.9507375 12.9680000,79.9507375 12.9689946,79.9500000 12.9689946,79.9500000 12.9680000)))')
+  ) as v(label, district, taluk, village, street, survey_no, sub, patta, owner_name, owner_type, land_use, extent, wkt)
+on conflict do nothing;
+insert into guideline_rates (org_id, district, village, rate, unit, effective_from, source_ref) values
+  ('11111111-1111-1111-1111-111111111111','Chennai','Velachery',1000,'sqft','2020-01-01','SAMPLE. Not a real guideline value'),
+  ('11111111-1111-1111-1111-111111111111','Chennai','Sholinganallur',2000,'sqft','2020-01-01','SAMPLE. Not a real guideline value'),
+  ('11111111-1111-1111-1111-111111111111','Chengalpattu','Tambaram',500,'sqft','2020-01-01','SAMPLE. Not a real guideline value');
 
 -- Sample public holidays for Acme (phase 7 — 0055). Dates chosen to avoid the
 -- ranges the leave e2e exercises.

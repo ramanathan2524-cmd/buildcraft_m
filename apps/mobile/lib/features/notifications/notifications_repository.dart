@@ -14,6 +14,11 @@ class AppNotification {
 
   /// A best-effort human title drawn from the payload, falling back to the type.
   String get title {
+    if (type == 'chat.mention') {
+      final preview = payload['preview'];
+      return '${payload['senderName'] ?? 'Someone'} tagged you in ${payload['channelName'] ?? 'chat'}'
+          '${preview is String && preview.isNotEmpty ? ': $preview' : ''}';
+    }
     for (final k in ['title', 'subject', 'message', 'summary']) {
       final v = payload[k];
       if (v is String && v.isNotEmpty) return v;

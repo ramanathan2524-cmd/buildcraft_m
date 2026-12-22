@@ -10,6 +10,8 @@
 	<string>BuildCraft</string>
     <key>NSCameraUsageDescription</key>
     <string>Take a site photo to share with the selected project.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Record a voice message to send in team chat.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Select a photo to upload to your project.</string>
     <key>NSLocationWhenInUseUsageDescription</key>

@@ -39,6 +39,8 @@ const _tools = [
   _Tool('Maintenance', Icons.build_circle, '/maintenance', 'maintenance:read',
       'Fieldwork'),
   _Tool('Project files', Icons.folder_open_rounded, '/files','media:read','Design & delivery'),
+  _Tool('Land map', Icons.map_outlined, '/land', 'land:read',
+      'Design & delivery'),
   _Tool('RFIs', Icons.help_outline, '/rfis', 'rfi:read', 'Design & delivery'),
   _Tool('Drawings', Icons.architecture, '/drawings', 'drawing:read',
       'Design & delivery'),

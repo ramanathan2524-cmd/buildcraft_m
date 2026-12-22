@@ -33,6 +33,7 @@ import '../features/rfqs/rfq_detail_screen.dart';
 import '../features/approvals/approvals_screen.dart';
 import '../features/chat/chat_screen.dart';
 import '../features/chat/channel_screen.dart';
+import '../features/land/land_screen.dart';
 import '../features/leave/leave_screen.dart';
 import '../features/meetings/meetings_screen.dart';
 import '../features/meetings/meeting_detail_screen.dart';
@@ -158,6 +159,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) =>
             ChannelScreen(channelId: state.pathParameters['id']!, title: state.extra as String?),
       ),
+      GoRoute(path: '/land', builder: (_, __) => const LandScreen()),
       GoRoute(path: '/leave', builder: (_, __) => const LeaveScreen()),
       GoRoute(path: '/meetings', builder: (_, __) => const MeetingsScreen()),
       GoRoute(

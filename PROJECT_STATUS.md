@@ -203,7 +203,9 @@ Before rollout, sync older queues, check client assignments, apply migration 008
 | Notifications: in-txn emit, per-user feed, unread, device tokens | ✅ | `0012`, `modules/notifications/*`; wired into approvals |
 | Notifications (admin web) + header unread badge | ✅ | `/dashboard/notifications` |
 | Chat: channels, membership-gated messages, read receipts, mentions | ✅ | `0013`, `modules/chat/*` (RLS membership; mentions→notifications) |
-| Chat (admin web) | ✅ | `/dashboard/chat` |
+| Chat: tag anyone, files, photos, voice messages | ✅ | `0083`, `modules/chat/*` (private bucket, signed links; files are not virus-scanned) |
+| Chat (admin web, mobile) | ✅ | `/dashboard/chat`, `features/chat` |
+| Land map: plots, owner and patta, guideline values, TNCDBR 2019 check | ✅ | `0084`, `modules/land/*`, `/dashboard/land`, mobile `features/land` (view only). Data is entered or imported by the team; there is no official public patta or guideline-value API |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ✅ | `apps/mobile` — Riverpod/GoRouter/Dio/Supabase; login, onboarding, role-home, attendance, tasks, safety, + document/quality/field screens (see backfill rows below). **`flutter analyze` 0 issues + tests pass**; platforms generated; device run pending |

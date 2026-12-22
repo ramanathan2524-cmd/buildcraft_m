@@ -5,7 +5,7 @@ SQL file into the Supabase dashboard and everything is created — all 126 table
 row-level security, the permission catalog, system roles, and demo data.
 
 > Verified end-to-end: this exact file was run against a fresh database and
-> produced 126 tables (123 with RLS), 144 permissions, 4 system roles, 2 demo
+> produced 127 tables (126 with RLS), 147 permissions, 4 system roles, 2 demo
 > orgs, and the restricted login — with no errors.
 
 ---
@@ -45,9 +45,23 @@ BuildCraft never uses Supabase's auto-generated table API, so switch it off:
 The SQL also removes the public roles' access to every BuildCraft table, but it
 cannot change PostGIS's `spatial_ref_sys` table, which Supabase owns.
 
-**Database already set up?** Paste and run only
-[`0082_lock_down_data_api.sql`](supabase/migrations/0082_lock_down_data_api.sql).
-It deletes no data and can be run more than once.
+### Database already set up?
+
+Do not paste the full file again. Run the ones you have not run yet, in this
+order. None of them deletes data.
+
+1. [`0082_lock_down_data_api.sql`](supabase/migrations/0082_lock_down_data_api.sql):
+   closes public access to your tables. Safe to run twice.
+2. [`0083_chat_tags_and_files.sql`](supabase/migrations/0083_chat_tags_and_files.sql):
+   tags, files and voice messages in chat. Run once.
+3. [`0084_land_register.sql`](supabase/migrations/0084_land_register.sql):
+   the land map. Run once.
+
+### Check the storage bucket
+
+Chat files and site photos use a **private** bucket named `media`. The SQL
+creates it. If **Storage** does not list it, create it there with **Public
+bucket** switched off.
 
 ## Step 4 — Create your first login user
 

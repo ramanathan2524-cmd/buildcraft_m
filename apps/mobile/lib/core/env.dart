@@ -10,6 +10,10 @@ class Env {
   static const apiBaseUrl =
       String.fromEnvironment('API_BASE_URL', defaultValue: 'http://localhost:3000');
 
+  /// Background map (MapLibre style URL). OpenFreeMap is free and needs no key.
+  static const mapStyleUrl = String.fromEnvironment('MAP_STYLE_URL',
+      defaultValue: 'https://tiles.openfreemap.org/styles/liberty');
+
   static bool get configured => supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
   /// Dev-only UI preview: bypasses the auth gate so the screens can be walked
