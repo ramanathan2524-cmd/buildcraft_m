@@ -8,16 +8,19 @@ export interface Form {
   city: string; areaType: BuildingInput['areaType']; plotSqft: string; width: string; depth: string; road: string; height: string;
   homes: string; floors: FloorRow[]; front: string; rear: string; left: string; right: string; cars: string; twoWheelers: string;
   hasSewer: boolean; guideline: string; quality: BuildingInput['quality']; lifts: string; compoundWall: boolean;
+  startMonth: string; months: string; ownMoney: string; loanRate: string; loanYears: string;
 }
 export const LENGTHS = ['width', 'depth', 'road', 'height', 'front', 'rear', 'left', 'right'] as const;
 export const EMPTY: Form = {
   city: 'chennai', areaType: 'other', plotSqft: '2400', width: '40', depth: '60', road: '30', height: '23', homes: '1',
   floors: [{ name: 'Ground floor', use: 'homes', sqft: '1200' }, { name: 'First floor', use: 'homes', sqft: '1200' }],
   front: '10', rear: '5', left: '5', right: '5', cars: '3', twoWheelers: '0', hasSewer: true, guideline: '', quality: 'standard', lifts: '0', compoundWall: true,
+  startMonth: '', months: '', ownMoney: '', loanRate: '', loanYears: '',
 };
 export const USES: Record<FloorUse, string> = { homes: 'Homes', shops: 'Shops or offices', parking: 'Parking', basement: 'Basement' };
 
 const tidy = (n: number, digits = 2) => String(Number(n.toFixed(digits)));
+const text = (n?: number) => (n == null ? '' : String(n));
 const num = (s: string) => (s.trim() === '' || !Number.isFinite(Number(s)) ? undefined : Number(s));
 
 export function convertLengths(f: Form, to: LengthUnit): Form {
@@ -50,6 +53,7 @@ export function toInput(f: Form, unit: LengthUnit): { input: BuildingInput } | {
     frontM: length(f.front), rearM: length(f.rear), leftM: length(f.left), rightM: length(f.right),
     cars: count(f.cars), twoWheelers: count(f.twoWheelers), hasSewer: f.hasSewer, guidelinePerSqm: guideline ? guideline / SQFT : undefined,
     quality: f.quality, lifts: count(f.lifts), compoundWall: f.compoundWall,
+    startMonth: f.startMonth || undefined, months: count(f.months) || undefined, ownMoney: num(f.ownMoney), loanRatePct: num(f.loanRate), loanYears: count(f.loanYears) || undefined,
   } };
 }
 
@@ -61,6 +65,7 @@ export function fromPlan(p: BuildingPlan, unit: LengthUnit): Form {
     height: length(i.heightM), homes: String(i.homes), floors: i.floors.map((r) => ({ name: r.name, use: r.use, sqft: tidy(r.areaSqm / SQFT) })),
     front: length(i.frontM), rear: length(i.rearM), left: length(i.leftM), right: length(i.rightM), cars: String(i.cars), twoWheelers: String(i.twoWheelers),
     hasSewer: i.hasSewer, guideline: i.guidelinePerSqm ? tidy(i.guidelinePerSqm * SQFT) : '', quality: i.quality, lifts: String(i.lifts), compoundWall: i.compoundWall,
+    startMonth: i.startMonth ?? '', months: text(i.months), ownMoney: text(i.ownMoney), loanRate: text(i.loanRatePct), loanYears: text(i.loanYears),
   };
 }
 

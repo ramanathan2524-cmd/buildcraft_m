@@ -7,6 +7,7 @@ import { budgetStatus, round2 } from '../finance/finance.util';
 import { rfiResponseState } from '../rfis/rfis.util';
 import { submittalReviewState } from '../submittals/submittals.util';
 import { ncrCloseState } from '../ncrs/ncrs.util';
+import { permitAlert, type PermitDates } from '../permits/permits.util';
 import {
   computeSla,
   escalationDue,
@@ -20,7 +21,7 @@ const HORIZON_DAYS = 90;
 
 export interface AlertsSummary {
   date: string;
-  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number; rfiAnswerers: number; submittalReviewers: number; ncrManagers: number };
+  recipients: { assetManagers: number; ppmPlanners: number; apiKeyManagers: number; ticketManagers: number; ticketEscalators: number; leadManagers: number; financeManagers: number; rfiAnswerers: number; submittalReviewers: number; ncrManagers: number; permitManagers: number };
   subjects: {
     warrantyExpiring: number;
     dlpExpiring: number;
@@ -34,6 +35,7 @@ export interface AlertsSummary {
     rfisOverdue: number;
     submittalsOverdue: number;
     ncrsOverdue: number;
+    permitsNeedingAction: number;
   };
   notificationsCreated: number;
 }
@@ -76,6 +78,7 @@ export class AlertsService {
       const rfiAnswerers = await this.membersWithPermission(client, 'rfi:answer');
       const submittalReviewers = await this.membersWithPermission(client, 'submittal:review');
       const ncrManagers = await this.membersWithPermission(client, 'ncr:update');
+      const permitManagers = await this.membersWithPermission(client, 'drawing:create');
 
       let created = 0;
       const fanOut = async (
@@ -373,9 +376,30 @@ export class AlertsService {
         });
       }
 
+      // Permits running out or not applied for in time. The permits page uses the same check.
+      const permits = (
+        await client.query(
+          `select p.id, p.project_id, p.key, p.title, p.status, j.name as project_name,
+                  to_char(p.due_on, 'YYYY-MM-DD') as due_on, to_char(p.granted_on, 'YYYY-MM-DD') as granted_on, to_char(p.expires_on, 'YYYY-MM-DD') as expires_on,
+                  exists (select 1 from permits c where c.project_id = p.project_id and c.key = 'completion' and c.status = 'granted') as complete,
+                  array(select m.user_id from project_members m where m.project_id = p.project_id and m.status = 'active') as members
+             from permits p join projects j on j.id = p.project_id
+            where (p.status = 'granted' and p.expires_on is not null) or (p.status in ('todo','applied','rejected') and p.due_on is not null)`,
+        )
+      ).rows as (PermitDates & { id: string; project_id: string; title: string; project_name: string; complete: boolean; members: string[] })[];
+      let permitsNeedingAction = 0;
+      for (const p of permits) {
+        const state = permitAlert(p, today, p.complete);
+        if (!state.alert) continue;
+        permitsNeedingAction += 1;
+        await fanOut(permitManagers.filter((u) => p.members.includes(u)), `permit.${state.alert}`, `permit_${state.alert}:${p.id}`, {
+          permitId: p.id, title: p.title, projectId: p.project_id, projectName: p.project_name, days: state.days,
+        });
+      }
+
       return {
         date: today,
-        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length, rfiAnswerers: rfiAnswerers.length, submittalReviewers: submittalReviewers.length, ncrManagers: ncrManagers.length },
+        recipients: { assetManagers: assetManagers.length, ppmPlanners: ppmPlanners.length, apiKeyManagers: apiKeyManagers.length, ticketManagers: ticketManagers.length, ticketEscalators: ticketEscalators.length, leadManagers: leadManagers.length, financeManagers: financeManagers.length, rfiAnswerers: rfiAnswerers.length, submittalReviewers: submittalReviewers.length, ncrManagers: ncrManagers.length, permitManagers: permitManagers.length },
         subjects: {
           warrantyExpiring: warranty.length,
           dlpExpiring: dlp.length,
@@ -389,6 +413,7 @@ export class AlertsService {
           rfisOverdue: rfisOverdue.size,
           submittalsOverdue: submittalsOverdue.size,
           ncrsOverdue: ncrsOverdue.size,
+          permitsNeedingAction,
         },
         notificationsCreated: created,
       };

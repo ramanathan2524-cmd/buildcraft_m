@@ -93,8 +93,8 @@ describe('AlertsService.run', () => {
     }));
     const out = await new AlertsService(db, svc).run(CTX);
 
-    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0, financeManagers: 0, rfiAnswerers: 0, submittalReviewers: 0, ncrManagers: 0 });
-    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0, budgetOverruns: 0, rfisOverdue: 0, submittalsOverdue: 0, ncrsOverdue: 0 });
+    expect(out.recipients).toEqual({ assetManagers: 2, ppmPlanners: 1, apiKeyManagers: 0, ticketManagers: 0, ticketEscalators: 0, leadManagers: 0, financeManagers: 0, rfiAnswerers: 0, submittalReviewers: 0, ncrManagers: 0, permitManagers: 0 });
+    expect(out.subjects).toEqual({ warrantyExpiring: 1, dlpExpiring: 0, workOrdersOverdue: 1, schedulesOverdue: 0, apiKeysExpiring: 0, ticketsBreaching: 0, ticketsEscalating: 0, leadFollowUpsDue: 0, budgetOverruns: 0, rfisOverdue: 0, submittalsOverdue: 0, ncrsOverdue: 0, permitsNeedingAction: 0 });
     expect(out.notificationsCreated).toBe(3); // W1→A1,A2 + O1→P1
 
     const warranty = calls.filter((c) => c.type === 'asset.warranty_expiring');

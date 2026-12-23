@@ -1595,6 +1595,7 @@ export interface BuildingInput {
   roadWidthM: number; heightM: number; homes: number; floors: { name: string; use: FloorUse; areaSqm: number }[];
   frontM?: number; rearM?: number; leftM?: number; rightM?: number; cars: number; twoWheelers: number; hasSewer: boolean;
   guidelinePerSqm?: number; quality: 'basic' | 'standard' | 'premium'; lifts: number; compoundWall: boolean;
+  startMonth?: string; months?: number; ownMoney?: number; loanRatePct?: number; loanYears?: number;
 }
 export interface BuildingCity { key: string; name: string; cma: boolean; feePerSqft: number | null; costIndex: number; costIndexKnown: boolean }
 export type CheckStatus = 'ok' | 'fix' | 'confirm' | 'include';
@@ -1611,12 +1612,22 @@ export interface BuildingResult {
     materials: { label: string; unit: string; quantity: number; rate: number; amount: number }[];
     notIncluded: string[];
   };
+  timeline: {
+    months: number; suggestedMonths: number; work: { label: string; from: number; to: number; amount: number }[];
+    payments: { month: number; amount: number; cumulative: number; loan: number }[]; peak: { month: number; amount: number };
+    loan: { amount: number; emi: number; years: number; ratePct: number; interestWhileBuilding: number; totalInterest: number } | null;
+  };
+  finishes: Record<BuildingInput['quality'], number>;
 }
 export interface BuildingRate { key: string; label: string; unit: string; group: 'building' | 'extras' | 'charges' | 'materials'; starting: number; value: number; custom: boolean }
 export interface BuildingPlan {
   id: string; project_id: string; name: string; input: BuildingInput; drawing_id: string | null; drawing_number: string | null; drawing_revision: string | null;
   design: 'none' | 'waiting' | 'current' | 'changed'; estimate_id: string | null; estimate_number: string | null; version: number;
   updated_at: string; total?: number; verdict?: 'ok' | 'fix' | 'confirm';
+  summary?: {
+    perSqft: number; builtUpSqft: number; buildingTotal: number; extrasTotal: number; chargesTotal: number;
+    fsiUsed: number; fsiNormal: number; months: number; rulesBroken: string[];
+  };
 }
 export async function listBuildingCities(orgId: string): Promise<BuildingCity[]> {
   return (await apiFetch<{ data: BuildingCity[] }>('/building/cities', orgId)).data;
@@ -1646,6 +1657,28 @@ export async function deleteBuildingPlan(orgId: string, id: string): Promise<voi
 export async function buildingPlanToEstimate(orgId: string, id: string): Promise<EstimateDetail> {
   return (await apiFetch<{ data: EstimateDetail }>(`/building/plans/${id}/estimate`, orgId, post())).data;
 }
+
+// --- Government permits ---------------------------------------------------
+export type PermitStage = 'before' | 'during' | 'finish';
+export type PermitStatus = 'todo' | 'applied' | 'granted' | 'rejected' | 'not_needed';
+export interface Permit {
+  id: string; project_id: string; key: string | null; stage: PermitStage; title: string; authority: string; why: string; certain: boolean;
+  status: PermitStatus; documents: { name: string; done: boolean }[]; reference_no: string | null; due_on: string | null; applied_on: string | null;
+  granted_on: string | null; expires_on: string | null; fee: number | null; note: string | null; version: number;
+  alert: 'overdue' | 'due_soon' | 'expired' | 'expiring' | null; days: number | null;
+}
+export interface PermitChange {
+  status: PermitStatus; documents: { name: string; done: boolean }[]; referenceNo: string | null; dueOn: string | null; appliedOn: string | null;
+  grantedOn: string | null; expiresOn: string | null; fee: number | null; note: string | null;
+}
+const permits = async (orgId: string, path: string, init?: RequestInit): Promise<Permit[]> => (await apiFetch<{ data: Permit[] }>(`/permits${path}`, orgId, init)).data;
+export const listPermits = (orgId: string, projectId: string) => permits(orgId, `?projectId=${encodeURIComponent(projectId)}`);
+/** Adds the approvals the project needs. Ones already listed are left alone. */
+export const startPermits = (orgId: string, projectId: string, planId: string | null) => permits(orgId, '/start', post({ projectId, planId }));
+export const addPermit = (orgId: string, input: { projectId: string; title: string; authority: string; stage: PermitStage }) => permits(orgId, '', post(input));
+export const savePermit = (orgId: string, p: Permit, change: PermitChange) =>
+  permits(orgId, `/${p.id}`, { method: 'PUT', body: JSON.stringify(change), headers: { 'if-match': String(p.version) } });
+export const deletePermit = (orgId: string, id: string) => permits(orgId, `/${id}`, { method: 'DELETE' });
 
 // --- Resource / Gantt planning (phase 5) ---------------------------------
 export interface Activity {

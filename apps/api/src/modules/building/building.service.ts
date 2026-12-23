@@ -5,6 +5,7 @@ import { EstimatesService } from '../estimates/estimates.service';
 import { findCity, type City } from './cities';
 import { RATE_DEFS, costPlan, defaultRates, type PlanCost, type Rates } from './cost.util';
 import type { CreatePlanDto, SavePlanDto, SaveRatesDto } from './dto/building.dto';
+import { planTimeline, type PlanTimeline } from './timeline.util';
 import { checkPlan, type PlanInput, type PlanRules } from './plan-rules.util';
 
 interface Ctx { orgId: string | null; userId: string }
@@ -90,14 +91,20 @@ export class BuildingService {
     return this.getRates(ctx, dto.city);
   }
 
-  private async work(client: PoolClient, input: PlanInput): Promise<{ rules: PlanRules; cost: PlanCost }> {
+  private async work(client: PoolClient, input: PlanInput): Promise<{ rules: PlanRules; cost: PlanCost; timeline: PlanTimeline; finishes: Record<PlanInput['quality'], number> }> {
     const city = this.city(input.city);
     const rules = checkPlan(input, city);
     if (rules.areas.homesSqm > 0 !== input.homes > 0) {
       throw new BadRequestException(input.homes > 0 ? 'Add a floor used for homes, or set the number of homes to 0.' : 'Enter the number of homes, or change the use of the floors.');
     }
     if (rules.areas.countedSqm === 0) throw new BadRequestException('Add at least one floor of homes or shops.');
-    return { rules, cost: costPlan(input, rules, { ...defaultRates(city), ...(await this.custom(client, input.city)) }) };
+    const rates = { ...defaultRates(city), ...(await this.custom(client, input.city)) };
+    const cost = costPlan(input, rules, rates);
+    const finish = (quality: PlanInput['quality']): number => (quality === input.quality ? cost : costPlan({ ...input, quality }, rules, rates)).total;
+    return {
+      rules, cost, timeline: planTimeline(input, cost),
+      finishes: { basic: finish('basic'), standard: finish('standard'), premium: finish('premium') },
+    };
   }
 
   async calculate(ctx: Ctx, input: PlanInput) {
@@ -115,8 +122,14 @@ export class BuildingService {
       const plans = (await client.query(`${PLAN_SQL} where p.project_id = $1 order by p.updated_at desc limit 100`, [projectId])).rows as BuildingPlan[];
       const out = [];
       for (const plan of plans) {
-        const { rules, cost } = await this.work(client, plan.input);
-        out.push({ ...plan, total: cost.total, verdict: rules.verdict });
+        const { rules, cost, timeline } = await this.work(client, plan.input);
+        out.push({
+          ...plan, total: cost.total, verdict: rules.verdict,
+          summary: {
+            perSqft: cost.perSqft, builtUpSqft: cost.builtUpSqft, buildingTotal: cost.buildingTotal, extrasTotal: cost.extrasTotal, chargesTotal: cost.chargesTotal,
+            fsiUsed: rules.fsi.used, fsiNormal: rules.fsi.normal, months: timeline.months, rulesBroken: rules.checks.filter((c) => c.status === 'fix').map((c) => c.title),
+          },
+        });
       }
       return out;
     });

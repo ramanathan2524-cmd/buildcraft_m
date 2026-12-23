@@ -51,6 +51,12 @@ function describe(n: Notification): string {
       const days = n.payload.daysOverdue;
       return `NCR close-out overdue: ${num}${title ? ` — ${title}` : ''}${days != null ? ` (${days}d late)` : ''}`;
     }
+    case 'permit.overdue': case 'permit.due_soon': case 'permit.expired': case 'permit.expiring': {
+      const days = Number(n.payload.days ?? 0);
+      const count = `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'}`;
+      const when = { overdue: `is ${count} past its target date`, due_soon: days ? `is due in ${count}` : 'is due today', expired: `ran out ${count} ago`, expiring: days ? `runs out in ${count}` : 'runs out today' }[n.type.slice(7)];
+      return `${n.payload.title as string} ${when} (${n.payload.projectName as string})`;
+    }
     default: return n.type;
   }
 }

@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Length, Max, Min, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested,
 } from 'class-validator';
 import { IsUuid } from '../../../common/validation/is-uuid';
 import { CITIES } from '../cities';
@@ -59,6 +59,16 @@ export class PlanInputDto implements PlanInput {
   lifts!: number;
   @IsBoolean()
   compoundWall!: boolean;
+  @IsOptional() @Matches(/^20\d\d-(0[1-9]|1[0-2])$/, { message: 'startMonth must look like 2027-01' })
+  startMonth?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(120)
+  months?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(1e12)
+  ownMoney?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(40)
+  loanRatePct?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(40)
+  loanYears?: number;
 }
 
 export class SavePlanDto {

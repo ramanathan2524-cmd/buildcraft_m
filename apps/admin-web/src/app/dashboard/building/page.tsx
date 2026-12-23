@@ -9,6 +9,7 @@ import {
 import { rupees, surveyNo } from '../land/format';
 import { useOrg } from '../OrgProvider';
 import { EMPTY, LENGTHS, SQFT, USES, cityFor, convertLengths, fromPlan, toInput, type FloorRow, type Form, type LengthUnit } from './form';
+import { Compare } from './Compare';
 import { RatesPanel } from './RatesPanel';
 import { Results, VERDICT } from './Results';
 import './building.css';
@@ -40,6 +41,7 @@ export default function BuildingPage() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [showRates, setShowRates] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [ratesVersion, setRatesVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const link = useRef<{ drawing?: string | null; plot?: string | null }>({});
@@ -162,12 +164,15 @@ export default function BuildingPage() {
       <div className="plan-head">
         <div><h1>Cost and rules</h1><p className="bc-muted">Enter the finished design to see what it costs to build and whether it meets the Tamil Nadu building rules.</p></div>
         <div className="plan-row">
+          {plans.length > 1 && <button className="bc-btn plan-plain" onClick={() => setComparing(!comparing)}>Compare plans</button>}
           <button className="bc-btn plan-plain" onClick={() => setShowRates(!showRates)}>Our rates</button>
           <button className="bc-btn plan-plain" onClick={() => window.print()}>Print this view</button>
         </div>
       </div>
       {showRates && <RatesPanel orgId={orgId} city={form.city} cityName={city?.name ?? form.city} canEdit={can('estimate:approve')} onClose={() => setShowRates(false)}
         onSaved={() => { setRatesVersion((v) => v + 1); void loadPlans(); }} />}
+
+      {comparing && plans.length > 1 && <Compare plans={plans} onOpen={(p) => { open(p); setComparing(false); }} onClose={() => setComparing(false)} />}
 
       <div className="plan-grid">
         <div className="plan-form">
@@ -265,7 +270,7 @@ export default function BuildingPage() {
             <legend>Finish and extras</legend>
             <div className="plan-quality" role="radiogroup" aria-label="Finish">
               {([['basic', 'Basic', 'Simple tiles and fittings'], ['standard', 'Standard', 'Good vitrified tiles and branded fittings'], ['premium', 'Premium', 'Granite, teak and high-end fittings']] as const).map(([v, l, d]) => (
-                <label key={v}><input type="radio" name="quality" checked={form.quality === v} onChange={() => set({ quality: v })} /><strong>{l}</strong><small>{d}</small></label>
+                <label key={v}><input type="radio" name="quality" checked={form.quality === v} onChange={() => set({ quality: v })} /><strong>{l}</strong>{result && <span>{rupees(result.finishes[v])}</span>}<small>{d}</small></label>
               ))}
             </div>
             <div className="plan-fields">
@@ -276,11 +281,25 @@ export default function BuildingPage() {
               </div>
             </div>
           </fieldset>
+
+          <fieldset className="bc-card">
+            <legend>Time and money</legend>
+            <div className="plan-fields">
+              <label><span className="bc-label">Start month</span>
+                <input className="bc-input" type="month" min="2000-01" max="2099-12" value={form.startMonth} onChange={(e) => set({ startMonth: e.target.value })} /></label>
+              <label><span className="bc-label">Months to build</span>
+                <input className="bc-input" type="number" min="1" max="120" step="1" value={form.months} placeholder={result ? `Usually about ${result.timeline.suggestedMonths}` : ''} onChange={(e) => set({ months: e.target.value })} /></label>
+              {field('ownMoney', 'Own money (₹)')}
+              {field('loanRate', 'Loan interest (% a year)')}
+              {field('loanYears', 'Loan years', true)}
+            </div>
+            <p className="plan-note">Leave the loan boxes empty if there is no loan. The rest of the cost is taken as the loan.</p>
+          </fieldset>
         </div>
 
         <aside className="bc-card plan-side" aria-live="polite">
           {error && <p className="bc-error" role="alert">{error}</p>}
-          {result ? <Results result={result} stale={stale} /> : !error && <p className="bc-muted">Working it out…</p>}
+          {result ? <Results result={result} stale={stale} startMonth={form.startMonth} /> : !error && <p className="bc-muted">Working it out…</p>}
           {can('estimate:create') && projectId && (
             <div className="plan-save">
               <label><span className="bc-label">Plan name</span>
@@ -292,6 +311,7 @@ export default function BuildingPage() {
                 {plan && (plan.estimate_id
                   ? <Link className="bc-btn plan-plain" href="/dashboard/estimates">Open estimate {plan.estimate_number}</Link>
                   : <button className="bc-btn plan-plain" disabled={busy || unsaved} title={unsaved ? 'Save your changes first' : undefined} onClick={() => void estimate()}>Make an estimate</button>)}
+                {plan && can('drawing:create') && <Link className="bc-btn plan-plain" href={`/dashboard/permits?project=${projectId}&plan=${plan.id}`}>List its permits</Link>}
                 {plan && <button className="bc-btn plan-plain plan-danger" disabled={busy}
                   onClick={() => { if (window.confirm(`Delete the plan "${plan.name}"? This cannot be undone.`)) void run(async () => { await deleteBuildingPlan(orgId, plan.id); setPlan(null); await loadPlans(); }, 'Could not delete'); }}>Delete</button>}
               </div>

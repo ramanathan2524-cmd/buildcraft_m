@@ -1,0 +1,69 @@
+.permits { max-width: 1080px; }
+.permits h1 { margin: 0; }
+.permits h2 { font-size: 18px; margin: 0 0 10px; }
+.permits-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 14px; margin-bottom: 18px; }
+.permits-head p { margin: 4px 0 0; }
+.permits-head label { min-width: 240px; }
+.permits-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.bc-btn.permits-plain { background: #fff; color: var(--bc-text); border: 1px solid var(--bc-border); }
+.bc-btn.permits-danger { color: var(--bc-danger); }
+.permits-summary { display: grid; grid-template-columns: 1fr 1fr 1.5fr; background: var(--bc-primary); color: #fff; border-radius: var(--bc-radius); padding: 20px 22px; gap: 24px; }
+.permits-summary strong { display: block; font-size: 28px; line-height: 1.2; letter-spacing: -0.01em; }
+.permits-summary span { color: rgba(255, 255, 255, 0.78); font-size: 14px; }
+.permits-summary progress { display: block; width: 100%; height: 8px; margin-top: 10px; appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, 0.2); }
+.permits-summary progress::-webkit-progress-bar { background: rgba(255, 255, 255, 0.2); }
+.permits-summary progress::-webkit-progress-value { background: var(--bc-accent); }
+.permits-summary progress::-moz-progress-bar { background: var(--bc-accent); }
+.permits-summary ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.permits-summary li button { border: 0; background: none; padding: 2px 0; font: inherit; font-size: 14px; color: var(--bc-accent); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.permits-stage { margin-top: 26px; }
+.permits-foot { margin-top: 22px; }
+.permits-add { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 12px; align-items: end; width: 100%; }
+.permits-note { font-size: 13px; max-width: 75ch; }
+
+.permit { padding: 0; margin-bottom: 8px; }
+.permit h3 { margin: 0; font-size: 15px; }
+.permit-top { width: 100%; display: flex; align-items: center; gap: 14px; padding: 13px 16px; border: 0; border-radius: inherit; background: none; font: inherit; font-weight: 400; color: inherit; text-align: left; cursor: pointer; }
+.permit-top:hover { background: var(--bc-bg); }
+.permits button:focus-visible { outline: 2px solid var(--bc-accent); outline-offset: 2px; }
+.permit-top > i { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 2px solid #b9c3c8; border-radius: 50%; font-style: normal; font-weight: 800; font-size: 13px; }
+.permit.applied .permit-top > i { border-color: var(--bc-secondary); background: linear-gradient(to right, var(--bc-secondary) 50%, transparent 50%); }
+.permit.granted .permit-top > i { border-color: #1c6e5f; background: #1c6e5f; color: #fff; }
+.permit.rejected .permit-top > i { border-color: var(--bc-danger); background: var(--bc-danger); color: #fff; }
+.permit.not_needed { background: transparent; box-shadow: none; }
+.permit.not_needed .permit-top { color: #55636c; }
+.permit-top > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.permit-top small { color: #55636c; font-size: 13px; }
+.permit-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; font-size: 13px; }
+.permit-tags em { font-style: normal; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: #edf1f2; color: #44525b; }
+.permit-tags em.soon { background: #fdf0d9; color: #7a4f00; }
+.permit-tags em.late { background: #fbe9e7; color: #a32d20; }
+.permit-tags b { min-width: 76px; text-align: right; font-weight: 700; }
+.permit-body { padding: 4px 16px 18px 54px; font-size: 14px; }
+.permit-body > p { margin: 0 0 14px; max-width: 70ch; }
+.permit-body fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.permit-status { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.permit-status label { position: relative; padding: 7px 14px; border: 1px solid var(--bc-border); border-radius: 99px; cursor: pointer; }
+.permit-status input { position: absolute; opacity: 0; }
+.permit-status label:has(:checked) { background: var(--bc-primary); border-color: var(--bc-primary); color: #fff; }
+.permit-status label:has(:focus-visible) { outline: 2px solid var(--bc-accent); outline-offset: 2px; }
+.permit-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 18px; }
+.permit-cols h4 { margin: 0 0 6px; }
+.permit-cols ul { list-style: none; margin: 0 0 10px; padding: 0; }
+.permit-cols li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--bc-border); }
+.permit-cols li label { flex: 1; padding: 8px 0; cursor: pointer; }
+.permit-cols li button { border: 0; background: none; width: 32px; height: 32px; font-size: 19px; line-height: 1; color: #55636c; cursor: pointer; border-radius: 8px; }
+.permit-cols li button:hover { color: var(--bc-danger); background: var(--bc-bg); }
+.permit-cols .permits-row > input { flex: 1; min-width: 0; }
+.permit-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
+.permit-wide { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 760px) {
+  .permits-summary, .permit-cols, .permits-add { grid-template-columns: minmax(0, 1fr); }
+  .permits-head label { width: 100%; }
+  .permit-body { padding-left: 16px; }
+  .permit-top { flex-wrap: wrap; }
+  .permit-top > span:nth-child(2) { flex-basis: calc(100% - 60px); }
+  .permit-tags { width: 100%; padding-left: 38px; justify-content: flex-start; }
+  .permit-tags b { text-align: left; order: -1; min-width: 0; }
+}
+@media print { .nav-side, .nav-topbar, .permits-foot { display: none !important; } .nav-shell { display: block; } .permits-summary { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

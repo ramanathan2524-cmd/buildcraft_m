@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { BuildingResult, CheckStatus } from '@/lib/api';
 import { rupees } from '../land/format';
+import { Timeline } from './Timeline';
 
 const full = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const count = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 1 });
@@ -17,9 +18,9 @@ const STATUS: Record<CheckStatus, { mark: string; heading: string }> = {
   include: { mark: '+', heading: 'Include in the design' },
   ok: { mark: '✓', heading: 'Meets the rules' },
 };
-const TABS = { cost: 'Cost', rules: 'Rules', materials: 'Materials' };
+const TABS = { cost: 'Cost', rules: 'Rules', timeline: 'Time and money', materials: 'Materials' };
 
-export function Results({ result, stale }: { result: BuildingResult; stale: boolean }) {
+export function Results({ result, stale, startMonth }: { result: BuildingResult; stale: boolean; startMonth: string }) {
   const [tab, setTab] = useState<keyof typeof TABS>('cost');
   const { cost, rules } = result;
   const fixes = rules.checks.filter((c) => c.status === 'fix').length;
@@ -46,6 +47,7 @@ export function Results({ result, stale }: { result: BuildingResult; stale: bool
       <div id="plan-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'cost' && <Cost cost={cost} />}
         {tab === 'rules' && <Rules rules={rules} />}
+        {tab === 'timeline' && <Timeline timeline={result.timeline} startMonth={startMonth} />}
         {tab === 'materials' && <Materials cost={cost} />}
       </div>
     </div>

@@ -34,6 +34,12 @@ export interface PlanInput {
   quality: 'basic' | 'standard' | 'premium';
   lifts: number;
   compoundWall: boolean;
+  /** Time and money. They change the payment plan, not the cost. */
+  startMonth?: string;
+  months?: number;
+  ownMoney?: number;
+  loanRatePct?: number;
+  loanYears?: number;
 }
 
 /** ok: meets the rule. fix: breaks it. confirm: needs a person to check. include: must be part of the design. */

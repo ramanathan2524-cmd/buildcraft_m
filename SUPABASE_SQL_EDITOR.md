@@ -58,6 +58,8 @@ order. None of them deletes data.
    the land map. Run once.
 4. [`0085_building_plans.sql`](supabase/migrations/0085_building_plans.sql):
    building cost and rules plans. Run once.
+5. [`0086_permits.sql`](supabase/migrations/0086_permits.sql):
+   government permits. Run once.
 
 ### Check the storage bucket
 
