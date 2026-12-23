@@ -15,8 +15,8 @@ export function Portal({ href, children }: { href: string; children: React.React
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
-export function PlotDetails({ orgId, plot, canManage, onChanged, onEdit, onDeleted, onAddRate }: {
-  orgId: string; plot: Plot; canManage: boolean; onChanged: (p: Plot) => void; onEdit: () => void; onDeleted: () => void; onAddRate: () => void;
+export function PlotDetails({ orgId, plot, canManage, canCost, onChanged, onEdit, onDeleted, onAddRate }: {
+  orgId: string; plot: Plot; canManage: boolean; canCost: boolean; onChanged: (p: Plot) => void; onEdit: () => void; onDeleted: () => void; onAddRate: () => void;
 }) {
   const [reference, setReference] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +77,7 @@ export function PlotDetails({ orgId, plot, canManage, onChanged, onEdit, onDelet
       </div>
 
       <BuildCheck orgId={orgId} plot={plot} />
+      {canCost && <p><a href={`/dashboard/building?plot=${plot.id}`}>Plan a building on this plot: cost and full rules check</a></p>}
       {error && <p className="bc-error" role="alert">{error}</p>}
       {canManage && (
         <div className="land-row">

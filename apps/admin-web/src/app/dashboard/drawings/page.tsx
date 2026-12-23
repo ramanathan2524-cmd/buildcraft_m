@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
@@ -17,7 +18,7 @@ import {
 } from '@/lib/api';
 
 export default function DrawingsPage() {
-  const { activeOrg } = useOrg();
+  const { activeOrg, permissions } = useOrg();
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [drawings, setDrawings] = useState<Drawing[]>([]);
@@ -161,6 +162,9 @@ export default function DrawingsPage() {
         {open && (
           <div className="bc-card">
             <h2 style={{ marginTop: 0 }}>{open.drawing.number} — {open.drawing.title}</h2>
+            {open.drawing.current_revision_id && (!permissions || permissions.includes('estimate:read')) && (
+              <p style={{ marginTop: 0 }}>This design is approved. <Link href={`/dashboard/building?project=${projectId}&drawing=${open.drawing.id}`}>Work out its cost and check the rules</Link></p>
+            )}
             <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
               <input className="bc-input" placeholder="New revision (e.g. A, B, 1)" value={revLabel} onChange={(e) => setRevLabel(e.target.value)} />
               <button className="bc-btn" onClick={addRev} disabled={!revLabel.trim()}>Add revision</button>

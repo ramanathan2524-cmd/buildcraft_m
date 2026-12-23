@@ -1588,6 +1588,65 @@ export async function estimateAction(
   })).data;
 }
 
+// --- Cost and building rules for a design --------------------------------
+export type FloorUse = 'homes' | 'shops' | 'parking' | 'basement';
+export interface BuildingInput {
+  city: string; areaType: 'other' | 'continuous' | 'ews'; plotAreaSqm: number; plotWidthM?: number; plotDepthM?: number;
+  roadWidthM: number; heightM: number; homes: number; floors: { name: string; use: FloorUse; areaSqm: number }[];
+  frontM?: number; rearM?: number; leftM?: number; rightM?: number; cars: number; twoWheelers: number; hasSewer: boolean;
+  guidelinePerSqm?: number; quality: 'basic' | 'standard' | 'premium'; lifts: number; compoundWall: boolean;
+}
+export interface BuildingCity { key: string; name: string; cma: boolean; feePerSqft: number | null; costIndex: number; costIndexKnown: boolean }
+export type CheckStatus = 'ok' | 'fix' | 'confirm' | 'include';
+export interface RuleCheck { key: string; title: string; status: CheckStatus; detail: string; rule: string }
+export interface BuildingResult {
+  rules: {
+    verdict: 'ok' | 'fix' | 'confirm'; authority: string; checks: RuleCheck[]; siteChecks: string[];
+    fsi: { used: number; normal: number; maxFloorAreaSqm: number }; notice: string;
+  };
+  cost: {
+    total: number; lowTotal: number; highTotal: number; perSqft: number; builtUpSqft: number;
+    buildingTotal: number; extrasTotal: number; chargesTotal: number;
+    lines: { group: 'building' | 'extras' | 'charges'; label: string; unit: string; quantity: number; rate: number; amount: number }[];
+    materials: { label: string; unit: string; quantity: number; rate: number; amount: number }[];
+    notIncluded: string[];
+  };
+}
+export interface BuildingRate { key: string; label: string; unit: string; group: 'building' | 'extras' | 'charges' | 'materials'; starting: number; value: number; custom: boolean }
+export interface BuildingPlan {
+  id: string; project_id: string; name: string; input: BuildingInput; drawing_id: string | null; drawing_number: string | null; drawing_revision: string | null;
+  design: 'none' | 'waiting' | 'current' | 'changed'; estimate_id: string | null; estimate_number: string | null; version: number;
+  updated_at: string; total?: number; verdict?: 'ok' | 'fix' | 'confirm';
+}
+export async function listBuildingCities(orgId: string): Promise<BuildingCity[]> {
+  return (await apiFetch<{ data: BuildingCity[] }>('/building/cities', orgId)).data;
+}
+export async function getBuildingRates(orgId: string, city: string): Promise<BuildingRate[]> {
+  return (await apiFetch<{ data: BuildingRate[] }>(`/building/rates?city=${encodeURIComponent(city)}`, orgId)).data;
+}
+export async function saveBuildingRates(orgId: string, city: string, rates: Record<string, number>): Promise<BuildingRate[]> {
+  return (await apiFetch<{ data: BuildingRate[] }>('/building/rates', orgId, { method: 'PUT', body: JSON.stringify({ city, rates }) })).data;
+}
+export async function calculateBuilding(orgId: string, input: BuildingInput): Promise<BuildingResult> {
+  return (await apiFetch<{ data: BuildingResult }>('/building/calculate', orgId, post(input))).data;
+}
+export async function listBuildingPlans(orgId: string, projectId: string): Promise<BuildingPlan[]> {
+  return (await apiFetch<{ data: BuildingPlan[] }>(`/building/plans?projectId=${encodeURIComponent(projectId)}`, orgId)).data;
+}
+export async function saveBuildingPlan(
+  orgId: string, projectId: string, body: { name: string; drawingId: string | null; input: BuildingInput }, existing?: { id: string; version: number },
+): Promise<BuildingPlan> {
+  return (await apiFetch<{ data: BuildingPlan }>(existing ? `/building/plans/${existing.id}` : '/building/plans', orgId, existing
+    ? { method: 'PUT', body: JSON.stringify(body), headers: { 'if-match': String(existing.version) } }
+    : post({ ...body, projectId }))).data;
+}
+export async function deleteBuildingPlan(orgId: string, id: string): Promise<void> {
+  await apiFetch(`/building/plans/${id}`, orgId, { method: 'DELETE' });
+}
+export async function buildingPlanToEstimate(orgId: string, id: string): Promise<EstimateDetail> {
+  return (await apiFetch<{ data: EstimateDetail }>(`/building/plans/${id}/estimate`, orgId, post())).data;
+}
+
 // --- Resource / Gantt planning (phase 5) ---------------------------------
 export interface Activity {
   id: string; project_id: string; parent_id: string | null; wbs_code: string | null; name: string;

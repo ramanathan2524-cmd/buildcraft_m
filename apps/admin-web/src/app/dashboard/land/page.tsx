@@ -155,7 +155,7 @@ function Land({ orgId, perms }: { orgId: string; perms: string[] }) {
             </>}
           </>}
           {panel === 'details' && (selected
-            ? <PlotDetails key={selected.id} orgId={orgId} plot={selected} canManage={canManage} onChanged={changed} onAddRate={() => show('rates')}
+            ? <PlotDetails key={selected.id} orgId={orgId} plot={selected} canManage={canManage} canCost={perms.includes('estimate:read')} onChanged={changed} onAddRate={() => show('rates')}
                 onEdit={() => { show('form'); setEditing(selected); }}
                 onDeleted={() => { setSelectedId(null); show('list'); void load(query.trim()); }} />
             : <p className="bc-muted">This plot is no longer in the list.</p>)}

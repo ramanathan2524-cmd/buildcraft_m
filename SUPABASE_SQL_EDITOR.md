@@ -56,6 +56,8 @@ order. None of them deletes data.
    tags, files and voice messages in chat. Run once.
 3. [`0084_land_register.sql`](supabase/migrations/0084_land_register.sql):
    the land map. Run once.
+4. [`0085_building_plans.sql`](supabase/migrations/0085_building_plans.sql):
+   building cost and rules plans. Run once.
 
 ### Check the storage bucket
 

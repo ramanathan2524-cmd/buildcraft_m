@@ -5,5 +5,6 @@ import { EstimatesService } from './estimates.service';
 @Module({
   controllers: [EstimatesController],
   providers: [EstimatesService],
+  exports: [EstimatesService],
 })
 export class EstimatesModule {}

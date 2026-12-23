@@ -38,6 +38,9 @@ class ApiClient {
   Future<Response<T>> patch<T>(String path, {Object? body, Map<String, String>? headers}) =>
       _dio.patch<T>(path, data: body, options: Options(headers: headers));
 
+  Future<Response<T>> put<T>(String path, {Object? body, Map<String, String>? headers}) =>
+      _dio.put<T>(path, data: body, options: Options(headers: headers));
+
   Future<Response<T>> delete<T>(String path, {Map<String, String>? headers}) =>
       _dio.delete<T>(path, options: Options(headers: headers));
 }

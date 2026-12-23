@@ -16,6 +16,7 @@ export const NAV: NavGroup[] = [
     item('chat', 'Chat', 'chat:read'),
     item('notifications', 'Notifications'),
     item('land', 'Land map', 'land:read'),
+    item('building', 'Cost and rules', 'estimate:read'),
     item('approvals', 'Approvals', 'approval:read'),
   ] },
   { title: 'Projects', items: [

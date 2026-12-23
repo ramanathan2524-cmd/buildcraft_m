@@ -206,6 +206,7 @@ Before rollout, sync older queues, check client assignments, apply migration 008
 | Chat: tag anyone, files, photos, voice messages | ✅ | `0083`, `modules/chat/*` (private bucket, signed links; files are not virus-scanned) |
 | Chat (admin web, mobile) | ✅ | `/dashboard/chat`, `features/chat` |
 | Land map: plots, owner and patta, guideline values, TNCDBR 2019 check | ✅ | `0084`, `modules/land/*`, `/dashboard/land`, mobile `features/land` (view, add with GPS, rules check; outlines and imports are web only). Data is entered or imported by the team; there is no official public patta or guideline-value API |
+| Cost and rules: design to budget, TNCDBR 2019 checks per city, material quantities, estimate | ✅ | `0085`, `modules/building/*`, `/dashboard/building`, mobile `features/building`. Default rates, city fees and post-2019 rule changes come from public guides and press reports: firms replace the rates under "Our rates"; changed rules show as "confirm". Sizes are typed in, not read from drawings |
 | API typecheck | ✅ | `tsc --noEmit` passes |
 | Admin web (Next.js) shell | ✅ | Login (Supabase auth), session middleware, org switcher, projects list/create — **`next build` passes** |
 | Flutter app foundation | ✅ | `apps/mobile` — Riverpod/GoRouter/Dio/Supabase; login, onboarding, role-home, attendance, tasks, safety, + document/quality/field screens (see backfill rows below). **`flutter analyze` 0 issues + tests pass**; platforms generated; device run pending |
