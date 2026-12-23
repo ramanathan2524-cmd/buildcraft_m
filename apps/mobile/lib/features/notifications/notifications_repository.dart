@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../org/active_org.dart';
+import '../permits/permits_repository.dart' show permitAlertText;
 
 class AppNotification {
   AppNotification({required this.id, required this.type, required this.payload, required this.readAt, required this.createdAt});
@@ -18,6 +19,10 @@ class AppNotification {
       final preview = payload['preview'];
       return '${payload['senderName'] ?? 'Someone'} tagged you in ${payload['channelName'] ?? 'chat'}'
           '${preview is String && preview.isNotEmpty ? ': $preview' : ''}';
+    }
+    if (type.startsWith('permit.')) {
+      final when = permitAlertText(type.substring(7), (payload['days'] as num? ?? 0).toInt());
+      return '${payload['title'] ?? 'Permit'}: $when (${payload['projectName'] ?? 'project'})';
     }
     for (final k in ['title', 'subject', 'message', 'summary']) {
       final v = payload[k];

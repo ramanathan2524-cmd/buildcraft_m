@@ -30,6 +30,16 @@ class FakeApi implements ApiClient {
           {'key': 'road', 'title': 'Road width', 'status': 'ok', 'detail': 'Wide enough.', 'rule': 'Rule 35'},
         ],
       },
+      'timeline': {
+        'months': 2, 'suggestedMonths': 9, 'peak': {'month': 2, 'amount': 4000000},
+        'work': [{'label': 'Foundation', 'from': 0, 'to': 1.2, 'amount': 7000000}],
+        'payments': [
+          {'month': 1, 'amount': 3500000, 'cumulative': 3500000, 'loan': 0},
+          {'month': 2, 'amount': 4000000, 'cumulative': 7500000, 'loan': 2500000},
+        ],
+        'loan': {'amount': 2500000, 'emi': 22000, 'years': 20, 'ratePct': 9, 'interestWhileBuilding': 0, 'totalInterest': 1},
+      },
+      'finishes': {'basic': 6000000, 'standard': 7500000, 'premium': 9000000},
       'cost': {
         'total': 7500000, 'lowTotal': 6750000, 'highTotal': 8625000, 'perSqft': 3125, 'builtUpSqft': 2400,
         'buildingTotal': 7000000, 'extrasTotal': 0, 'chargesTotal': 500000,
@@ -82,6 +92,12 @@ void main() {
     await t.tap(find.text('1 rule is not met'));
     await t.pumpAndSettle();
     expect(find.text('Needs 4 car spaces.'), findsOneWidget);
+    await t.tap(find.text('Time'));
+    await t.pumpAndSettle();
+    expect(find.text('₹22,000'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Month 1 to 2'), 150, scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(find.text('Materials'), -150, scrollable: find.byType(Scrollable).first);
+    await t.pumpAndSettle();
     await t.tap(find.text('Materials'));
     await t.pumpAndSettle();
     expect(find.text('960 bags at ₹400'), findsOneWidget);

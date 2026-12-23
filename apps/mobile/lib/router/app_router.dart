@@ -35,6 +35,7 @@ import '../features/chat/chat_screen.dart';
 import '../features/chat/channel_screen.dart';
 import '../features/building/building_screen.dart';
 import '../features/land/land_screen.dart';
+import '../features/permits/permits_screen.dart';
 import '../features/leave/leave_screen.dart';
 import '../features/meetings/meetings_screen.dart';
 import '../features/meetings/meeting_detail_screen.dart';
@@ -162,6 +163,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/land', builder: (_, __) => const LandScreen()),
       GoRoute(path: '/building', builder: (_, __) => const BuildingScreen()),
+      GoRoute(path: '/permits', builder: (_, __) => const PermitsScreen()),
       GoRoute(path: '/leave', builder: (_, __) => const LeaveScreen()),
       GoRoute(path: '/meetings', builder: (_, __) => const MeetingsScreen()),
       GoRoute(

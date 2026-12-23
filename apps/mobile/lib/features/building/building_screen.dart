@@ -32,15 +32,20 @@ class _BuildingScreenState extends ConsumerState<BuildingScreen> {
     'frontM': 'Front (ft)', 'rearM': 'Rear (ft)', 'leftM': 'Left (ft)', 'rightM': 'Right (ft)',
   };
   static const _counts = {'homes': 'Homes', 'lifts': 'Lifts', 'cars': 'Car spaces', 'twoWheelers': 'Two-wheelers'};
+  static const _money = {'months': 'Build months', 'ownMoney': 'Own money (₹)', 'loanRatePct': 'Loan interest (%)', 'loanYears': 'Loan years'};
   static const _start = {
     'plotWidthM': '40', 'plotDepthM': '60', 'roadWidthM': '30', 'heightM': '23', 'frontM': '10', 'rearM': '5', 'leftM': '5', 'rightM': '5',
     'homes': '1', 'lifts': '0', 'cars': '3', 'twoWheelers': '0', 'plot': '2400', 'guideline': '',
+    'months': '', 'ownMoney': '', 'loanRatePct': '', 'loanYears': '',
   };
   final _text = {for (final e in _start.entries) e.key: TextEditingController(text: e.value)};
   final _floors = [_Floor('Ground floor', 'homes', '1200'), _Floor('First floor', 'homes', '1200')];
   String _city = 'chennai', _area = 'other', _quality = 'standard';
   bool _wall = true, _sewer = true, _busy = false;
   SavedPlan? _plan;
+
+  /// "2027-02", or null when the start is not decided.
+  String? _startMonth;
   String? _error;
 
   @override
@@ -70,6 +75,10 @@ class _BuildingScreenState extends ConsumerState<BuildingScreen> {
       for (final k in _counts.keys) {
         _text[k]!.text = '${i[k]}';
       }
+      for (final k in _money.keys) {
+        _text[k]!.text = i[k] == null ? '' : _tidy(number(i[k]));
+      }
+      _startMonth = i['startMonth'] as String?;
       _text['plot']!.text = _tidy(number(i['plotAreaSqm']) / sqftInSqm);
       _text['guideline']!.text = i['guidelinePerSqm'] == null ? '' : _tidy(number(i['guidelinePerSqm']) * sqftInSqm);
       _floors
@@ -101,6 +110,9 @@ class _BuildingScreenState extends ConsumerState<BuildingScreen> {
           if (_num(_text[k]!) case final double v when v > 0 || !k.startsWith('plot')) k: v * ftInM,
         for (final k in _counts.keys) k: (_num(_text[k]!) ?? 0).truncate(),
         if (!hasHomes) 'homes': 0,
+        for (final k in _money.keys)
+          if (_num(_text[k]!) case final double v when v > 0 || k == 'ownMoney' || k == 'loanRatePct') k: k == 'months' || k == 'loanYears' ? v.truncate() : v,
+        if (_startMonth != null) 'startMonth': _startMonth,
         if (guideline > 0) 'guidelinePerSqm': guideline / sqftInSqm,
       },
       null
@@ -128,6 +140,7 @@ class _BuildingScreenState extends ConsumerState<BuildingScreen> {
         MaterialPageRoute<void>(
           builder: (_) => BuildingResultScreen(
             result: result,
+            startMonth: _startMonth,
             name: _plan?.name ?? '',
             onSave: projectId == null || !maySave
                 ? null
@@ -147,6 +160,12 @@ class _BuildingScreenState extends ConsumerState<BuildingScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _pickStart() async {
+    final d = await showDatePicker(
+        context: context, initialDate: _startMonth == null ? DateTime.now() : DateTime.parse('$_startMonth-01'), firstDate: DateTime(2000), lastDate: DateTime(2099, 12, 31), helpText: 'Any day in the start month');
+    if (d != null && mounted) setState(() => _startMonth = '${d.year}-${d.month.toString().padLeft(2, '0')}');
   }
 
   Widget _field(String key, String label) => TextField(
@@ -248,6 +267,25 @@ class _BuildingScreenState extends ConsumerState<BuildingScreen> {
                   _pair(_choice('Finish', _quality, const {'basic': 'Basic', 'standard': 'Standard', 'premium': 'Premium'}, (v) => _quality = v), _count('lifts')),
                   SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Compound wall'), value: _wall, onChanged: (v) => setState(() => _wall = v)),
                   SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Public sewer on the road'), value: _sewer, onChanged: (v) => setState(() => _sewer = v)),
+                ]),
+                _card('Time and money', [
+                  InkWell(
+                    onTap: _pickStart,
+                    child: InputDecorator(
+                      isEmpty: _startMonth == null,
+                      decoration: InputDecoration(
+                        labelText: 'Start month',
+                        suffixIcon: _startMonth == null
+                            ? const Icon(Icons.calendar_today_outlined, size: 18)
+                            : IconButton(tooltip: 'Clear start month', icon: const Icon(Icons.close, size: 18), onPressed: () => setState(() => _startMonth = null)),
+                      ),
+                      child: _startMonth == null ? null : Text(monthName(_startMonth, 1)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _pair(_field('months', _money['months']!), _field('ownMoney', _money['ownMoney']!)),
+                  _pair(_field('loanRatePct', _money['loanRatePct']!), _field('loanYears', _money['loanYears']!)),
+                  const Text('Leave these empty if you are not sure. The cost above your own money is taken as the loan.', style: TextStyle(fontSize: 13, color: BrandColors.textMuted)),
                 ]),
                 if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: InlineBanner(message: _error!, kind: BannerKind.error)),
                 FilledButton(onPressed: _busy ? null : () => _work(maySave), child: Text(_busy ? 'Working it out…' : 'Work out cost and rules')),

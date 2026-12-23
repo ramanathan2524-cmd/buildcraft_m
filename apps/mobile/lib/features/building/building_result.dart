@@ -8,6 +8,15 @@ import 'building_repository.dart';
 String _full(Object? v) => '₹${NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: 0).format(number(v))}';
 String _count(Object? v) => NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: 0).format(number(v));
 
+/// "Feb 2027" from the start month, or "Month 1" when none is set.
+String monthName(String? start, int month) {
+  if (start == null) return 'Month $month';
+  final d = DateTime.parse('$start-01');
+  return DateFormat('MMM y').format(DateTime(d.year, d.month + month - 1));
+}
+
+const _own = Color(0xFF0A8A72), _loan = Color(0xFFC9741A);
+
 const verdicts = {'ok': 'Fits the rules', 'confirm': 'Fits, with points to confirm', 'fix': 'Breaks a rule'};
 const _confirmColor = Color(0xFF8A5A00);
 const _status = {
@@ -19,8 +28,9 @@ const _status = {
 
 /// Cost, rule checks and material quantities for one design.
 class BuildingResultScreen extends StatefulWidget {
-  const BuildingResultScreen({super.key, required this.result, this.name = '', this.onSave});
+  const BuildingResultScreen({super.key, required this.result, this.startMonth, this.name = '', this.onSave});
   final Json result;
+  final String? startMonth;
   final String name;
 
   /// Saves the plan under this name. Null when the person cannot save.
@@ -73,16 +83,18 @@ class _BuildingResultScreenState extends State<BuildingResultScreen> {
           const SizedBox(height: 16),
           SegmentedButton<String>(
             showSelectedIcon: false,
+            style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4))),
             segments: const [
               ButtonSegment(value: 'cost', label: Text('Cost')),
               ButtonSegment(value: 'rules', label: Text('Rules')),
+              ButtonSegment(value: 'time', label: Text('Time')),
               ButtonSegment(value: 'materials', label: Text('Materials')),
             ],
             selected: {_tab},
             onSelectionChanged: (v) => setState(() => _tab = v.first),
           ),
           const SizedBox(height: 8),
-          ...switch (_tab) { 'rules' => _rules(rules), 'materials' => _materials(cost), _ => _cost(cost) },
+          ...switch (_tab) { 'rules' => _rules(rules), 'time' => _time(widget.result['timeline'] as Json), 'materials' => _materials(cost), _ => _cost(cost) },
           if (widget.onSave != null) ...[
             const SizedBox(height: 24),
             TextField(controller: _name, maxLength: 160, decoration: const InputDecoration(labelText: 'Plan name', counterText: '')),
@@ -175,6 +187,11 @@ class _BuildingResultScreenState extends State<BuildingResultScreen> {
               ]),
             ),
         ],
+      if (widget.result['finishes'] case final Map<String, dynamic> finishes) ...[
+        _heading('The same design with each finish'),
+        for (final (k, label) in [('basic', 'Basic'), ('standard', 'Standard'), ('premium', 'Premium')])
+          Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [Expanded(child: Text(label)), Text(rupees(number(finishes[k])))])),
+      ],
       _heading('Not in this total'),
       for (final x in cost['notIncluded'] as List) _bullet(x),
       _note('This is an early budget, not a quotation. Your firm can set its own rates on the web app.'),
@@ -209,6 +226,58 @@ class _BuildingResultScreenState extends State<BuildingResultScreen> {
     ];
   }
 
+  List<Widget> _time(Json t) {
+    final months = t['months'] as int, peak = t['peak'] as Json, loan = t['loan'] as Json?;
+    final payments = (t['payments'] as List).cast<Json>();
+    final work = [...(t['work'] as List).cast<Json>()]..sort((a, b) => number(a['from']).compareTo(number(b['from'])));
+    final top = number(peak['amount']) > 0 ? number(peak['amount']) : 1.0;
+    String name(int m) => monthName(widget.startMonth, m);
+    Widget row(String a, String b, [Color? dot]) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(children: [
+            if (dot != null) Container(width: 10, height: 10, margin: const EdgeInsets.only(right: 8), decoration: BoxDecoration(color: dot, borderRadius: BorderRadius.circular(3))),
+            Expanded(child: Text(a)),
+            Text(b, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]),
+        );
+    return [
+      const SizedBox(height: 8),
+      row('Build time', '$months month${months == 1 ? '' : 's'}'),
+      row('Most needed in one month (${name(peak['month'] as int)})', rupees(top)),
+      if (loan != null) ...[
+        row('Loan needed', rupees(number(loan['amount']))),
+        row('EMI for ${loan['years']} years at ${loan['ratePct']}%', _full(loan['emi'])),
+        row('Interest while building', rupees(number(loan['interestWhileBuilding']))),
+      ],
+      _heading('Money needed each month'),
+      if (loan != null)
+        const Wrap(spacing: 16, children: [_Key(_own, 'Own money'), _Key(_loan, 'Loan')]),
+      for (final p in payments)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            SizedBox(width: 74, child: Text(name(p['month'] as int), style: const TextStyle(fontSize: 13))),
+            Expanded(
+              child: LayoutBuilder(builder: (_, box) {
+                final fromLoan = loan == null ? 0.0 : number(p['loan']), own = number(p['amount']) - fromLoan;
+                Widget bar(double v, Color c) => Container(
+                    width: box.maxWidth * (v / top).clamp(0, 1), height: 12, decoration: BoxDecoration(color: c, border: const Border(right: BorderSide(color: BrandColors.bgLight, width: 1.5))));
+                return Row(children: [if (own > 1) Flexible(child: bar(own, _own)), if (fromLoan > 1) Flexible(child: bar(fromLoan, _loan))]);
+              }),
+            ),
+            SizedBox(width: 84, child: Text(rupees(number(p['amount'])), textAlign: TextAlign.end, style: const TextStyle(fontSize: 13))),
+          ]),
+        ),
+      _heading('Order of work'),
+      for (final w in work)
+        row('${w['label']}', () {
+          final first = name(number(w['from']).floor() + 1), last = name((number(w['to']) - 1e-9).ceil().clamp(1, months));
+          return first == last ? first : widget.startMonth == null ? '$first to ${last.split(' ').last}' : '$first to $last';
+        }()),
+      _note('A usual order of work, for planning money. Rain, approvals and labour change it. Your bank decides the loan amount and when it is paid out.'),
+    ];
+  }
+
   List<Widget> _materials(Json cost) => [
         const SizedBox(height: 8),
         for (final m in cost['materials'] as List)
@@ -226,4 +295,15 @@ class _BuildingResultScreenState extends State<BuildingResultScreen> {
           ),
         _note('For planning purchases. These amounts are already inside the building work, so do not add them again. Use the structural drawings before you order.'),
       ];
+}
+
+class _Key extends StatelessWidget {
+  const _Key(this.color, this.label);
+  final Color color;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 10, height: 10, margin: const EdgeInsets.only(right: 6), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+        Text(label, style: const TextStyle(fontSize: 13)),
+      ]);
 }

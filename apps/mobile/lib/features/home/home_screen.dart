@@ -41,6 +41,7 @@ const _tools = [
   _Tool('Project files', Icons.folder_open_rounded, '/files','media:read','Design & delivery'),
   _Tool('Land map', Icons.map_outlined, '/land', 'land:read',
       'Design & delivery'),
+  _Tool('Permits', Icons.fact_check_outlined, '/permits', 'drawing:read', 'Design & delivery'),
   _Tool('Cost and rules', Icons.calculate_outlined, '/building', 'estimate:read',
       'Design & delivery'),
   _Tool('RFIs', Icons.help_outline, '/rfis', 'rfi:read', 'Design & delivery'),
