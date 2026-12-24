@@ -154,6 +154,8 @@ insert into permissions (key, description) values
   ('land:read','View the land map, plots, guideline values & building-rule checks'),
   ('land:owner','See plot owner names (personal data)'),
   ('land:manage','Add, edit, import & verify plots and guideline values'),
+  ('investor:read','View investors, their shares & payments (confidential)'),
+  ('investor:manage','Add & edit investors, shares & payments'),
   ('ai:use','Use AI features')
 on conflict (key) do nothing;
 

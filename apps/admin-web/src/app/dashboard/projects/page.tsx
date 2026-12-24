@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useOrg } from '../OrgProvider';
 import {
@@ -139,7 +140,7 @@ export default function ProjectsPage() {
             <div key={p.id} className="bc-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontWeight: 700 }}>{p.name}</div>
+                  <div style={{ fontWeight: 700 }}><Link href={`/dashboard/projects/${p.id}`}>{p.name}</Link></div>
                   <div className="bc-muted" style={{ fontSize: 13 }}>{p.type}</div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

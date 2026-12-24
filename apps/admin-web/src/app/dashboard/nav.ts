@@ -18,6 +18,7 @@ export const NAV: NavGroup[] = [
     item('land', 'Land map', 'land:read'),
     item('building', 'Cost and rules', 'estimate:read'),
     item('permits', 'Permits', 'drawing:read'),
+    item('vastu', 'Vastu review', 'drawing:read'),
     item('approvals', 'Approvals', 'approval:read'),
   ] },
   { title: 'Projects', items: [
@@ -50,11 +51,14 @@ export const NAV: NavGroup[] = [
   { title: 'Purchasing', items: [
     item('procurement', 'Procurement', 'mr:read'),
     item('rfqs', 'Quote requests (RFQ)', 'rfq:read'),
+    item('quote-checks', 'Quotation check', 'rfq:read'),
+    item('vendors', 'Vendor scores', 'po:read'),
     item('inventory', 'Inventory', 'inventory:read'),
   ] },
   { title: 'Money', items: [
     item('financials', 'Financials', 'finance:read'),
     item('finance', 'Finance', 'finance:read'),
+    item('investors', 'Investors', 'investor:read'),
     item('estimates', 'Estimates', 'estimate:read'),
     item('contracts', 'Contracts', 'contract:read'),
     item('ra-bills', 'Running bills (RA)', 'rabill:read'),
@@ -63,7 +67,8 @@ export const NAV: NavGroup[] = [
     item('billing', 'Vendor invoices', 'invoice:read'),
     item('reconciliation', 'Reconciliation', 'invoice:read'),
   ] },
-  { title: 'Sales and support', items: [
+  { title: 'Property, sales and support', items: [
+    item('properties', 'Property radar', 'land:manage'),
     item('leads', 'Leads', 'lead:read'),
     item('proposals', 'Proposals', 'proposal:read'),
     item('support', 'Support', 'ticket:read'),

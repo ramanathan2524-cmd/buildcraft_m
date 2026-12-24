@@ -1,0 +1,15 @@
+.vastu-file { position: relative; cursor: pointer; }
+.vastu-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.vastu-file:has(:focus-visible) { outline: 2px solid var(--bc-accent); outline-offset: 2px; }
+.vastu-sheet { position: relative; background: #fff; border: 1px solid var(--bc-border); cursor: crosshair; user-select: none; }
+.vastu-sheet.empty { aspect-ratio: 4 / 3; }
+.vastu-sheet img { display: block; width: 100%; height: auto; }
+.vastu-grid { position: absolute; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); border: 2px solid var(--bc-secondary); pointer-events: none; }
+.vastu-grid span { border: 1px dashed rgba(35, 134, 116, 0.6); padding: 4px 7px; font-weight: 700; font-size: 14px; color: #175c4f; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+.vastu-pin { position: absolute; transform: translate(-50%, -50%); padding: 3px 9px; border-radius: 99px; background: var(--bc-primary); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; border: 2px solid #fff; }
+.vastu-pin.good { background: #1c6e5f; }
+.vastu-pin.ok { background: #8a5a00; }
+.vastu-pin.bad { background: #a32d20; }
+.vastu-corner { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--bc-accent); border: 2px solid var(--bc-primary); pointer-events: none; }
+@media print { .vastu-sheet, .vastu-pin { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+.st-row > label.vastu-file { flex: none; }

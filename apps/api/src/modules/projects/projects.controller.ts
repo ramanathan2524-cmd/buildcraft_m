@@ -4,11 +4,13 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import type { RequestContext } from '../../common/tenant/tenant-context';
 import { AddProjectMemberDto } from './dto/add-member.dto';
 import { CreateProjectDto } from './dto/create-project.dto';
+import { UpdateProgressDto } from './dto/update-progress.dto';
+import { ProjectSummaryService } from './project-summary.service';
 import { ProjectsService } from './projects.service';
 
 @Controller('projects')
 export class ProjectsController {
-  constructor(private readonly projects: ProjectsService) {}
+  constructor(private readonly projects: ProjectsService, private readonly summaries: ProjectSummaryService) {}
 
   @Get()
   @RequirePermission('project:read')
@@ -33,6 +35,18 @@ export class ProjectsController {
   @RequirePermission('project:create')
   async create(@CurrentContext() ctx: RequestContext, @Body() dto: CreateProjectDto) {
     return { data: await this.projects.create(ctx, dto) };
+  }
+
+  @Get(':id/summary')
+  @RequirePermission('project:read')
+  async summary(@CurrentContext() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.summaries.get(ctx, id) };
+  }
+
+  @Post(':id/progress')
+  @RequirePermission('report:create')
+  async updateProgress(@CurrentContext() ctx: RequestContext, @Param('id') id: string, @Body() dto: UpdateProgressDto) {
+    return { data: await this.summaries.update(ctx, id, dto) };
   }
 
   @Get(':id/members')

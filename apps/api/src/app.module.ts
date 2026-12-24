@@ -66,6 +66,11 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { LandModule } from './modules/land/land.module';
 import { BuildingModule } from './modules/building/building.module';
 import { PermitsModule } from './modules/permits/permits.module';
+import { PropertiesModule } from './modules/properties/properties.module';
+import { InvestorsModule } from './modules/investors/investors.module';
+import { VendorScoresModule } from './modules/vendor-scores/vendor-scores.module';
+import { QuoteChecksModule } from './modules/quote-checks/quote-checks.module';
+import { VastuModule } from './modules/vastu/vastu.module';
 import { PlatformModule } from './modules/platform/platform.module';
 
 @Module({
@@ -132,6 +137,11 @@ import { PlatformModule } from './modules/platform/platform.module';
     LandModule,
     BuildingModule,
     PermitsModule,
+    PropertiesModule,
+    InvestorsModule,
+    VendorScoresModule,
+    QuoteChecksModule,
+    VastuModule,
   ],
   providers: [
     // Guard chain runs in this order:

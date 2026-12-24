@@ -1,10 +1,10 @@
 .permits { max-width: 1080px; }
 .permits h1 { margin: 0; }
 .permits h2 { font-size: 18px; margin: 0 0 10px; }
-.permits-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 14px; margin-bottom: 18px; }
+.permits-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; margin-bottom: 18px; }
 .permits-head p { margin: 4px 0 0; }
 .permits-head label { min-width: 240px; }
-.permits-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.permits-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .bc-btn.permits-plain { background: #fff; color: var(--bc-text); border: 1px solid var(--bc-border); }
 .bc-btn.permits-danger { color: var(--bc-danger); }
 .permits-summary { display: grid; grid-template-columns: 1fr 1fr 1.5fr; background: var(--bc-primary); color: #fff; border-radius: var(--bc-radius); padding: 20px 22px; gap: 24px; }
@@ -18,7 +18,7 @@
 .permits-summary li button { border: 0; background: none; padding: 2px 0; font: inherit; font-size: 14px; color: var(--bc-accent); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .permits-stage { margin-top: 26px; }
 .permits-foot { margin-top: 22px; }
-.permits-add { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 12px; align-items: end; width: 100%; }
+.permits-add { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 12px; align-items: flex-end; width: 100%; }
 .permits-note { font-size: 13px; max-width: 75ch; }
 
 .permit { padding: 0; margin-bottom: 8px; }

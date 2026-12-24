@@ -3425,3 +3425,113 @@ export interface StarterSetResult {
 export async function applyRoleStarterSet(orgId: string): Promise<StarterSetResult> {
   return (await apiFetch<{ data: StarterSetResult }>('/roles/starter-set', orgId, { method: 'POST', body: '{}' })).data;
 }
+
+// --- Studio tools ----------------------------------------------------------
+const body = (method: string, value: unknown, version?: number): RequestInit => ({
+  method, body: JSON.stringify(value), headers: version === undefined ? undefined : { 'if-match': String(version) },
+});
+async function data<T>(path: string, orgId: string, init?: RequestInit): Promise<T> {
+  return (await apiFetch<{ data: T }>(path, orgId, init)).data;
+}
+const of = (projectId: string) => `?projectId=${encodeURIComponent(projectId)}`;
+
+export type ProjectPhase = 'design' | 'approvals' | 'construction' | 'finishing' | 'handover';
+export type ProjectHealth = 'on_track' | 'at_risk' | 'delayed' | 'on_hold';
+export interface ProjectSummary {
+  project: { id: string; name: string; type: string; status: string; address: string | null; start_date: string | null };
+  progress: { percent: number; phase: ProjectPhase; status: ProjectHealth; note: string | null; created_at: string; by_name: string | null } | null;
+  planPercent: number | null;
+  money: { value: number; received: number } | null;
+  activity: { kind: 'progress' | 'report' | 'drawing' | 'permit' | 'issue'; at: string; detail: string; by_name: string | null }[];
+}
+export const getProjectSummary = (orgId: string, id: string) => data<ProjectSummary>(`/projects/${id}/summary`, orgId);
+export const updateProgress = (orgId: string, id: string, v: { percent: number; phase: ProjectPhase; status: ProjectHealth; note?: string }) =>
+  data<ProjectSummary>(`/projects/${id}/progress`, orgId, body('POST', v));
+
+export type Direction = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+export interface VastuFrame { x: number; y: number; w: number; h: number }
+export interface VastuRoom { kind: string; x: number; y: number; label?: string }
+export interface VastuQuestion { text: string; answer?: string; decision: 'open' | 'keep' | 'change' }
+export interface VastuFinding { zone: Direction | 'C'; verdict: 'good' | 'ok' | 'avoid'; text: string }
+export interface VastuRule { key: string; label: string; best: (Direction | 'C')[]; ok: (Direction | 'C')[]; why: string }
+export interface VastuInput { name: string; drawingId: string | null; topDirection: Direction | null; frame: VastuFrame; rooms: VastuRoom[]; questions: VastuQuestion[] }
+export interface VastuReview {
+  id: string; drawing_id: string | null; name: string; top_direction: Direction | null; frame: VastuFrame; rooms: VastuRoom[];
+  questions: VastuQuestion[]; version: number; findings: VastuFinding[] | null;
+}
+interface VastuSaved { id: string; reviews: VastuReview[] }
+export const getVastuGuide = (orgId: string) => data<VastuRule[]>('/vastu/guide', orgId);
+export const checkVastu = (orgId: string, v: Pick<VastuInput, 'topDirection' | 'frame' | 'rooms'>) => data<VastuFinding[] | null>('/vastu/check', orgId, body('POST', v));
+export const listVastu = (orgId: string, projectId: string) => data<VastuReview[]>(`/vastu/reviews${of(projectId)}`, orgId);
+export const saveVastu = (orgId: string, projectId: string, v: VastuInput, was?: { id: string; version: number }) => was
+  ? data<VastuSaved>(`/vastu/reviews/${was.id}`, orgId, body('PUT', v, was.version))
+  : data<VastuSaved>('/vastu/reviews', orgId, body('POST', { ...v, projectId }));
+export const deleteVastu = (orgId: string, id: string) => data<VastuReview[]>(`/vastu/reviews/${id}`, orgId, { method: 'DELETE' });
+
+export interface QuoteCheckLine { description: string; unit: string; quantity: number; rate: number; amount?: number | null }
+export interface QuoteCheckInput {
+  title: string; vendorName: string; lines: QuoteCheckLine[]; taxPct: number | null; statedTotal: number | null; decision: 'open' | 'accepted' | 'rejected'; note: string | null;
+}
+export interface QuoteCheck {
+  id: string; title: string; vendor_name: string; lines: QuoteCheckLine[]; tax_pct: number | null; stated_total: number | null;
+  decision: 'open' | 'accepted' | 'rejected'; note: string | null; version: number; created_at: string;
+  result: {
+    findings: { kind: string; line: number | null; text: string; amount: number | null }[];
+    subtotal: number; tax: number; total: number; compared: number; saving: number;
+  };
+}
+interface QuoteSaved { id: string; checks: QuoteCheck[] }
+export const listQuoteChecks = (orgId: string, projectId: string) => data<QuoteCheck[]>(`/quote-checks${of(projectId)}`, orgId);
+export const saveQuoteCheck = (orgId: string, projectId: string, v: QuoteCheckInput, was?: { id: string; version: number }) => was
+  ? data<QuoteSaved>(`/quote-checks/${was.id}`, orgId, body('PUT', v, was.version))
+  : data<QuoteSaved>('/quote-checks', orgId, body('POST', { ...v, projectId }));
+export const deleteQuoteCheck = (orgId: string, id: string) => data<QuoteCheck[]>(`/quote-checks/${id}`, orgId, { method: 'DELETE' });
+
+export interface VendorScore {
+  id: string; name: string; phone: string | null; contact_email: string | null; orders: number; ordered_value: number;
+  received_pct: number | null; first_delivery_days: number | null; invited: number; quoted: number; won: number; above_lowest_pct: number | null; compared: number;
+  ratings: number; rating: number | null; quality: number | null; timing: number | null; price: number | null; service: number | null;
+}
+export interface VendorMarks { quality: number; timing: number; price: number; service: number; note?: string }
+export interface VendorRating extends Required<VendorMarks> { id: string; created_at: string; by_name: string | null; mine: boolean }
+export const listVendorScores = (orgId: string) => data<VendorScore[]>('/vendor-scores', orgId);
+export const listVendorRatings = (orgId: string, vendorId: string) => data<VendorRating[]>(`/vendor-scores/${vendorId}/ratings`, orgId);
+export const rateVendor = (orgId: string, vendorId: string, v: VendorMarks) => data<VendorScore[]>(`/vendor-scores/${vendorId}/ratings`, orgId, body('POST', v));
+export const deleteVendorRating = (orgId: string, id: string) => data<VendorScore[]>(`/vendor-scores/ratings/${id}`, orgId, { method: 'DELETE' });
+
+export interface InvestmentEntry { id: string; kind: 'paid_in' | 'paid_out'; amount: number; on_date: string; note: string | null }
+export interface Investment {
+  id: string; project_id: string; project_name: string; committed: number; share_pct: number | null; version: number; paid_in: number; paid_out: number; entries: InvestmentEntry[];
+}
+export interface Investor { id: string; name: string; phone: string | null; email: string | null; note: string | null; version: number; investments: Investment[] }
+export const listInvestors = (orgId: string) => data<Investor[]>('/investors', orgId);
+export const saveInvestor = (orgId: string, v: { name: string; phone: string; email: string; note: string }, was?: { id: string; version: number }) =>
+  data<Investor[]>(was ? `/investors/${was.id}` : '/investors', orgId, body(was ? 'PUT' : 'POST', v, was?.version));
+export const deleteInvestor = (orgId: string, id: string) => data<Investor[]>(`/investors/${id}`, orgId, { method: 'DELETE' });
+export const addInvestment = (orgId: string, investorId: string, v: { projectId: string; committed: number; sharePct: number | null }) =>
+  data<Investor[]>(`/investors/${investorId}/investments`, orgId, body('POST', v));
+export const saveInvestment = (orgId: string, was: { id: string; version: number }, v: { committed: number; sharePct: number | null }) =>
+  data<Investor[]>(`/investors/investments/${was.id}`, orgId, body('PUT', v, was.version));
+export const deleteInvestment = (orgId: string, id: string) => data<Investor[]>(`/investors/investments/${id}`, orgId, { method: 'DELETE' });
+export const addInvestmentEntry = (orgId: string, investmentId: string, v: { kind: 'paid_in' | 'paid_out'; amount: number; onDate: string; note: string }) =>
+  data<Investor[]>(`/investors/investments/${investmentId}/entries`, orgId, body('POST', v));
+export const deleteInvestmentEntry = (orgId: string, id: string) => data<Investor[]>(`/investors/entries/${id}`, orgId, { method: 'DELETE' });
+
+export type PropertyStage = 'new' | 'visited' | 'papers' | 'negotiating' | 'bought' | 'dropped';
+export type PropertyKind = 'plot' | 'house' | 'flat' | 'building' | 'shop' | 'farm_land';
+export interface PropertyInput {
+  title: string; kind: PropertyKind; stage: PropertyStage; district: string; village: string; surveyNo: string | null; askingPrice: number | null; extentSqm: number | null;
+  lat: number | null; lng: number | null; contactName: string | null; contactPhone: string | null; link: string | null; nextStep: string | null; nextOn: string | null;
+  papers?: { name: string; done: boolean }[]; note: string | null;
+}
+export interface PropertyLead {
+  id: string; title: string; kind: PropertyKind; stage: PropertyStage; district: string; village: string; survey_no: string | null; asking_price: number | null; extent_sqm: number | null;
+  lat: number | null; lng: number | null; contact_name: string | null; contact_phone: string | null; link: string | null; next_step: string | null; next_on: string | null;
+  papers: { name: string; done: boolean }[]; note: string | null; version: number;
+  guideline_per_sqm: number | null; guideline_from: string | null; others_per_sqm: number | null; others: number;
+}
+interface PropertySaved { id: string; properties: PropertyLead[] }
+export const listProperties = (orgId: string) => data<PropertyLead[]>('/properties', orgId);
+export const saveProperty = (orgId: string, v: PropertyInput, was?: { id: string; version: number }) =>
+  data<PropertySaved>(was ? `/properties/${was.id}` : '/properties', orgId, body(was ? 'PUT' : 'POST', v, was?.version));
+export const deleteProperty = (orgId: string, id: string) => data<PropertyLead[]>(`/properties/${id}`, orgId, { method: 'DELETE' });
