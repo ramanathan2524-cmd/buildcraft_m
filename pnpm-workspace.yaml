@@ -4,3 +4,8 @@ packages:
 # apps/mobile (Flutter) and services/ai-processing (Python) are managed by
 # their own toolchains (pub / uv) and are intentionally excluded from the
 # pnpm workspace.
+
+# next 15.x pins postcss 8.4.31 exactly, which has high-severity advisories
+# (GHSA-6g55-p6wh-862q and follow-ups). Drop this once next ships a fixed pin.
+overrides:
+  "next>postcss": "8.5.35"
