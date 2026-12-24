@@ -12,7 +12,7 @@ const item = (path: string, label: string, ...needs: string[]): NavItem => ({
 
 export const NAV: NavGroup[] = [
   { title: '', items: [
-    item('', 'Overview'),
+    item('', 'Today'),
     item('chat', 'Chat', 'chat:read'),
     item('notifications', 'Notifications'),
     item('land', 'Land map', 'land:read'),
@@ -34,7 +34,7 @@ export const NAV: NavGroup[] = [
     item('issues', 'Issues', 'issue:read'),
     item('inspections', 'Inspections', 'inspection:read'),
     item('safety', 'Safety', 'safety:read'),
-    item('ncrs', 'NCRs', 'ncr:read'),
+    item('ncrs', 'Quality problems (NCR)', 'ncr:read'),
     item('equipment', 'Equipment', 'equipment:read'),
     item('assets', 'Assets', 'asset:read'),
     item('maintenance', 'Maintenance', 'maintenance:read'),
@@ -42,14 +42,14 @@ export const NAV: NavGroup[] = [
   { title: 'Documents', items: [
     item('drawings', 'Drawings', 'drawing:read'),
     item('media', 'Media', 'media:read'),
-    item('rfis', 'RFIs', 'rfi:read'),
+    item('rfis', 'Questions (RFI)', 'rfi:read'),
     item('submittals', 'Submittals', 'submittal:read'),
     item('transmittals', 'Transmittals', 'transmittal:read'),
     item('forms', 'Custom forms', 'form:read'),
   ] },
   { title: 'Purchasing', items: [
     item('procurement', 'Procurement', 'mr:read'),
-    item('rfqs', 'RFQs', 'rfq:read'),
+    item('rfqs', 'Quote requests (RFQ)', 'rfq:read'),
     item('inventory', 'Inventory', 'inventory:read'),
   ] },
   { title: 'Money', items: [
@@ -57,7 +57,7 @@ export const NAV: NavGroup[] = [
     item('finance', 'Finance', 'finance:read'),
     item('estimates', 'Estimates', 'estimate:read'),
     item('contracts', 'Contracts', 'contract:read'),
-    item('ra-bills', 'RA bills', 'rabill:read'),
+    item('ra-bills', 'Running bills (RA)', 'rabill:read'),
     item('receipts', 'Receipts', 'receipt:read'),
     item('contractor-bills', 'Contractor bills', 'contractorbill:read'),
     item('billing', 'Vendor invoices', 'invoice:read'),

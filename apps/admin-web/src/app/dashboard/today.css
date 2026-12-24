@@ -1,0 +1,28 @@
+.today { max-width: 980px; }
+.today-date { margin: 0 0 4px; color: #55636c; }
+.today h1 { margin: 0 0 18px; font-size: 32px; line-height: 1.2; letter-spacing: -0.02em; }
+.today h2 { margin: 32px 0 12px; font-size: 18px; }
+.today a { color: inherit; }
+.today-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.today-list li + li { border-top: 1px solid var(--bc-border); }
+.today-list a { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 18px; text-decoration: none; }
+.today-list a:hover { background: var(--bc-bg); }
+.today-list strong { display: block; }
+.today-list small, .today-jobs small { color: #55636c; font-size: 14px; }
+.today-list em { flex: none; font-style: normal; font-weight: 600; font-size: 14px; }
+.today-list em.none { color: #55636c; font-weight: 400; }
+.today-list em.soon { color: #7a4f00; }
+.today-list em.late { color: #a32d20; }
+.today-more a { justify-content: center; font-weight: 600; }
+.today-jobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.today-jobs a { display: grid; gap: 3px; align-content: start; padding: 18px; min-height: 92px; border-radius: var(--bc-radius); background: #e3efeb; text-decoration: none; }
+.today-jobs a:hover { background: #d3e6e0; }
+.today-jobs strong { font-size: 17px; line-height: 1.3; }
+.today a:focus-visible, .today-link:focus-visible { outline: 2px solid var(--bc-accent); outline-offset: 2px; }
+.today-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 40px; }
+.today-plain { list-style: none; margin: 0 0 10px; padding: 0; }
+.today-plain li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--bc-border); }
+.today-plain b { color: #a32d20; white-space: nowrap; }
+.today-pair a { font-weight: 600; color: #1c6e5f; }
+.today-link { border: 0; background: none; padding: 0; font: inherit; text-decoration: underline; color: inherit; cursor: pointer; }
+@media (max-width: 700px) { .today h1 { font-size: 26px; } .today-jobs { grid-template-columns: 1fr 1fr; gap: 10px; } .today-jobs a { padding: 14px; } }

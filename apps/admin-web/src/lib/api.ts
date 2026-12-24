@@ -225,6 +225,9 @@ export async function listTasks(orgId: string, projectId: string): Promise<Task[
     await apiFetch<{ data: Task[] }>(`/tasks?projectId=${encodeURIComponent(projectId)}`, orgId)
   ).data;
 }
+export async function listMyTasks(orgId: string): Promise<Task[]> {
+  return (await apiFetch<{ data: Task[] }>('/tasks/me', orgId)).data;
+}
 export interface TaskAnalytics {
   total: number;
   active: number;
