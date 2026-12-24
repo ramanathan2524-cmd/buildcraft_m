@@ -36,6 +36,12 @@ import '../features/chat/channel_screen.dart';
 import '../features/building/building_screen.dart';
 import '../features/land/land_screen.dart';
 import '../features/permits/permits_screen.dart';
+import '../features/studio/investors_screen.dart';
+import '../features/studio/project_screen.dart';
+import '../features/studio/properties_screen.dart';
+import '../features/studio/quote_checks_screen.dart';
+import '../features/studio/vastu_screen.dart';
+import '../features/studio/vendors_screen.dart';
 import '../features/leave/leave_screen.dart';
 import '../features/meetings/meetings_screen.dart';
 import '../features/meetings/meeting_detail_screen.dart';
@@ -164,6 +170,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/land', builder: (_, __) => const LandScreen()),
       GoRoute(path: '/building', builder: (_, __) => const BuildingScreen()),
       GoRoute(path: '/permits', builder: (_, __) => const PermitsScreen()),
+      GoRoute(path: '/project', builder: (_, __) => const ProjectScreen()),
+      GoRoute(path: '/vastu', builder: (_, __) => const VastuScreen()),
+      GoRoute(path: '/quote-checks', builder: (_, __) => const QuoteChecksScreen()),
+      GoRoute(path: '/vendors', builder: (_, __) => const VendorsScreen()),
+      GoRoute(path: '/investors', builder: (_, __) => const InvestorsScreen()),
+      GoRoute(path: '/properties', builder: (_, __) => const PropertiesScreen()),
       GoRoute(path: '/leave', builder: (_, __) => const LeaveScreen()),
       GoRoute(path: '/meetings', builder: (_, __) => const MeetingsScreen()),
       GoRoute(

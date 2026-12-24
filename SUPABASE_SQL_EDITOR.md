@@ -60,6 +60,9 @@ order. None of them deletes data.
    building cost and rules plans. Run once.
 5. [`0086_permits.sql`](supabase/migrations/0086_permits.sql):
    government permits. Run once.
+6. [`0087_studio_tools.sql`](supabase/migrations/0087_studio_tools.sql):
+   project progress, Vastu, quotation checks, vendor scores, investors and
+   property radar. Run once.
 
 ### Check the storage bucket
 

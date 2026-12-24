@@ -41,8 +41,8 @@ class FakeLandApi implements ApiClient {
 void main() {
   test('area and value use Indian units', () {
     expect(areaLong(222.967296), '2,400 sq ft\n5.51 cent, 1.00 ground');
-    expect(rupees(2400000), '₹24.00 lakh');
-    expect(rupees(25000000), '₹2.50 crore');
+    expect(rupees(2400000), '₹24 lakh');
+    expect(rupees(25000000), '₹2.5 crore');
     expect(rupees(99999), '₹99,999');
   });
 

@@ -42,6 +42,7 @@ const _tools = [
   _Tool('Land map', Icons.map_outlined, '/land', 'land:read',
       'Design & delivery'),
   _Tool('Permits', Icons.fact_check_outlined, '/permits', 'drawing:read', 'Design & delivery'),
+  _Tool('Vastu review', Icons.explore_outlined, '/vastu', 'drawing:read', 'Design & delivery'),
   _Tool('Cost and rules', Icons.calculate_outlined, '/building', 'estimate:read',
       'Design & delivery'),
   _Tool('Questions (RFI)', Icons.help_outline, '/rfis', 'rfi:read', 'Design & delivery'),
@@ -60,6 +61,11 @@ const _tools = [
   _Tool('Forms', Icons.dynamic_form, '/forms', 'form:read', 'Team'),
   _Tool('Approvals', Icons.verified_user, '/approvals', 'approval:read',
       'Management'),
+  _Tool('Project overview', Icons.apartment, '/project', 'project:read', 'Management'),
+  _Tool('Quotation check', Icons.price_check, '/quote-checks', 'rfq:read', 'Management'),
+  _Tool('Vendor scores', Icons.storefront_outlined, '/vendors', 'po:read', 'Management'),
+  _Tool('Investors', Icons.savings_outlined, '/investors', 'investor:read', 'Management'),
+  _Tool('Property radar', Icons.travel_explore, '/properties', 'land:manage', 'Management'),
   _Tool('Portfolio', Icons.dashboard, '/portfolio', 'portfolio:read',
       'Management'),
   _Tool('Leads', Icons.handshake_outlined, '/leads', 'lead:read', 'Management'),
@@ -123,12 +129,12 @@ class _HomeState extends ConsumerState<HomeScreen> {
           '/forms'
         ],
       _ => [
+          '/project',
           '/drawings',
           '/rfis',
           '/tasks',
           '/inspections',
-          '/meetings',
-          '/planning'
+          '/meetings'
         ],
     };
     final quick = [

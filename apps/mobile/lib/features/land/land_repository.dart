@@ -20,10 +20,11 @@ const landUses = {
 String _n(num value, [int digits = 0]) => NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: digits).format(value);
 String areaShort(double sqm) => '${_n(sqm / _sqftInSqm)} sq ft';
 String areaLong(double sqm) => '${areaShort(sqm)}\n${_n(sqm / _centInSqm, 2)} cent, ${_n(sqm / _groundInSqm, 2)} ground';
+String _short(double v) => NumberFormat('#,##0.##', 'en_IN').format(v);
 String rupees(double v) => v >= 1e7
-    ? '₹${_n(v / 1e7, 2)} crore'
+    ? '₹${_short(v / 1e7)} crore'
     : v >= 1e5
-        ? '₹${_n(v / 1e5, 2)} lakh'
+        ? '₹${_short(v / 1e5)} lakh'
         : '₹${_n(v)}';
 
 class Plot {

@@ -86,7 +86,7 @@ void main() {
     expect(api.asked!['roadWidthM'], closeTo(9.144, .001));
     expect(api.asked!['floors'], hasLength(2));
     expect(api.asked!['homes'], 1);
-    expect(find.text('₹75.00 lakh'), findsOneWidget);
+    expect(find.text('₹75 lakh'), findsOneWidget);
     expect(find.text('Extras'), findsNothing);
 
     await t.tap(find.text('1 rule is not met'));
